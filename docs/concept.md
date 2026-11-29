@@ -285,10 +285,13 @@ if, at build time, Arti cannot run bridges on Android.
 1. **Start:** Create wallet, or Restore from recovery phrase, and a
    quiet way to the Tor bridges.
 2. **Home:** balance, sync status, Tor status, Receive and Send buttons,
-   recent activity.
-3. **Receive:** QR code and address.
-4. **Send:** address, amount, then a review screen with the fee.
-5. **Settings:** node, Tor bridges, password, on a phone a fingerprint
+   the latest five payments and the way to the journal.
+3. **Journal:** every payment, newest first, by month.
+4. **Payment:** one payment, with its exact amount, its fee and the
+   identifier of its transaction.
+5. **Receive:** QR code and address.
+6. **Send:** address, amount, then a review screen with the fee.
+7. **Settings:** node, Tor bridges, password, on a phone a fingerprint
    or a face in its place, auto-lock, show recovery phrase, theme,
    language.
 
@@ -598,6 +601,48 @@ after 0.1.0 began.
   service that is known to turn Tor away at times. In the first run of
   the `tor` level with them, on the owner's machine, all three answered
   through Tor at the first try.
+- **A journal of every payment, and amounts in lists with eight places
+  at most.** Until then the wallet's page listed the latest twenty
+  payments and nothing led to the ones before them. By the owner's
+  decisions of the same day: the wallet's page shows the latest five,
+  and a screen of its own, the journal, shows all of them, newest
+  first, by month. In those two lists an amount of XMR is written with
+  eight decimal places at most, rounded to the nearest, with no zeros
+  added for the look of it; `1.00` and `0.10` keep their two places, as
+  everywhere in the app. An amount that would round to nothing is
+  written exactly, so that no payment reads as zero. The balance stays
+  exact, and so does everything on Send, where a payment is confirmed:
+  the rounding is a way of writing in two lists, done in the app in
+  whole numbers, and the core reports every amount exactly as before.
+  What it costs: an amount in a list can differ from the payment by up
+  to half of a hundred-millionth of an XMR, and the amounts in a list
+  need not add up to the balance to the last digit. The exact amount of
+  a payment is on a screen of its own, which the owner decided as a
+  second step and which a row leads to when it is pressed: the amount
+  to its last place, when, the state, the network fee of a payment that
+  went out, the address a payment came to, the block, and the
+  identifier of the transaction, which can be copied and is taken out
+  of the clipboard a minute later. Whom a payment went to is not shown:
+  the core does not report it, and a wallet restored from its phrase
+  does not know it. What the identifier costs: whoever is given it, a
+  website that looks transactions up included, learns which transaction
+  the user is interested in, and the screen says so. A filter and a
+  search are not made.
+  Nothing is done for restoring the journal from the chain, and nothing
+  needs to be: the history is not kept apart from the wallet. A wallet
+  restored from its phrase scans the chain from its creation date, and
+  the same scan that finds its balance finds its payments, received and
+  sent, with their amounts, fees and times, so the journal fills by
+  itself. What does not come back, because it was only ever in the
+  wallet's data file: sends that failed, the note of a send whose
+  outcome is unknown, and the user's own nodes; and for a phrase of 25
+  words restored from a height later than its first payment, the
+  payments before that height, which the balance then lacks as well.
+  That the balance and the next address of a restored wallet are those
+  of the original is tested on a private chain; that its list of
+  payments is the same entry for entry is not, and that outgoing
+  payments come back with the right amount and fee is known from how
+  the wallet library works, not from a test of Veil's.
 - **What does not change with any of this.** Which network an app is for
   has to be said when it is built: nothing makes an app for the main
   network by default, and the app's tests are built as they always were,

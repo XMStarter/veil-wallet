@@ -9,13 +9,18 @@ class VeilScreen extends StatelessWidget {
   const VeilScreen({
     super.key,
     required this.title,
-    required this.children,
+    this.children = const [],
+    this.body,
     this.actions = const [],
   });
 
   /// Shown in uppercase.
   final String title;
   final List<Widget> children;
+
+  /// What stands in the middle in place of [children] and scrolls by
+  /// itself: a list that may be long, and builds only the rows on show.
+  final Widget? body;
 
   /// Buttons, the main one first.
   final List<Widget> actions;
@@ -35,12 +40,14 @@ class VeilScreen extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: children,
-                ),
-              ),
+              child:
+                  body ??
+                  SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: children,
+                    ),
+                  ),
             ),
             for (final action in actions) ...[
               const SizedBox(height: 12),
