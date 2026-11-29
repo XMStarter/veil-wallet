@@ -1898,6 +1898,32 @@ the wallet library and a fake node the new test passes
 (`how_far_there_is_to_go_is_said_before_the_first_blocks_have_come`).
 Not run: the tests on a private chain, which a cloud session does not
 run.
+The owner then sent the log of a run made before that change, on
+`main` at `b572f5f`: the `offline`, `regtest`, `tor` and `bridges`
+levels passed as Linux programs, which is the owner's run for the three
+merged changes as far as the machine goes. What it showed that was not
+known. The price of XMR through the real Tor: all three sources named
+one at the first try, Kraken 417.05 dollars in five seconds, CoinGecko
+421.54 in two, Hyperliquid 418.295 in three, so neither of the two
+behind Cloudflare turned that exit relay away, once. The new test of
+the `bridges` level: Tor was ready through the four obfs4 lines in 12
+seconds, the node of plowsof could not be reached within twenty, the
+node of Rucknium said its height 21 seconds later, and the empty wallet
+was level 44 seconds after that, 99 seconds after Tor had started. The
+other test of that level on the same files: obfs4 ready in 30 seconds,
+Snowflake ready in 3 and answered at its second try after 16, obfs4
+again ready in 4. At the `tor` level a new wallet's first node, again
+plowsof, could not be reached within twenty seconds and the wallet went
+on to Rucknium; its last ten blocks took 34 seconds; a wallet made that
+day begins 21,535 blocks before the end of the chain; and four of the
+five public nodes answered, all at one height, SupportXMR not within
+twenty seconds. On a private chain all 75 tests of `veil_core` passed,
+the long scan among them, and the session's test of a price with the
+wallet library. The steps that have a build with a test-only feature
+refused ran after the app for Linux was built: all three refused. The
+licence texts were held against the source there, the wallet library's
+sixteen parts included. Not in that log, and still asked for: the phone,
+and a run on the branch with the change to what a synchronisation says.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

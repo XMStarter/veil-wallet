@@ -236,8 +236,8 @@ app looks for the core and the wallet library in its own folder, next to
   `WalletBackend.usdRate`, which the real backend fills from the core's
   state. The core asks for it through Tor, of Kraken, then CoinGecko,
   then Hyperliquid (`native/veil_core/src/prices.rs`), and only while
-  prices are on. Not seen on a phone yet, and whether the sources answer
-  through Tor is not known.
+  prices are on. Not seen on a phone yet. Through Tor, on the owner's
+  machine, all three sources answered once.
 - New bridges take effect the next time the wallet is opened, and the
   programs they need have to be installed on the machine; none comes with
   the app yet. If bridges in the settings stop working, the screen that

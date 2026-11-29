@@ -586,8 +586,9 @@ after 0.1.0 began.
   see that somebody behind Tor asks for the price of XMR, and when; and
   a source can name a wrong price, which the app would show. Nothing is
   paid, refused or rounded by a price. Two of the three stand behind a
-  service that is known to turn Tor away at times; whether they answer
-  through Tor is seen at the `tor` level on the owner's machine.
+  service that is known to turn Tor away at times. In the first run of
+  the `tor` level with them, on the owner's machine, all three answered
+  through Tor at the first try.
 - **What does not change with any of this.** Which network an app is for
   has to be said when it is built: nothing makes an app for the main
   network by default, and the app's tests are built as they always were,

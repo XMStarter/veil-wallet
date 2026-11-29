@@ -359,7 +359,8 @@ Each of these is known to the project and not put right.
 - **Two of the three price sources may turn Tor away.** Kraken and
   CoinGecko stand behind a service that at times answers a request from
   an exit relay with a refusal or a puzzle; the third is there for
-  that. Then the app shows no price, or Hyperliquid's.
+  that. Then the app shows no price, or Hyperliquid's. In the one run
+  through Tor so far neither did.
 - **The list of certificate authorities is the one of the build**, not
   the device's and not renewed by itself.
 - **A loss of the network that shows only as timeouts** is read as nodes
@@ -409,11 +410,10 @@ Each of these is known to the project and not put right.
   monero.fail that the owner chose and nobody of this project has
   vetted (`veil_core/src/public_nodes.rs`, `docs/concept.md`, "Decided
   for the release").
-- The price of XMR asked through the real Tor: the client has spoken to
-  all three sources from a cloud session, without Tor and through a
-  gateway that shows a certificate of its own, which the check against
-  the compiled-in authorities refused as it should. Through Tor, and
-  with the hosts' own certificates, it has not run.
+- The price of XMR on a phone. Through the real Tor it was asked once,
+  on the owner's machine on 29 November 2026, and all three sources
+  named a price at the first try, within five seconds each and within
+  one per cent of each other; that is one run from one network.
 - A network that really blocks Tor. Bridges were seen to carry Tor from
   a network that does not block it. WebTunnel was not tried at all.
 - The Kotlin side beyond the owner's hand on one phone, a Samsung Galaxy
