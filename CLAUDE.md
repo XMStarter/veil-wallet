@@ -2070,6 +2070,22 @@ level in a cloud session went as before: every step passed, the app's
 216 tests among them, but the app's build for Linux, for want of GTK.
 The owner said that no app is to be built before the owner approves it,
 so none was, and neither step has been on a phone.
+Hosted CI passed on that pull request, 34, and it was merged on the
+owner's word: `main` is `b4c78e3`. The session of the faster
+synchronisation learned of it from the other session's hand-over only
+after it had built "Veil preview" from `b79bbba` and told the owner,
+wrongly, that the package had the journal in it: its branch stood on
+the `main` before. `main` was then merged into that branch, with
+conflicts in three documents and none in code, both sides kept. On the
+merge, `969556f`, the `offline` level passed in a cloud session with
+the wallet library and Flutter, the app's 216 tests and its build for
+Linux among them, `./check.sh --android offline` passed, and "Veil
+preview" was built again, by the owner's approval of a build for
+trying (`10bb2a9cf935ae65`): the first package with the journal, the
+screen of one payment, the three steps a synchronisation says, and the
+changes for a faster synchronisation together. The package of
+`b79bbba` is to be left aside. Nothing of `969556f` has been on a
+phone, on a private chain or at the `tor` level.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
