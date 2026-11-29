@@ -91,8 +91,14 @@ if, at build time, Arti cannot run bridges on Android.
 - **No third-party requests.** No analytics, no crash reports, no Google
   services, no push notifications. The one notice the app shows on a
   phone, that a wallet is open, is made on the phone and comes from
-  nowhere. Fiat rates are off by default; when turned on, they are
-  fetched over Tor.
+  nowhere. The one request that goes to somebody else's service is the
+  price of XMR in US dollars. It is off by default. Switched on, it is
+  asked through Tor, through an exit relay, of Kraken's public ticker,
+  of CoinGecko if Kraken gives nothing, and of the exchange Hyperliquid
+  if neither does. The question is the same for everybody and carries no
+  address, no amount and no date; what a source learns is that somebody
+  behind Tor asked what XMR costs. A price is for showing beside an
+  amount and decides nothing.
 - **Standard transactions.** Fee, ring size, and extra fields come from
   `wallet2` unchanged, so the wallet cannot be recognised by how its
   transactions look.
@@ -563,6 +569,25 @@ after 0.1.0 began.
   README and on a release's page. So somebody who installs the app and
   makes a wallet is not told any of it by the app before the wallet
   exists.
+- **The price of XMR in dollars, from three sources, through Tor.** The
+  wallet's page says under the balance and under each payment what it is
+  worth in US dollars, at today's price, where the user has switched
+  that on in Settings; it is off as the app comes. The owner named the
+  sources and their order: Kraken's ticker, CoinGecko as the second, and
+  the middle price of XMR's perpetual contract on Hyperliquid as the
+  last resort, which is a contract's price and follows the coin's
+  without being it. The first that answers is believed and the others
+  are not asked. This is the first thing in Veil that leaves the Tor
+  network: none of the three is an onion service, so the question goes
+  out through an exit relay, with TLS from the app to the host. The
+  hosts and the requests are written into the Tor component and cannot
+  be named by anything else, and the listeners the wallet library uses
+  still serve onion services only. What it costs: three companies can
+  see that somebody behind Tor asks for the price of XMR, and when; and
+  a source can name a wrong price, which the app would show. Nothing is
+  paid, refused or rounded by a price. Two of the three stand behind a
+  service that is known to turn Tor away at times; whether they answer
+  through Tor is seen at the `tor` level on the owner's machine.
 - **What does not change with any of this.** Which network an app is for
   has to be said when it is built: nothing makes an app for the main
   network by default, and the app's tests are built as they always were,

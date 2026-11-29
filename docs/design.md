@@ -122,6 +122,19 @@ runtime.
    screen), available and pending amounts, Tor and sync status, Receive and
    Send, recent activity, and a quiet way to lock the wallet. A
    synchronisation under way shows a line that fills.
+   Where the app is told a price of XMR in US dollars, each payment says
+   under its amount what it is worth, in the secondary type, with a sign
+   for "about" (`≈ $191.50`, in Russian `≈ 191,50 $`), and one line under
+   the heading says that the dollars are at today's rate: there is one
+   price for every payment, since a price for the day of each would have
+   to be asked for by date. Hidden amounts are hidden in dollars too, and
+   without a price no dollar is named. The price is asked for only
+   where the user has switched that on in Settings, and until a source
+   has answered there is none.
+   The balance says its dollars too, in one line right under it, in the
+   muted colour and the size of body text, so that the balance in XMR
+   stays the one large thing; a balance of nothing does not say that it
+   is worth nothing.
 4. **Receive.** QR code, the number of the address, the address itself,
    Copy, and a way to ask for a new address. On a phone also Share, which
    hands the address to another app; a desktop has nothing to share into.
@@ -134,7 +147,8 @@ runtime.
    for.
 6. **Settings.** One line for each thing, saying how it stands and leading
    to where it is changed: Tor status, node, bridges, password, auto-lock,
-   show recovery phrase, language, theme, removing the wallet, and, last,
+   show recovery phrase, language, theme, prices in dollars, removing the
+   wallet, and, last,
    what this app is a build of. That last line leads to About Veil: the
    version and the commit, where the source is, and a line for each part
    of the package that leads to its licence texts, each text on a line
@@ -142,6 +156,9 @@ runtime.
    it, in its own language, in the secondary type; it can be selected and
    copied. A choice
    among a few is a list in which the one in force says so in a word.
+   Prices in dollars are a choice of two, not shown and shown, with
+   what switching them on means said on the same screen: who is asked,
+   through Tor, and what they learn.
    Removing the wallet and showing the phrase ask for the password. On a
    phone that can, there is a line for opening the wallet with a
    fingerprint or a face; its screen says what that means before the one

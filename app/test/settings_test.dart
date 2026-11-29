@@ -401,6 +401,65 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('prices are off until they are switched on in settings, where '
+      'what that means is said first', (tester) async {
+    final backend = await openSettings(tester, 'en');
+    backend
+      ..priceWhenOn = '153.20'
+      ..report(
+        total: '2.50',
+        unlocked: '2.50',
+        locked: '0.00',
+        history: [transfer(direction: Direction.incoming, amount: '2.50')],
+      );
+    await tester.pumpAndSettle();
+    // Off as the app comes: nobody is asked, and no dollar is named.
+    expect(backend.settings.value.prices, isFalse);
+    expect(backend.usdRate.value, isNull);
+    await tester.ensureVisible(find.text('Prices in dollars'));
+    expect(find.text('Not shown'), findsOneWidget);
+
+    await openLine(tester, 'Prices in dollars');
+    // Who is asked, through what, and what they learn.
+    expect(find.textContaining('through Tor'), findsOneWidget);
+    for (final source in ['Kraken', 'CoinGecko', 'Hyperliquid']) {
+      expect(find.textContaining(source), findsOneWidget);
+    }
+    expect(find.textContaining('No address, no amount'), findsOneWidget);
+    expect(backend.settings.value.prices, isFalse);
+    await openLine(tester, 'Shown');
+    expect(backend.settings.value.prices, isTrue);
+    expect(tester.takeException(), isNull);
+    await press(tester, 'Back');
+    expect(find.text('Shown'), findsOneWidget);
+
+    // Home says dollars now, and no longer once prices are off again.
+    await press(tester, 'Back');
+    expect(
+      tester.widget<Text>(find.byKey(const Key('balance in dollars'))).data,
+      r'≈ $383.00',
+    );
+    await press(tester, 'Settings');
+    await openLine(tester, 'Prices in dollars');
+    await openLine(tester, 'Not shown');
+    expect(backend.settings.value.prices, isFalse);
+    await press(tester, 'Back');
+    await press(tester, 'Back');
+    expect(find.byKey(const Key('balance in dollars')), findsNothing);
+    expect(find.textContaining('≈'), findsNothing);
+  });
+
+  testWidgets('what switching prices on means fits the window in Russian', (
+    tester,
+  ) async {
+    await openSettings(tester, 'ru');
+    await openLine(tester, 'Цены в долларах');
+    expect(find.textContaining('через Tor'), findsOneWidget);
+    expect(find.text('Не показывать'), findsOneWidget);
+    expect(find.text('Показывать'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a refused password is typed over, on every screen that asks', (
     tester,
   ) async {
@@ -537,10 +596,30 @@ void main() {
       dark: true,
       autoLockMinutes: 15,
       bridges: [bridge],
+      prices: true,
     );
     final read = AppSettings.fromJson(settings.toJson());
     expect(read.language, 'ru');
     expect(read.dark, isTrue);
+    expect(read.prices, isTrue);
+    // Prices are on only where the file says `true`: nothing else asks
+    // anybody for one.
+    expect(const AppSettings().prices, isFalse);
+    for (final unsaid in <Object?>[
+      'true',
+      1,
+      'yes',
+      null,
+      <Object?>[true],
+    ]) {
+      expect(
+        AppSettings.fromJson(<String, dynamic>{'prices': unsaid}).prices,
+        isFalse,
+        reason: '$unsaid',
+      );
+    }
+    expect(settings.copyWith(dark: false).prices, isTrue);
+    expect(settings.copyWith(prices: false).prices, isFalse);
     expect(read.autoLockMinutes, 15);
     expect(read.bridges, [bridge]);
 

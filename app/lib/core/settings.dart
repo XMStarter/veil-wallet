@@ -11,6 +11,7 @@ class AppSettings {
     this.dark = false,
     this.autoLockMinutes = defaultAutoLock,
     this.bridges = const [],
+    this.prices = false,
     this.lost = false,
   });
 
@@ -30,6 +31,11 @@ class AppSettings {
   /// Bridge lines to reach Tor through. Empty: directly.
   final List<String> bridges;
 
+  /// Whether the price of XMR in US dollars is asked for, through Tor, of
+  /// the sources written into the core. Off unless the user switches it
+  /// on: while it is off nothing is asked of anybody.
+  final bool prices;
+
   /// Whether these are what was left of a settings file that could not be
   /// read, or whose bridges could not. The bridges are then not known to
   /// be none: they may have been there and be gone, and without them Tor
@@ -43,11 +49,13 @@ class AppSettings {
     bool? dark,
     int? autoLockMinutes,
     List<String>? bridges,
+    bool? prices,
   }) => AppSettings(
     language: language == null ? this.language : language(),
     dark: dark ?? this.dark,
     autoLockMinutes: autoLockMinutes ?? this.autoLockMinutes,
     bridges: bridges ?? this.bridges,
+    prices: prices ?? this.prices,
   );
 
   Map<String, Object?> toJson() => {
@@ -55,6 +63,7 @@ class AppSettings {
     'dark': dark,
     'auto_lock_minutes': autoLockMinutes,
     'bridges': bridges,
+    'prices': prices,
   };
 
   /// Reads what [toJson] wrote. Anything missing or of the wrong kind
@@ -83,6 +92,9 @@ class AppSettings {
       bridges: bridges is List && readable
           ? bridges.cast<String>().toList()
           : const [],
+      // On only where the file says so in so many words: anything else
+      // asks nobody for a price.
+      prices: json['prices'] == true,
       lost: !readable,
     );
   }

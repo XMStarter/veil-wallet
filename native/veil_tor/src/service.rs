@@ -22,6 +22,7 @@ use tokio::sync::watch;
 use tor_rtcompat::PreferredRuntime;
 
 use crate::bridges::Bridges;
+use crate::outside::{self, AskFailure, PriceAsker, PriceSource};
 use crate::socks::{self, ConnectFailure, Connector};
 use crate::state;
 
@@ -119,6 +120,7 @@ pub struct TorService {
     broadcast_port: u16,
     shutdown: watch::Sender<bool>,
     runtime: Option<tokio::runtime::Runtime>,
+    prices: PriceAsker,
 }
 
 struct Shared {
@@ -280,6 +282,7 @@ impl TorService {
             Arc::clone(&shared),
             shutdown_rx.clone(),
         ));
+        let prices = price_asker(runtime.handle().clone(), &client, &shared);
         runtime.spawn(bootstrap(client, Arc::clone(&shared), shutdown_rx));
 
         Ok(TorService {
@@ -288,6 +291,7 @@ impl TorService {
             broadcast_port: broadcast_addr.port(),
             shutdown,
             runtime: Some(runtime),
+            prices,
         })
     }
 
@@ -314,6 +318,13 @@ impl TorService {
             Purpose::Sync => self.sync_port,
             Purpose::Broadcast => self.broadcast_port,
         }
+    }
+
+    /// A way to ask what XMR costs, of the three hosts written in
+    /// `outside.rs` and of no other. It can be handed to another thread
+    /// and outlives nothing: once Tor is stopped it answers that it was.
+    pub fn price_asker(&self) -> PriceAsker {
+        self.prices.clone()
     }
 
     /// Stops Tor and closes the listeners.
@@ -461,6 +472,54 @@ impl Connector for TorConnector {
             _ => ConnectFailure::General,
         })
     }
+}
+
+/// Asks a price source through Tor: an exit relay connects to the host,
+/// which it looks up itself, and TLS runs from here to the host.
+fn price_asker(
+    runtime: tokio::runtime::Handle,
+    client: &Arc<TorClient<PreferredRuntime>>,
+    shared: &Arc<Shared>,
+) -> PriceAsker {
+    // Never on a circuit the wallet's connections use.
+    let client = client.isolated_client();
+    let shared = Arc::clone(shared);
+    PriceAsker::new(move |source| {
+        let (answer, receiver) = std::sync::mpsc::channel();
+        // Until Tor is ready nothing is asked: Arti would hold the request
+        // until the bootstrap ends, which can be never.
+        if shared.state.load(Ordering::SeqCst) != State::Ready as u8 {
+            let _ = answer.send(Err(AskFailure::NotReady));
+            return receiver;
+        }
+        let client = Arc::clone(&client);
+        // If Tor is stopped meanwhile the task goes with its runtime, the
+        // sender with the task, and the receiver hears that nobody is left.
+        runtime.spawn(async move {
+            let asked = tokio::time::timeout(outside::ASK_TIMEOUT, ask(&client, source))
+                .await
+                .unwrap_or(Err(AskFailure::TimedOut));
+            let _ = answer.send(asked);
+        });
+        receiver
+    })
+}
+
+async fn ask(
+    client: &TorClient<PreferredRuntime>,
+    source: PriceSource,
+) -> Result<Vec<u8>, AskFailure> {
+    // A circuit of its own for every question: two questions are not
+    // tied together by the relay they left through.
+    let mut prefs = StreamPrefs::new();
+    prefs.isolate_every_stream();
+    let stream = client
+        .connect_with_prefs((source.host(), 443), &prefs)
+        .await
+        // The kind in Arti's words, not the error: the error names relays.
+        .map_err(|error| AskFailure::Unreachable(error.kind().to_string()))?;
+    let stream = outside::over_tls(stream, source).await?;
+    outside::exchange(stream, source).await
 }
 
 /// Creates `path` if needed and restricts it to the current user.

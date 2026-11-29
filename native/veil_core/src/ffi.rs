@@ -56,6 +56,8 @@ pub(crate) enum Request {
     ClearSend,
     /// The user's own nodes; none for the ones the session started with.
     SetNodes(Vec<OnionNode>),
+    /// Whether the price of XMR is asked for.
+    SetPrices(bool),
 }
 
 fn bad_request(detail: impl Into<String>) -> Problem {
@@ -115,6 +117,13 @@ pub(crate) fn parse_start(
             })?,
         )),
     };
+    // Off unless it says so: a request that does not mention prices asks
+    // nobody for one.
+    let prices = match config.get("prices") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(on)) => *on,
+        Some(_) => return Err(bad_request("`prices` is not true or false")),
+    };
     let source = match text(&config, "source")? {
         "create" => WalletSource::Create,
         "open" => WalletSource::Open,
@@ -146,6 +155,7 @@ pub(crate) fn parse_start(
         },
         nodes,
         sync_every,
+        prices,
     };
     Ok((config, source))
 }
@@ -224,6 +234,10 @@ pub(crate) fn parse_command(command: &str) -> Result<Request, Problem> {
         "confirm_send" => Ok(Request::ConfirmSend),
         "cancel_send" => Ok(Request::CancelSend),
         "clear_send" => Ok(Request::ClearSend),
+        "set_prices" => match command.get("on") {
+            Some(Value::Bool(on)) => Ok(Request::SetPrices(*on)),
+            _ => Err(bad_request("`on` is missing or is not true or false")),
+        },
         "prepare_send" => {
             let amount = match text(&command, "amount")?.trim() {
                 "all" => SendAmount::Everything,
@@ -396,6 +410,7 @@ pub(crate) fn state_json(state: &SessionState) -> Value {
         "rebuilt_from_keys": state.rebuilt_from_keys,
         "not_saved": state.not_saved.as_ref().map(problem_json),
         "last_problem": state.last_problem.as_ref().map(problem_json),
+        "usd_price": state.usd_price,
     })
 }
 
@@ -408,6 +423,7 @@ fn apply(session: &Session, request: Request) {
         Request::CancelSend => session.cancel_send(),
         Request::ClearSend => session.clear_send(),
         Request::SetNodes(nodes) => session.set_nodes(nodes),
+        Request::SetPrices(on) => session.set_prices(on),
     }
 }
 
@@ -493,7 +509,9 @@ pub(crate) fn start_with(
 /// where they are worth nothing; there is no default. `nodes` are the
 /// user's own, tried in the order given. Left out or empty, the public
 /// nodes of that network are used, in an order nobody can predict.
-/// `sync_every_seconds` may be left out too.
+/// `sync_every_seconds` may be left out too. `"prices": true` has the
+/// session ask, through Tor, what XMR costs in dollars; left out, it asks
+/// nobody.
 ///
 /// `source` is `create`, `open`, or `restore`; a restore takes the recovery
 /// phrase in `phrase` and may give `restore_height`. `phrase` is null
@@ -535,6 +553,7 @@ pub unsafe extern "C" fn veil_session_start(
             wallet: Box::new(|_| {}),
             save_every: crate::session::SAVE_EVERY,
             send_settles_after: crate::session::SEND_SETTLES_AFTER,
+            price_pace: crate::prices::PACE,
         };
         start_with(config, password, phrase, hooks)
     });
@@ -582,9 +601,10 @@ pub unsafe extern "C" fn veil_session_state(handle: *const VeilSession) -> *mut 
 /// "sync"}`. The commands are `sync`, `new_address`, `prepare_send` (with
 /// `to` and `amount`, a decimal number as text or `all`), `confirm_send`,
 /// `cancel_send` (drops a send that has gone nowhere), `clear_send` (takes
-/// the outcome of the last send off the state), and `set_nodes` (with `nodes`, the user's own nodes as
-/// `host.onion:port`; an empty list goes back to the nodes the session was
-/// started with).
+/// the outcome of the last send off the state), `set_nodes` (with `nodes`,
+/// the user's own nodes as `host.onion:port`; an empty list goes back to
+/// the nodes the session was started with), and `set_prices` (with `on`,
+/// true or false: whether the price of XMR is asked for).
 ///
 /// Returns null when the command was handed over; its outcome appears in
 /// the state. Returns a JSON object `{"kind", "detail"}`, to be freed with

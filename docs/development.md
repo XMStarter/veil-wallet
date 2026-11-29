@@ -9,6 +9,10 @@ How Veil is written, reviewed, tested, and released.
 - **No direct network access.** Every connection goes through the embedded
   Tor client. A code path that can reach the network without Tor is a bug.
 - **No telemetry.** No analytics, crash reporting, or third-party services.
+  The one request to somebody else's service is the price of XMR, off
+  unless the user switches it on, asked through Tor of the three hosts
+  written in `native/veil_tor/src/outside.rs` and of no other
+  ([concept.md](concept.md), "Decided after the first release").
 - **No secrets in the repository.** Signing keys, passwords, and real wallet
   files never get committed.
 - **No real funds in tests.** Tests use a local chain. The tests that go
@@ -80,7 +84,7 @@ machine. The log of that run is the evidence that the step is done.
 |---|---|---|
 | `offline` | Format, lint, and every test that needs no network, the reliability tests against stand-ins among them. Uses the wallet library when it has been built. With Flutter installed it also runs the tests of the Dart side and of the app, and builds the app. | Anywhere, hosted CI included |
 | `regtest` | The wallet on a private chain, alone and behind a stand-in for Tor, with and without lost connections. Starts a Monero daemon. | The owner's machine |
-| `tor` | The tests that start the real Tor client, a connection to an onion service, and, on the main network with an empty wallet and no funds: a new wallet synchronising with one of the public nodes an app is built with, where such a wallet begins to scan, and every one of those nodes asked where it is and whether it agrees with the others. | The owner's machine |
+| `tor` | The tests that start the real Tor client, a connection to an onion service, and, on the main network with an empty wallet and no funds: a new wallet synchronising with one of the public nodes an app is built with, where such a wallet begins to scan, and every one of those nodes asked where it is and whether it agrees with the others. And the three sources of a price asked, through exit relays, what XMR costs: it fails when none names one. | The owner's machine |
 | `bridges` | Tor through obfs4 and Snowflake bridges, through obfs4 again on the same files after Snowflake, a bridge that does not exist, and a new, empty wallet on the main network synchronising through obfs4 bridges with one of the public nodes an app is built with. | The owner's machine |
 | `stagenet` | The command-line tool: a new wallet synchronises with a public stagenet node through Tor, and again through obfs4 bridges. Kept, and no part of a run: nothing is developed for stagenet any more. | The owner's machine |
 | `leaks` | The Rust tests of `offline` once more, with every network call of theirs recorded: none may name an address outside the machine. Needs the wallet library and `strace`; Linux only. | Any Linux machine with the wallet library |
@@ -126,6 +130,9 @@ can be said:
 | An address, and a phrase of the right length, in the wallet library (`veil_wallet/tests/offline.rs`) | Only a whole address passes; a phrase is refused and leaves no file, or is a wallet. |
 | A record of network calls (`veil_test_guard/src/trace.rs`) | It is read, and a connection outside is found after whatever stands before it. |
 | A code or a paste, a phrase, lines of bridges and nodes, the settings file (`app/test/made_up_test.dart`) | Nothing is added to an address or an amount; words are letters; a settings file of any content costs settings and nothing else, and its bridges are the ones written in it or are said to be lost, never quietly none. |
+| A price of XMR in dollars, and an amount said in dollars (`app/lib/core/fiat.dart`, the same test file) | A price is plain digits with at most one point, above nothing, or it is no price and no dollar is shown; an amount is worth its cents by a second reading as a fraction, or is not said in dollars. Nothing reports a price to the app yet. |
+| An answer over HTTP from a price source (`veil_tor/src/outside.rs`, `answer_in`) | Status 200 with a body of a stated length, in chunks, or to the end of the connection, or refused; a body is never more than what came, and nothing is taken for an answer that more bytes could change. |
+| What a price source answers (`veil_core/src/prices.rs`, `price_in`) | The one field each source is known to carry, as plain digits with at most one point and above nothing, or no price; a price reads as itself. |
 
 The input comes from `veil_test_guard::fuzz` for Rust and
 `app/test/made_up.dart` for Dart, and from a seed. In the `offline` level

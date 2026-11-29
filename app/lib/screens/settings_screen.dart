@@ -193,6 +193,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   _Line(
+                    title: text.settingsPrices,
+                    value: settings.prices ? text.pricesOn : text.pricesOff,
+                    onTap: () => _go(
+                      ChoiceScreen<bool>(
+                        title: text.settingsPrices,
+                        current: settings.prices,
+                        choices: [
+                          (false, text.pricesOff),
+                          (true, text.pricesOn),
+                        ],
+                        // What switching it on means is said before it is
+                        // done: it is the one thing the app asks of hosts
+                        // outside the Tor network.
+                        notice: text.pricesNotice,
+                        onChosen: (prices) => backend.saveSettings(
+                          backend.settings.value.copyWith(prices: prices),
+                        ),
+                      ),
+                    ),
+                  ),
+                  _Line(
                     title: text.settingsRemove,
                     value: text.settingsRemoveValue,
                     onTap: () => _go(RemoveWalletScreen(backend: backend)),

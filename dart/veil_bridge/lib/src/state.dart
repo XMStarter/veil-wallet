@@ -253,6 +253,7 @@ class SessionState {
     required this.rebuiltFromKeys,
     required this.notSaved,
     required this.lastProblem,
+    this.usdPrice,
   });
 
   /// Goes up with every change.
@@ -301,6 +302,11 @@ class SessionState {
   /// Why the last command did nothing, when the reason has no place of its
   /// own in the state.
   final Problem? lastProblem;
+
+  /// What one XMR costs in US dollars, as plain digits with at most one
+  /// point, if prices are switched on and a source answered within the
+  /// last hour; null otherwise. For showing beside an amount only.
+  final String? usdPrice;
 
   factory SessionState.fromJson(Map<String, dynamic> json) {
     final phase = json['phase'] as Map<String, dynamic>;
@@ -355,6 +361,7 @@ class SessionState {
       rebuiltFromKeys: json['rebuilt_from_keys'] as bool,
       notSaved: Problem.maybe(json['not_saved']),
       lastProblem: Problem.maybe(json['last_problem']),
+      usdPrice: json['usd_price'] as String?,
     );
   }
 }

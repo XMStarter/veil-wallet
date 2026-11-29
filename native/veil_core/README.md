@@ -23,6 +23,14 @@ is the only way the rest of the app reaches a wallet.
 - **Nothing happens on its own.** The wallet contacts a node only when the
   app calls `sync`, `node_height`, `settle_on_nodes`, `prepare_send`, or
   commits a transaction.
+- **A price only when asked for.** A session started with `prices` on,
+  or told `set_prices`, asks through Tor what XMR costs in dollars:
+  Kraken, then CoinGecko, then Hyperliquid, each only if the one before
+  gave no price (`src/prices.rs`), at once and then every ten minutes,
+  on a thread of its own that holds nothing of the wallet's up. The
+  state names the price (`usd_price`) for an hour at most after it was
+  got. With prices off, nobody is asked anything. A price is for showing
+  and nothing in the core computes with it.
 
 `sync_with_progress` reports about once a second how far scanning has come,
 so that an interface can show a long first sync moving.

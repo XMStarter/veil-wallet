@@ -40,6 +40,8 @@ void main() {
     expect(state.rebuiltFromKeys, isFalse);
     expect(state.notSaved, isNull);
     expect(state.lastProblem!.kind, ProblemKind.notNow);
+    // A price is the text the core wrote, like an amount.
+    expect(state.usdPrice, '419.63000000');
 
     expect(state.history, hasLength(2));
     final received = state.history[0];
@@ -77,6 +79,9 @@ void main() {
     expect(state.send.total, '1.50003066');
     expect(state.send.sourceAddresses, [1, 3]);
     expect(state.lastProblem, isNull);
+    expect(state.usdPrice, '419.63000000');
+    // Without one the state names none.
+    expect(fixture('state-troubled.json').usdPrice, isNull);
   });
 
   test('a state where things went wrong says what and why', () {
@@ -171,5 +176,18 @@ void main() {
     );
     expect(plain.toJson().keys, isNot(contains('restore_height')));
     expect(plain.toJson().keys, isNot(contains('sync_every_seconds')));
+    // Prices are asked for only where a configuration says so.
+    expect(plain.toJson().keys, isNot(contains('prices')));
+    expect(config.toJson().keys, isNot(contains('prices')));
+    const priced = SessionConfig(
+      network: WalletNetwork.mainnet,
+      walletLibrary: 'a',
+      walletPath: 'b',
+      torStateDir: 'c',
+      torCacheDir: 'd',
+      source: WalletSource.open,
+      prices: true,
+    );
+    expect(priced.toJson()['prices'], true);
   });
 }

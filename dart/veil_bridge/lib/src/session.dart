@@ -30,6 +30,7 @@ class SessionConfig {
     this.transportDir,
     this.restoreHeight,
     this.syncEvery,
+    this.prices = false,
   });
 
   /// The network the wallet is on.
@@ -66,6 +67,11 @@ class SessionConfig {
   /// Synchronise by itself this often once Tor is ready. Whole seconds.
   final Duration? syncEvery;
 
+  /// Ask, through Tor, what XMR costs in US dollars. Off unless said: a
+  /// session that is not told to asks nobody. [VeilSession.setPrices]
+  /// changes it while the session runs.
+  final bool prices;
+
   Map<String, Object?> toJson() => {
     'network': network.name,
     'source': source.name,
@@ -77,6 +83,8 @@ class SessionConfig {
     'transport_dir': ?transportDir,
     'restore_height': ?restoreHeight,
     'sync_every_seconds': ?syncEvery?.inSeconds,
+    // Said only when on: left out, the core asks nobody.
+    if (prices) 'prices': true,
   };
 }
 
@@ -295,6 +303,11 @@ class VeilSession {
   /// Throws a [VeilException] at once if one of them is not a node.
   void setNodes(List<String> nodes) =>
       _send({'command': 'set_nodes', 'nodes': nodes});
+
+  /// Switches the asking for the price of XMR on or off. Off, nobody is
+  /// asked any more and the state names no price; on, a price is asked
+  /// for at once. What is known shows in the state's `usdPrice`.
+  void setPrices(bool on) => _send({'command': 'set_prices', 'on': on});
 
   /// Whether [password] is the wallet's password; null if that cannot be
   /// said now.

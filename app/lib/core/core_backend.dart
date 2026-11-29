@@ -41,6 +41,14 @@ class CoreBackend implements WalletBackend {
   @override
   ValueListenable<SessionState?> get state => _state;
 
+  /// The price the core reports: asked through Tor of the sources written
+  /// into the core, and only while the user has prices switched on
+  /// ([AppSettings.prices]). Null otherwise, and while no source has
+  /// answered.
+  @override
+  ValueListenable<String?> get usdRate => _usdRate;
+  final _usdRate = ValueNotifier<String?>(null);
+
   @override
   Future<bool> walletExists() => File(_paths.walletKeysFile).exists();
 
@@ -85,6 +93,7 @@ class CoreBackend implements WalletBackend {
           bridges: withoutBridges ? const [] : _settings.value.bridges,
           transportDir: _paths.transportDir,
           syncEvery: _syncEvery,
+          prices: _settings.value.prices,
         ),
         password: password,
         phrase: phrase,
@@ -108,6 +117,7 @@ class CoreBackend implements WalletBackend {
     _viaBridges = !withoutBridges && _settings.value.bridges.isNotEmpty;
     _seen = state.revision;
     _state.value = state;
+    _usdRate.value = state.usdPrice;
     _watch = Timer.periodic(_watchEvery, (_) => _look());
   }
 
@@ -134,7 +144,9 @@ class CoreBackend implements WalletBackend {
     final revision = session.revision;
     if (revision != _seen) {
       _seen = revision;
-      _state.value = session.state();
+      final state = session.state();
+      _state.value = state;
+      _usdRate.value = state.usdPrice;
     }
   }
 
@@ -156,7 +168,13 @@ class CoreBackend implements WalletBackend {
   @override
   Future<void> saveSettings(AppSettings settings) async {
     await settings.save(_paths.settingsFile);
+    final before = _settings.value;
     _settings.value = settings;
+    // Prices switched on or off take effect in the open wallet at once.
+    if (settings.prices != before.prices) {
+      _session?.setPrices(settings.prices);
+      if (!settings.prices) _usdRate.value = null;
+    }
   }
 
   @override
@@ -272,6 +290,7 @@ class CoreBackend implements WalletBackend {
     _session = null;
     _viaBridges = false;
     _state.value = null;
+    _usdRate.value = null;
     if (session == null) return null;
     // Closing releases the session. A call still under way on another
     // isolate gets its answer first.

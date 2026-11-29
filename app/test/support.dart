@@ -192,6 +192,11 @@ class FakeBackend implements WalletBackend {
   @override
   ValueListenable<SessionState?> get state => _state;
 
+  /// The price of one XMR in dollars the app is told; none until a test
+  /// names one.
+  @override
+  final ValueNotifier<String?> usdRate = ValueNotifier<String?>(null);
+
   /// Changes what the open wallet reports, as the core would: what is
   /// named changes, the rest stays.
   void report({
@@ -293,10 +298,20 @@ class FakeBackend implements WalletBackend {
   /// What the settings are when the app starts, as if read from a file.
   void settingsAre(AppSettings settings) => _settings.value = settings;
 
+  /// The price the pretended core reports while prices are switched on,
+  /// as the real one does once a source has answered. Null: switching
+  /// prices on or off changes nothing here, and a test names a price by
+  /// setting [usdRate] itself.
+  String? priceWhenOn;
+
   @override
   Future<void> saveSettings(AppSettings settings) async {
     calls.add('save settings');
+    final before = _settings.value;
     _settings.value = settings;
+    if (priceWhenOn != null && settings.prices != before.prices) {
+      usdRate.value = settings.prices ? priceWhenOn : null;
+    }
   }
 
   @override

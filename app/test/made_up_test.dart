@@ -1,11 +1,12 @@
 // What the app reads from outside, given thousands of made-up inputs: a
 // code read with the camera, a phrase typed or pasted, the lines of
-// bridges and nodes, and the settings file.
+// bridges and nodes, the settings file, and a price of XMR in dollars.
 
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:veil/core/fiat.dart';
 import 'package:veil/core/payment.dart';
 import 'package:veil/core/phrase.dart';
 import 'package:veil/core/settings.dart';
@@ -144,6 +145,9 @@ void main() {
       '{"bridges": "obfs4"}',
       '{"bridges": [1, null, "a", ["b"]]}',
       '{"language": "de", "dark": "yes"}',
+      '{"prices": true}',
+      '{"prices": "true"}',
+      '{"prices": 1}',
       '[]',
       'null',
       '',
@@ -185,6 +189,12 @@ void main() {
       final settings = AppSettings.fromJson(json);
       sane(settings);
       bridgesAreKnown(json, settings);
+      // Prices are asked for only where the file says `true` in so many
+      // words: no made-up file switches them on by resembling one.
+      expect(
+        settings.prices,
+        json is Map<String, dynamic> && json['prices'] == true,
+      );
     });
 
     // And through the file itself, text or not.
@@ -232,5 +242,96 @@ void main() {
       ],
       ['settings.json'],
     );
+  });
+
+  test('a made-up price is a price in plain digits, or no price at all', () {
+    const samples = [
+      '153.20',
+      '153',
+      '0.5',
+      '98765.4321',
+      '0.00000001',
+      '999999999.99999999',
+      '0',
+      '1,5',
+      '1e3',
+      '-153.20',
+      ' 153.20',
+      '153.20\n',
+    ];
+    madeUpTexts('price', samples, (text) {
+      final rate = UsdRate.read(text);
+      if (rate == null) {
+        // Refused: then it is not a plain number above nothing, by a
+        // second reading that knows nothing of the first.
+        final plainNumber = _plainNumber.hasMatch(text);
+        final parts = text.split('.');
+        final fits =
+            plainNumber &&
+            parts[0].length <= 9 &&
+            (parts.length == 1 || parts[1].length <= 8);
+        final nothing = !text.contains(RegExp('[1-9]'));
+        expect(fits && !nothing, isFalse);
+        return;
+      }
+      // Taken: every character of it is a digit or the one point.
+      expect(_plainNumber.hasMatch(text), isTrue);
+      // One XMR is worth the price, to the cent, by a second reading as
+      // a fraction: the digits over a power of ten.
+      final digits = text.replaceAll('.', '');
+      final point = text.indexOf('.');
+      final places = point < 0 ? 0 : text.length - point - 1;
+      final above = BigInt.parse(digits) * BigInt.from(100);
+      final below = BigInt.from(10).pow(places);
+      final cents = (above * BigInt.two + below) ~/ (below * BigInt.two);
+      expect(rate.cents('1'), cents);
+      // Nothing is worth nothing, and more is never worth less.
+      expect(rate.cents('0'), BigInt.zero);
+      expect(rate.cents('2')! >= rate.cents('1')!, isTrue);
+      // Written out, it is money in both languages and nothing else.
+      for (final locale in ['en', 'ru']) {
+        final written = usdWritten(cents, locale);
+        expect(written.contains(r'$'), isTrue);
+        expect(
+          RegExp(r'^[0-9$.,   ]+$').hasMatch(written),
+          isTrue,
+          reason: written,
+        );
+      }
+    });
+  });
+
+  test('a made-up amount is worth its cents, or is not shown in dollars', () {
+    const samples = [
+      '12.50',
+      '0.15',
+      '1.845678901234',
+      '0.000000000001',
+      '18400000',
+      '0',
+      'all',
+      '1,250',
+      '1e3',
+      '-1',
+      ' 1',
+    ];
+    final rate = UsdRate.read('153.20')!;
+    madeUpTexts('amount in dollars', samples, (text) {
+      final cents = rate.cents(text);
+      final parts = text.split('.');
+      final amount =
+          _plainNumber.hasMatch(text) &&
+          parts[0].length <= 12 &&
+          (parts.length == 1 || parts[1].length <= 12);
+      expect(cents != null, amount);
+      if (cents == null) return;
+      // The second reading, as a fraction: amount × 153.20 × 100 cents.
+      final digits = text.replaceAll('.', '');
+      final places = parts.length == 1 ? 0 : parts[1].length;
+      final above = BigInt.parse(digits) * BigInt.from(15320);
+      final below = BigInt.from(10).pow(places);
+      expect(cents, (above * BigInt.two + below) ~/ (below * BigInt.two));
+      expect(cents >= BigInt.zero, isTrue);
+    });
   });
 }

@@ -3,7 +3,7 @@
 //! These need the wallet library (`VEIL_WALLET_LIB`) and are skipped
 //! without it. Nothing here leaves the machine.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use veil_tor::{Bridges, Purpose, StandIn, State, TorConfig, Transport};
 use veil_wallet::{Amount, Network, SendAmount, MAX_UNUSED_ADDRESSES};
@@ -45,6 +45,7 @@ fn config(dir: &TempDir, name: &str) -> Option<SessionConfig> {
             OnionNode::new(BROADCAST_HOST, BROADCAST_PORT).unwrap(),
         ],
         sync_every: None,
+        prices: false,
     })
 }
 
@@ -65,6 +66,7 @@ fn start_with_password(
         wallet: Box::new(|_| {}),
         save_every: crate::session::SAVE_EVERY,
         send_settles_after: crate::session::SEND_SETTLES_AFTER,
+        price_pace: crate::prices::PACE,
     };
     Session::start_with(config, source, password, hooks)
 }
@@ -115,8 +117,12 @@ fn a_new_wallet_is_ready_at_once_and_opens_again_as_the_same_wallet() {
     assert_eq!(address.index, 1);
     let phrase = session.recovery_phrase().unwrap();
     assert_eq!(phrase.as_str().split_whitespace().count(), 16);
-    // Opening a wallet asks nothing of any node.
+    // Opening a wallet asks nothing of any node, and nobody for a price:
+    // prices are off unless a session is told otherwise.
     assert!(stand_in.requests().is_empty(), "{:?}", stand_in.requests());
+    assert_eq!(state.usd_price, None);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(stand_in.prices_asked().is_empty());
     assert_eq!(session.close().phase, Phase::Closed);
 
     // The same wallet again, with its password.
@@ -142,6 +148,56 @@ fn a_new_wallet_is_ready_at_once_and_opens_again_as_the_same_wallet() {
     let session = start(config, &stand_in, WalletSource::Create);
     let state = opened(&session);
     assert_eq!(failed_with(&state.phase), Some(ProblemKind::WalletExists));
+}
+
+#[test]
+fn a_session_names_a_price_while_prices_are_on_and_none_when_they_are_off() {
+    let dir = TempDir::new("session-prices");
+    let Some(mut config) = config(&dir, "w") else {
+        return;
+    };
+    let stand_in = StandIn::start().unwrap();
+    let kraken = super::prices::FakeSource::with(
+        r#"{"error":[],"result":{"XXMRZUSD":{"c":["419.63000000","1"]}}}"#,
+    );
+    stand_in.route_price(veil_tor::PriceSource::Kraken, kraken.port);
+    config.prices = true;
+    let hooks = Hooks {
+        transport: {
+            let stand_in = stand_in.clone();
+            Box::new(move |_| Ok(Box::new(stand_in) as Box<dyn Transport>))
+        },
+        wallet: Box::new(|_| {}),
+        save_every: crate::session::SAVE_EVERY,
+        send_settles_after: crate::session::SEND_SETTLES_AFTER,
+        price_pace: crate::prices::Pace {
+            every: Duration::from_millis(100),
+            retry: Duration::from_millis(100),
+            stale_after: Duration::from_secs(600),
+        },
+    };
+    let session = Session::start_with(config, WalletSource::Create, PASSWORD, hooks);
+    assert_eq!(opened(&session).phase, Phase::Ready);
+    let state = wait(&session, |state| state.usd_price.is_some());
+    assert_eq!(state.usd_price.as_deref(), Some("419.63000000"));
+    // The price asked nothing of the wallet's nodes.
+    assert!(stand_in.requests().is_empty(), "{:?}", stand_in.requests());
+
+    // Switched off, the state names none, and nobody is asked any more.
+    session.set_prices(false);
+    wait(&session, |state| state.usd_price.is_none());
+    std::thread::sleep(Duration::from_millis(300));
+    let asked = stand_in.prices_asked().len();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(stand_in.prices_asked().len(), asked);
+
+    // And on again.
+    session.set_prices(true);
+    wait(&session, |state| state.usd_price.is_some());
+    // Closing does not wait for a price.
+    let began = Instant::now();
+    assert_eq!(session.close().phase, Phase::Closed);
+    assert!(began.elapsed() < SOON);
 }
 
 #[test]
@@ -456,6 +512,7 @@ fn a_send_left_unknown_by_an_earlier_session_is_taken_up_again() {
             }),
             save_every: crate::session::SAVE_EVERY,
             send_settles_after: crate::session::SEND_SETTLES_AFTER,
+            price_pace: crate::prices::PACE,
         };
         Session::start_with(config.clone(), WalletSource::Open, PASSWORD, hooks)
     };
@@ -727,6 +784,7 @@ fn a_wallet_is_not_made_when_tor_does_not_start() {
             wallet: Box::new(|_| {}),
             save_every: crate::session::SAVE_EVERY,
             send_settles_after: crate::session::SEND_SETTLES_AFTER,
+            price_pace: crate::prices::PACE,
         };
         Session::start_with(config.clone(), source, PASSWORD, hooks)
     };
@@ -803,6 +861,7 @@ fn a_wallet_that_is_open_is_not_opened_by_a_second_session() {
         wallet: Box::new(|_| {}),
         save_every: crate::session::SAVE_EVERY,
         send_settles_after: crate::session::SEND_SETTLES_AFTER,
+        price_pace: crate::prices::PACE,
     };
     let second = Session::start_with(config.clone(), WalletSource::Open, PASSWORD, hooks);
     let state = opened(&second);
@@ -958,6 +1017,7 @@ mod on_a_private_chain {
             // On a private chain a transaction that went out is in the
             // node's pool at once; nothing has to be waited for.
             send_settles_after: Duration::ZERO,
+            price_pace: crate::prices::PACE,
         };
         Session::start_with(config, source, PASSWORD, hooks)
     }
