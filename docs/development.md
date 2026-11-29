@@ -11,13 +11,14 @@ How Veil is written, reviewed, tested, and released.
 - **No telemetry.** No analytics, crash reporting, or third-party services.
 - **No secrets in the repository.** Signing keys, passwords, and real wallet
   files never get committed.
-- **No real funds in tests.** Tests use a local chain or the Monero stagenet.
-  The one test that goes to the main network makes a new, empty wallet
-  there and sends nothing.
+- **No real funds in tests.** Tests use a local chain. The tests that go
+  to the main network make a new, empty wallet there and send nothing.
 - **An app holds real money only when it was built to.** The network is
   said when the app is built (`VEIL_NETWORK=mainnet` in front of
-  `check.sh`); a build that is told nothing is for stagenet, and so are
-  the tests.
+  `check.sh`), and nothing makes an app for the main network by default:
+  told nothing, `check.sh` builds no app for Android at all, and the
+  app's own code, which its tests are built from, is for stagenet, a
+  network nothing here goes to any more.
 - **No way around Tor in an app.** Tests have two: a wallet that goes
   straight to a daemon on the machine (the `regtest` feature) and
   listeners that lead to local ports instead of into Tor (`stand-in`).
@@ -42,14 +43,26 @@ change to one of those belongs in that document too.
 | Level | Where it runs | What it checks |
 |---|---|---|
 | Format, lint, unit and widget tests | Cloud sessions, hosted CI, any machine | Logic, parsing of addresses and amounts, screen layout. Nothing leaves the machine. |
-| Platform builds | Hosted CI | The code builds for Linux, Windows, and Android |
+| Platform builds | Hosted CI | The code builds for Linux and for Android |
 | Wallet on a local chain | The owner's machine | Create, restore from phrase, receive on new subaddresses, send. No internet and no real coins. |
-| Tor and stagenet | The owner's machine | Connecting through Tor and bridges, syncing and sending on a real test network |
-| Real devices | By hand, before a release | Installing and using the app on a phone and a desktop |
+| Tor | The owner's machine | Connecting through Tor and bridges, and a new, empty wallet synchronising on the main network |
+| A real device | By hand, for each step and before a release | Installing and using the app on a phone |
 
-The owner's machine runs Windows. The levels that need the wallet library
-run there twice: inside WSL2 as Linux programs, and with `--windows` as
-Windows programs.
+The owner's machine runs Windows, and the checks run there inside WSL2,
+as Linux programs. That is where the core is tested: nothing built for
+Android can be run on a desktop.
+
+Since the first release the app for the desktop and everything for
+stagenet are no longer developed, and nothing of them is taken out of
+the code ([concept.md](concept.md), "Decided after the first release").
+The tests are left as they are but for what was about the desktop
+itself. Until then every level that needs the wallet library also ran a
+second time as Windows programs (`--windows`), hosted CI had a second
+job on Windows, builds for trying were made for stagenet, and the
+`stagenet` level was part of a run. The sections below that describe
+those, "On Windows itself" and "The app on Windows", say what the
+scripts still do when asked; no run asks, and nobody keeps them
+working.
 
 Code that talks to Tor or to a node is written so that its logic can be
 tested against a stand-in on the loopback interface. The run on the real
@@ -68,8 +81,8 @@ machine. The log of that run is the evidence that the step is done.
 | `offline` | Format, lint, and every test that needs no network, the reliability tests against stand-ins among them. Uses the wallet library when it has been built. With Flutter installed it also runs the tests of the Dart side and of the app, and builds the app. | Anywhere, hosted CI included |
 | `regtest` | The wallet on a private chain, alone and behind a stand-in for Tor, with and without lost connections. Starts a Monero daemon. | The owner's machine |
 | `tor` | The tests that start the real Tor client, a connection to an onion service, and, on the main network with an empty wallet and no funds: a new wallet synchronising with one of the public nodes an app is built with, where such a wallet begins to scan, and every one of those nodes asked where it is and whether it agrees with the others. | The owner's machine |
-| `stagenet` | The command-line tool: a new wallet synchronises with a public stagenet node through Tor. | The owner's machine |
-| `bridges` | Tor through obfs4 and Snowflake bridges, through obfs4 again on the same files after Snowflake, a bridge that does not exist, and the tool synchronising through bridges. | The owner's machine |
+| `bridges` | Tor through obfs4 and Snowflake bridges, through obfs4 again on the same files after Snowflake, a bridge that does not exist, and a new, empty wallet on the main network synchronising through obfs4 bridges with one of the public nodes an app is built with. | The owner's machine |
+| `stagenet` | The command-line tool: a new wallet synchronises with a public stagenet node through Tor, and again through obfs4 bridges. Kept, and no part of a run: nothing is developed for stagenet any more. | The owner's machine |
 | `leaks` | The Rust tests of `offline` once more, with every network call of theirs recorded: none may name an address outside the machine. Needs the wallet library and `strace`; Linux only. | Any Linux machine with the wallet library |
 | `leaks-chain` | The same for the tests of `regtest`. Starts a Monero daemon, whose own calls are left out. | The owner's machine |
 | `fuzz` | The tests on made-up input once more, each for a minute and from a seed of this run's own. Uses the wallet library when it has been built. | Any machine; not hosted CI |
@@ -186,20 +199,30 @@ cd veil-wallet/native && ./check.sh setup
 For each acceptance run, on the branch being accepted:
 
 ```bash
-./check.sh offline regtest tor stagenet bridges
+./accept.sh
 ```
 
-The last line of the output names the log file to send.
+It does a whole run in one command, each step only when the one before
+it has passed: it takes the branch's latest commits, runs the checks as
+Linux programs, and names the logs to send. Without arguments the levels
+are `offline` and `regtest`; others are named as for `check.sh`
+(`./accept.sh offline regtest tor` before a release, `bridges` when
+something about bridges changed). `--no-pull` leaves the commits as they
+are. It runs `./check.sh` with those levels, which can also be run by
+itself; the last line of its output names the log file to send.
 
-`./accept.sh` does a whole run in one command, each step only when the
-one before it has passed: it takes the branch's latest commits, runs the
-checks as Linux programs, runs them as Windows programs (see below),
-names the logs to send, and starts the app that the run has built.
-Without arguments the levels are `offline` and `regtest`; others are
-named as for `check.sh`. `--no-app` stops after the checks, and
-`--no-pull` leaves the commits as they are.
+The app is accepted on the owner's phone, from a package built for
+Android for the main network ("For Android" below), not by this run.
+
+Two steps the run took every time while the app for the desktop was
+developed are taken only when asked for now: `--windows` runs the same checks as
+Windows programs afterwards (next section), and `--app` starts the app
+for Linux that the `offline` level has built.
 
 ### On Windows itself
+
+The app for the desktop is no longer developed: this is what the scripts
+do when asked, and no run asks.
 
 WSL runs the Linux build. The same checks also run as Windows programs,
 still started from the Ubuntu shell: everything is compiled for Windows on
@@ -214,7 +237,7 @@ installs the cross compiler and builds the wallet library and the daemon
 for Windows (see `native/wallet_lib/README.md`). Then:
 
 ```bash
-./check.sh --windows offline regtest tor stagenet
+./check.sh --windows offline regtest tor
 ```
 
 The `bridges` level has no Windows form yet: there are no transport
@@ -256,9 +279,11 @@ minutes). Then:
 ```
 
 lints the Rust code for Android, builds the core as the library an app
-loads, and compiles every test without running one. The tests themselves
-run on Linux and Windows as before; that the same code behaves the same on
-a phone is seen only on a phone, from the app.
+loads, has a build of it with a test-only way around Tor refused
+(`no_test_features_in_a_release`, which the build of the package does
+too), and compiles every test without running one. The tests themselves
+run on Linux; that the same code behaves the same on a phone is seen only
+on a phone, from the app.
 
 `setup` also installs what building the app takes: Java from the
 distribution and Google's Android SDK, its command-line tools checked
@@ -278,22 +303,21 @@ transport program is the Tor Project's lyrebird, built from source by
 does if it has not been run): its README says what is downloaded and how
 each download is checked. Copy it to a phone with a 64-bit ARM
 processor and Android 7 or later, and open it there; Android asks once
-whether apps may be installed from where the file was opened. The app is
-a real wallet on stagenet and connects to Tor.
+whether apps may be installed from where the file was opened.
 
-`VEIL_NETWORK=mainnet ./check.sh --android app` builds it for the main
-network instead, where the coins are real money. Either way it is a
-build for trying, and Android is told so: the app for stagenet is
-`io.github.xmstarter.veil.stagenet`, "Veil stagenet", and the one for
-the main network `io.github.xmstarter.veil.preview`, "Veil preview". The
+The command is `VEIL_NETWORK=mainnet ./check.sh --android app`: the app
+is for the main network, where the coins are real money, and that has to
+be said. Told nothing, the level refuses: nothing makes such an app by
+default, and nothing is built for Android for stagenet any more. It is the one
+package a step is tried with on a phone, a build for trying, and Android
+is told so: it is `io.github.xmstarter.veil.preview`, "Veil preview". The
 plain identifier and the plain name belong to the app the release step
 builds and signs. So a build for trying sits on a phone beside the
-released app and beside the other one, each with its own files, and
-cannot be installed over either: removing an app removes its wallet, and
-nobody should have to remove the app with their money in it to try a
-new build. The same variable in front of `./check.sh offline` decides
-which network the app for Linux at the end of that level is for; its
-wallets lie in a folder for each network.
+released app, each with its own files, and cannot be installed over it:
+removing an app removes its wallet, and nobody should have to remove the
+app with their money in it to try a new build. The same variable in
+front of `./check.sh offline` decides which network the app for Linux at
+the end of that level is for; nobody starts that app.
 
 The file is signed with a key Android's tools make on the machine that
 builds it. That is enough to install it on one's own phone; a second
@@ -303,6 +327,10 @@ release is built and signed another way: "Signed packages", under
 "Releases".
 
 ### The app on Windows
+
+The app for the desktop is no longer developed. Hosted CI no longer
+builds the app for Windows, so there is no file for `windows-app.sh` to
+take; what follows is how it was done.
 
 An app for Windows can only be built on Windows, with Microsoft's tools,
 so hosted CI builds it: every run of the workflow keeps the folder with
@@ -384,8 +412,9 @@ experience.
 
 **Allowed in a workflow**
 
-- Formatting, linting, and compiling for Linux, Windows, and Android, the
-  app included.
+- Formatting, linting, and compiling for Linux and Android, the app
+  included. For Windows too, by these rules; no workflow does since the
+  app for the desktop stopped being developed.
 - Tests that touch nothing outside the runner. Loopback connections are
   fine.
 - Downloading dependencies from the package registries, the system
@@ -396,10 +425,11 @@ experience.
   the compiler the core is built for Android with: from its publisher,
   checked against its checksum.
 - Keeping what a job has built with its run, as a file to download from
-  the run's page: the app built for Windows, with the core next to it,
-  which has no wallet library in it; and the unsigned release for Android
-  of the workflow below, which has. They stay on GitHub, for whoever may
-  see the repository, for fourteen days.
+  the run's page: the unsigned release for Android of the workflow
+  below, with the wallet library in it. It stays on GitHub, for whoever
+  may see the repository, for fourteen days. Until the desktop was put
+  aside the app built for Windows was kept the same way, without a
+  wallet library.
 - In the one workflow that builds a release for Android a second time
   (`release.yml`, started by hand): compiling the wallet library and the
   transport program for Android from their sources, with what that
@@ -437,11 +467,11 @@ there.
 
 - Triggers are `pull_request` and `workflow_dispatch` only. No `push`, no
   `schedule`.
-- A job of `native.yml` runs `check.sh offline` and no other level, for
-  the system it runs on and with `--android`, which builds for Android
-  and runs nothing. Before them it may run `check.sh flutter` and
-  `check.sh --android ndk`, which install the pinned Flutter and the
-  pinned Android NDK and do nothing else.
+- The job of `native.yml`, on Linux, runs `check.sh offline` and no
+  other level, for the system it runs on and with `--android`, which
+  builds for Android and runs nothing. Before them it may run `check.sh
+  flutter` and `check.sh --android ndk`, which install the pinned
+  Flutter and the pinned Android NDK and do nothing else.
 - The job of `release.yml` runs `check.sh --android setup` and, with
   `VEIL_NETWORK=mainnet` in front, `check.sh --android release`, and no
   other level. `check.sh` refuses every other level on a CI runner,
@@ -482,7 +512,7 @@ Run every command from `native/`.
 | `native/veil_tor` | Embedded Tor client and loopback SOCKS listeners (Rust) | `cargo test -p veil_tor --lib -- --include-ignored` |
 | `native/veil_wallet` | Wallet operations on top of the Monero wallet library (Rust) | `cargo test -p veil_wallet --features regtest` with the library built |
 | `native/veil_core` | The wallet joined to Tor: the only way the app reaches a wallet (Rust) | `cargo test -p veil_core`, and `--features regtest` with the library built |
-| `native/veil_cli` | `veil`, a command-line wallet for trying the core on stagenet (Rust) | `cargo test -p veil_cli` with the library built |
+| `native/veil_cli` | `veil`, a command-line wallet that was for trying the core on stagenet; nothing is tried with it any more (Rust) | `cargo test -p veil_cli` with the library built |
 | `native/wallet_lib` | Pinned build of the Monero wallet library, Veil's patches to it, and the bindings generator | `native/wallet_lib/build.sh <dir> --with-daemon` |
 | `native/veil_test_guard` | Makes the tests that start Tor or a daemon fail at once on a CI runner | `cargo test -p veil_test_guard` |
 | `dart/veil_bridge` | The Dart side of the core: starts a session in the native library and reads its state | `dart test` there, after `cargo build -p veil_core` |
@@ -490,8 +520,8 @@ Run every command from `native/`.
 
 Before committing: `./check.sh offline`.
 
-Hosted CI lives in `.github/workflows`. It builds on Linux and Windows and
-runs the tests that need neither a network nor the wallet library. It starts
+Hosted CI lives in `.github/workflows`. It builds on Linux and runs the
+tests that need neither a network nor the wallet library. It starts
 on pull requests and by hand. Its limits are in
 [Hosted CI and the hosting account](#hosted-ci-and-the-hosting-account).
 
@@ -671,8 +701,8 @@ entry in [releases.md](releases.md).
    passed with. The version is the one in `app/pubspec.yaml`; its number
    after the `+` is what Android compares to tell an update from what is
    installed, and it never goes down.
-2. **The owner's run on that commit**, as Linux and as Windows programs:
-   `./accept.sh --no-app offline regtest tor`. The `tor` level asks each
+2. **The owner's run on that commit**, as Linux programs:
+   `./accept.sh offline regtest tor`. The `tor` level asks each
    public node of the main network an app goes to whether it is there
    and whether it agrees with the rest.
 3. **The package, built twice.** `VEIL_NETWORK=mainnet ./check.sh

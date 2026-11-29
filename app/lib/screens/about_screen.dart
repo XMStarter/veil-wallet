@@ -60,7 +60,7 @@ class AboutScreen extends StatelessWidget {
               : text.aboutBuildFrom(veilVersion, veilCommit),
         ),
         const SizedBox(height: 8),
-        NetworkNotice(network, whereAWalletBegins: true),
+        NetworkNotice(network, underAbout: true),
         const SizedBox(height: 8),
         Notice(text.aboutSource(veilSource)),
         const SizedBox(height: 8),

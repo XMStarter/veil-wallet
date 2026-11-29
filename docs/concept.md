@@ -1,7 +1,11 @@
 # Veil concept
 
-Veil is a hot Monero wallet for desktop and Android. This document describes
-what it does, how it protects the user, and how it will be built.
+Veil is a hot Monero wallet for Android. This document describes what it
+does, how it protects the user, and how it is built. It was planned for the
+desktop as well, and an app for Windows and Linux is in the code; that
+app is no longer developed, and neither is anything for the Monero test
+network, stagenet. Their code stays where it is ("Decided after the
+first release").
 
 ## Idea
 
@@ -30,7 +34,7 @@ In this order when they conflict:
 | Core | A Rust library that owns the Tor client and the wallet | The rules that protect the user (Tor only, fresh addresses, exact amounts) live in one memory-safe place that the interface cannot bypass. |
 | Tor | Arti, the Rust implementation of Tor, embedded in the app process | No separate Tor app is needed. The code is memory-safe. |
 | Bridges | obfs4, Snowflake, WebTunnel | Tor is blocked in a number of countries. Without bridges the wallet cannot connect there. |
-| User interface | Flutter: Android, Windows, and Linux from one codebase | The Flutter and `monero_c` combination is already used by other Monero wallets. |
+| User interface | Flutter: one codebase, built for Android; its code for Windows and Linux is no longer developed | The Flutter and `monero_c` combination is already used by other Monero wallets. |
 
 The fallback for Tor is the reference C implementation. It will replace Arti
 if, at build time, Arti cannot run bridges on Android.
@@ -279,7 +283,9 @@ See [design.md](design.md) for the visual language.
 
 Each step is written with tests that need no network, and ends with an
 acceptance run on the owner's machine before the next step starts. What may
-run where is set out in [development.md](development.md).
+run where is set out in [development.md](development.md). Steps 1 to 6 are
+written as they were planned and done, with the desktop and with stagenet
+in them; step 7 is what holds since.
 
 1. **Core without a user interface.** `wallet2` plus Tor as a command-line
    tool on the Monero stagenet: create, restore, sync over `.onion`, send.
@@ -402,6 +408,15 @@ run where is set out in [development.md](development.md).
       For Android first, then for Windows. Version 0.1.0 for Android
       was released on 27 November 2026 ([releases.md](releases.md)); a
       release for Windows is put off.
+7. **Android, the main network.** Since the first release the work goes
+   into the app that is released: Veil for Android on the main network.
+   The app for the desktop and everything for stagenet are no longer
+   developed, with their code left in place ("Decided after the first
+   release"). A change is accepted by the checks as Linux programs
+   on the owner's machine and by the app on the owner's phone, and a
+   release is made in the order of [development.md](development.md),
+   "Making a release". What the release after 0.1.0 contains is the
+   owner's to say and is not listed yet.
 
 ## Known limitations
 
@@ -492,6 +507,69 @@ The owner decided these when the release step began.
   hand out a Veil of their own. Releases are signed on the owner's
   machine by a script; hosted CI is never given the key.
 
+## Decided after the first release
+
+The owner decided these on 29 November 2026, when the work on the release
+after 0.1.0 began.
+
+- **The work goes into Veil for Android on the main network.** That is
+  the app that is released and that holds people's money, and it is the
+  only one that is developed.
+- **The app for the desktop, for Linux and for Windows, is no longer
+  developed.** The owner's reason is that it takes too much. No app for
+  the desktop is released, tried or promised. What it took, by the
+  project's own notes: every step was accepted a second time as Windows
+  programs, on a machine where each rebuilt wallet library has to be
+  allowed in the antivirus by hand, and several of those runs stopped
+  for faults of that arrangement and not of the wallet.
+- **Nothing is developed for stagenet any more.** The owner's reason is
+  that stagenet works unreliably. By the notes: of the four public
+  stagenet nodes two once did not answer, and the two public faucets
+  stopped serving, so an app on stagenet showed faults that were the
+  test network's. Nothing is built or tried on stagenet, and there is
+  one package: the app for Android for the main network. A build of it
+  for trying is "Veil preview", which stands beside the released app on
+  a phone; `check.sh` builds no app for Android unless it is told the
+  main network. What that costs: a payment tried by hand on a phone is
+  made with real coins, in small amounts, by the owner.
+- **Nothing is taken out of the code.** What was written for the desktop
+  and for stagenet stays in the repository as it is: the app's code for
+  Linux and Windows and the scripts that build and try it (`check.sh
+  --windows`, `windows-app.sh`); the name of stagenet in the core and
+  the app, with its list of nodes, its folder for a wallet, its
+  identifier on Android and its words on the screens; the command-line
+  tool, which knows stagenet only, with its tests; and the `stagenet`
+  level of `check.sh`. No run asks for any of it and nobody keeps it
+  working, so it can stop working without anybody seeing it; the code
+  for Windows is no longer compiled by anything.
+- **The tests are left as they are, except those that are about the
+  desktop directly.** The tests of the core run as Linux programs, as
+  before: nothing built for Android can be run on a desktop, so Linux is
+  where the core is tested at all, and that is no part of the desktop
+  app. What is no longer made is what was about the desktop itself: the
+  run of the checks as Windows programs, and the job of hosted CI that
+  built and tested on Windows and kept the app for Windows. One test
+  changed for stagenet's sake: the `bridges` level ended with the
+  command-line tool synchronising on stagenet through bridges, and ends
+  with a new, empty wallet on the main network doing so instead; the
+  tool's own test is kept, under the `stagenet` level.
+- **The first screen of the app carries no warning.** Until the release
+  after 0.1.0 an app for the main network said on its first screen that
+  the wallet holds real money, that nobody outside the project has
+  audited Veil, and not to keep more in it than one can afford to lose.
+  The owner took that off the first screen. The same words stay under
+  About Veil, which is reached from Settings with a wallet open, and
+  what they say stays in the [disclaimer](../DISCLAIMER.md), in the
+  README and on a release's page. So somebody who installs the app and
+  makes a wallet is not told any of it by the app before the wallet
+  exists.
+- **What does not change with any of this.** Which network an app is for
+  has to be said when it is built: nothing makes an app for the main
+  network by default, and the app's tests are built as they always were,
+  for no real network. No test uses real funds: payments in tests are
+  made on a private chain, and the tests that go to the main network
+  make an empty wallet there and send nothing.
+
 ## Open decisions
 
 - **Recovery phrase format.** Polyseed (16 words) is planned for new wallets.
@@ -513,7 +591,7 @@ The owner decided these when the release step began.
   work side by side. Building Monero's dependencies with the current
   compiler would mean maintaining that build ourselves, which has not
   been tried.
-- **A package for Linux.** The wallet library for Linux is linked against
+- **A package for Linux.** Not open any more: the app for the desktop is no longer developed. The wallet library for Linux is linked against
   the distribution's own Boost, OpenSSL and the rest, so the app for
   Linux runs where those are installed in the versions of the machine
   that built it, and is the same build only there. Monero's dependency
@@ -522,7 +600,7 @@ The owner decided these when the release step began.
   Linux needs an answer: a package for one distribution, built on it; a
   build of Monero's dependencies kept up by ourselves; or no package for
   Linux at first. See `docs/development.md`, "The same build twice".
-- **Packages for the desktop.** A release for Android can be built by
+- **Packages for the desktop.** Not open any more: the app for the desktop is no longer developed. A release for Android can be built by
   anybody and is signed by the owner (`docs/development.md`, "Signed
   packages"). For the desktop there is nothing of the kind. The app for
   Windows is built by hosted CI only, which builds for trying; nothing
@@ -530,7 +608,7 @@ The owner decided these when the release step began.
   carries no signature, so its checksum would have to be signed with a
   key of its own. The app for Linux is not complete in itself, as said
   above. A first release for Android alone needs none of this decided.
-- **Antivirus on Windows.** An antivirus on the test machine reported the
+- **Antivirus on Windows.** Not open any more: the app for the desktop is no longer developed. An antivirus on the test machine reported the
   wallet library as a potentially unwanted application, a "coin miner", the
   first time a program opened it, and it has to be allowed by hand. The
   library does not mine; the detection is of Monero code as such, and the
