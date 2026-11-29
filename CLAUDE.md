@@ -1789,6 +1789,33 @@ where Flutter is, for stagenet where nothing is said. `--windows` does
 what it did, and the code for Windows is no longer compiled by anything,
 so it may stop compiling unseen. What the release after 0.1.0 contains
 has not been said: nothing on this branch changes the app itself.
+After that, by the owner's word, the first screen of the app, on a
+branch of its own on top of that one and not pushed. The owner took the
+warning about real money off the first screen of an app for the main
+network; the same words stay under About Veil and nowhere else in the
+app (`NetworkNotice`, `underAbout`), and `docs/concept.md` says under
+"Decided after the first release" that the app then tells nobody any of
+it before a wallet exists. An app for stagenet says what it said. And
+the logo is larger: `app/lib/widgets/veil_logo.dart` shows only the part
+of the picture with the drawing and the wordmark, cut out when it is
+drawn and not in the file, and never larger than the picture has pixels
+for, so that nothing is stretched. The picture is 1280 by 859 and that
+part 450 by 548, so on the owner's phone, 1080 pixels across, the
+drawing is a third larger than it was and takes about half the width;
+the owner asked for larger without a loss of quality, and a logo larger
+than that needs a larger picture, which there is not. The logo's small
+words, twelve pixels high in the picture, are set as text in the
+interface typeface. In the light theme the picture's white is made one
+with the screen's ground; in the dark theme the logo stands on a white
+card. The logo gives way where a screen is low or the type large; an
+app for the main network shows nothing pushed out down to 320 by 480
+with type at twice its size, and an app for stagenet, with its notice,
+still overflows there by a little at one and a half, where it overflowed
+by much more before. Tests on the wallet that only pretends hold all of
+it, and the app's checks pass in a cloud session, where the screen was
+also drawn as a phone of 1080 by 2340 pixels shows it. It has not been
+on a phone. Seen on the way and not changed: with type at 1.6 times its
+size the second button's two lines touch its frame.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

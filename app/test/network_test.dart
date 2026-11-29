@@ -2,10 +2,13 @@
 // disk, and said on the screens.
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:veil/core/backend.dart';
 import 'package:veil/core/network.dart';
 import 'package:veil/core/paths.dart';
+import 'package:veil/l10n/app_localizations.dart';
+import 'package:veil/widgets/network_notice.dart';
 
 import 'support.dart';
 
@@ -80,14 +83,18 @@ void main() {
     expect(find.textContaining(_realMoneyWords), findsNothing);
   });
 
-  testWidgets('an app for the main network says what real money means where a '
-      'wallet begins, and nothing about a test', (tester) async {
-    final backend = FakeBackend(network: WalletNetwork.mainnet);
-    await pumpApp(tester, 'en', backend: backend);
-    expect(find.textContaining(_realMoneyWords), findsOneWidget);
-    expect(find.textContaining('has audited Veil'), findsOneWidget);
-    expect(find.text(_stagenetWords), findsNothing);
-    expect(tester.takeException(), isNull);
+  // The owner's decision: the first screen of the released app carries no
+  // warning. What real money means is said under About Veil (next test).
+  testWidgets('the first screen of an app for the main network says nothing '
+      'about its network', (tester) async {
+    for (final language in ['en', 'ru']) {
+      final backend = FakeBackend(network: WalletNetwork.mainnet);
+      await pumpApp(tester, language, backend: backend);
+      expect(find.textContaining(_realMoneyWords), findsNothing);
+      expect(find.textContaining('настоящие деньги'), findsNothing);
+      expect(find.text(_stagenetWords), findsNothing);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('with a wallet open the main network is not said again under '
@@ -118,8 +125,17 @@ void main() {
   testWidgets('the words about real money fit the window in Russian too', (
     tester,
   ) async {
-    final backend = FakeBackend(network: WalletNetwork.mainnet);
-    await pumpApp(tester, 'ru', backend: backend);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ru'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(
+          body: NetworkNotice(WalletNetwork.mainnet, underAbout: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
     expect(find.textContaining('настоящие деньги'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
