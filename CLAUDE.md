@@ -1952,8 +1952,56 @@ was not looked at. Read in the code, not measured: a command that needs
 the session's thread waits for the batch of blocks the library is
 downloading, up to a thousand blocks in one request on the main
 network, since a stop is honoured only between batches. The owner asked
-for proposals only, for that and for a faster synchronisation, and no
-code is changed for either until the owner says which.
+for proposals only, for that and for a faster synchronisation, and then
+chose among them: what needs no change to the wallet library. Read in
+the library for it, at the pinned commit: a stop is honoured only when
+the batch being downloaded has arrived, and that batch is then dropped
+unread (`wallet2::refresh`), so each stop costs a batch; the session
+stopped every two minutes to save, and after each stop pointed the
+wallet at its node anew, which made the library connect again, twice,
+and ask everything a synchronisation begins with over again. A node
+that says nothing more is waited for for three and a half minutes
+(`rpc_timeout`), a node that does not take a connection for twenty
+seconds, and the nodes were tried one after the other. None of that
+was measured on the phone. What is changed, on commit `b79bbba`: the
+session saves every ten minutes of a scan; a synchronisation continued
+within half a minute keeps its connection; the sync listener counts
+what comes back and can close its connections (`veil_tor::Flow`), and
+the core closes them when nothing has come for forty seconds and
+nothing was scanned either, so that the next node takes over; before
+the first synchronisation of a session and after one that failed, all
+nodes are asked at once whether they are there, by a connection through
+Tor closed again with nothing sent, and the list begins with the first
+in it that is (`Core::first_to_answer`); and the node that carried the
+last synchronisation is kept in the wallet as a note and is the first
+of the next session. All five public nodes therefore see a connection
+when a wallet is opened, where only those tried in turn did; the
+concept and the audit document say so. Not done, by the owner's choice:
+a new wallet beginning two days back and not a month, and smaller
+batches, which needs a patch to the library and is what would shorten
+the wait after a password. Offline tests against fake nodes hold each
+change, and the one of the kept connection fails without it. One older
+test, `a_send_asked_for_during_a_synchronisation_waits_for_its_end`,
+had passed only because pointing anew took long enough for its next
+command to arrive first; it now says what it is about, that a send
+fails in the same change of the state as the synchronisation it waited
+for. In a cloud session the `offline` level passed with the wallet
+library and Flutter, 81 tests of `veil_core` in 97 seconds, and
+`./check.sh --android offline` passed. Not run: anything on a private
+chain, where the scenario has a new end (a new session begins with the
+node on record) that compiles and nothing more, and where the long scan
+is stopped again and again and now goes on each time without pointing
+anew; and the `tor` level, which has a new test,
+`how_fast_each_public_node_serves_blocks`: each public node timed over
+the same six hundred blocks on a Tor of its own, and all of them asked
+at once first. It prints numbers and fails only when no node serves;
+whether a node should be chosen by its speed waits for them. "Veil
+preview" was built from `b79bbba` for the phone
+(`e8597f0428826b6e`), the first package built with the step that has a
+build with a test-only feature refused: all three were. It has not
+been on a phone. What forty seconds of silence and the asking at once
+do with real nodes is not known until the phone or the `tor` level
+shows it.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
