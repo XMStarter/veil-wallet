@@ -17,6 +17,11 @@
 #
 # Several levels can be given at once: ./check.sh offline regtest tor
 #
+# The desktop and the app for stagenet are put aside (docs/concept.md,
+# "Decided after the first release"). `--windows` and the `stagenet` level
+# are still here and do what they did; no run asks for them, and nobody
+# keeps them working.
+#
 # With --windows in front, the same levels are built for Windows and run as
 # Windows programs: ./check.sh --windows offline regtest tor stagenet. That
 # works inside WSL, which starts Windows programs for a Linux shell; nothing
@@ -165,7 +170,7 @@ dart_program() {
 }
 
 usage() {
-  sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,39p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 # cargo with the target of this run. An empty array needs this spelling in

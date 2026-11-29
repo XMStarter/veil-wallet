@@ -4,15 +4,16 @@
 
 # Veil
 
-Veil is a hot Monero wallet for desktop (Windows, Linux) and Android. It does
-four things: create a wallet, restore a wallet, receive, and send. All network
-traffic goes through a built-in Tor client, and every incoming payment gets a
-fresh address.
+Veil is a hot Monero wallet for Android. It does four things: create a
+wallet, restore a wallet, receive, and send. All network traffic goes
+through a built-in Tor client, and every incoming payment gets a fresh
+address.
 
 > **Status: first releases, not audited.** Veil for Android is released
 > for the Monero main network, where coins are real money; see
-> [Download](#download). There is no release for Windows or Linux yet:
-> those apps are built from source. Veil creates, restores, synchronises, receives and
+> [Download](#download). Veil for the desktop is put aside: the code for
+> Windows and Linux is in this repository, and nobody tries or releases
+> it for now. Veil creates, restores, synchronises, receives and
 > sends through Tor, with bridges where Tor is blocked. Tests cover a
 > killed process, a damaged wallet file, and connections lost in the
 > middle of a synchronisation or a send. Nobody outside the project has
@@ -76,7 +77,7 @@ To report something that can cost a user money or privacy, see
 |---|---|
 | Wallet logic and cryptography | The official Monero `wallet2` library, through the `monero_c` FFI wrapper |
 | Tor | Arti, embedded in the app process, with bridge support |
-| User interface | Flutter, one codebase for Android, Windows, and Linux |
+| User interface | Flutter, built for Android |
 
 ## Documentation
 
