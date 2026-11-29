@@ -131,6 +131,7 @@ can be said:
 | A record of network calls (`veil_test_guard/src/trace.rs`) | It is read, and a connection outside is found after whatever stands before it. |
 | A code or a paste, a phrase, lines of bridges and nodes, the settings file (`app/test/made_up_test.dart`) | Nothing is added to an address or an amount; words are letters; a settings file of any content costs settings and nothing else, and its bridges are the ones written in it or are said to be lost, never quietly none. |
 | A price of XMR in dollars, and an amount said in dollars (`app/lib/core/fiat.dart`, the same test file) | A price is plain digits with at most one point, above nothing, or it is no price and no dollar is shown; an amount is worth its cents by a second reading as a fraction, or is not said in dollars. Nothing reports a price to the app yet. |
+| An amount as the core writes it, as a list of payments shows it (`app/lib/core/amount.dart`, the same test file) | Eight decimal places at most, never further from the amount than half of the last place shown and up from exactly half; two places at least and no zero after them for the look of it; something never reads as nothing, and then it is the amount itself; what is no amount is left as it is. Held against a second reading of both in whole numbers. |
 | An answer over HTTP from a price source (`veil_tor/src/outside.rs`, `answer_in`) | Status 200 with a body of a stated length, in chunks, or to the end of the connection, or refused; a body is never more than what came, and nothing is taken for an answer that more bytes could change. |
 | What a price source answers (`veil_core/src/prices.rs`, `price_in`) | The one field each source is known to carry, as plain digits with at most one point and above nothing, or no price; a price reads as itself. |
 
@@ -522,7 +523,7 @@ Run every command from `native/`.
 | `native/wallet_lib` | Pinned build of the Monero wallet library, Veil's patches to it, and the bindings generator | `native/wallet_lib/build.sh <dir> --with-daemon` |
 | `native/veil_test_guard` | Makes the tests that start Tor or a daemon fail at once on a CI runner | `cargo test -p veil_test_guard` |
 | `dart/veil_bridge` | The Dart side of the core: starts a session in the native library and reads its state | `dart test` there, after `cargo build -p veil_core` |
-| `app` | The app, written with Flutter: the way to an open wallet, Home, Receive, Send and Settings | `flutter analyze` and `flutter test` there |
+| `app` | The app, written with Flutter: the way to an open wallet, Home, the journal, Receive, Send and Settings | `flutter analyze` and `flutter test` there |
 
 Before committing: `./check.sh offline`.
 

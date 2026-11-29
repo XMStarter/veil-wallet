@@ -201,6 +201,98 @@ void main() {
       await capture(tester, '16-receive-dark-$language');
     });
 
+    testWidgets('home with a journal and the journal, drawn ($language)', (
+      tester,
+    ) async {
+      // A phone's window, taller than the one the other screens are
+      // drawn in, so that the five payments and the way on are in it.
+      const phone = Size(360, 780);
+      int day(int month, int day, int hour) =>
+          DateTime(2026, month, day, hour, 42).millisecondsSinceEpoch ~/ 1000;
+      final backend = FakeBackend(hasWallet: true, confirmed: true);
+      await pumpApp(tester, language, backend: backend, size: phone);
+      await type(tester, label.password, testPassword);
+      await press(tester, label.open);
+      backend.report(
+        tor: const TorStatus(TorState.ready, 100, null),
+        sync: const SyncStatus(
+          SyncPhase.done,
+          walletHeight: 3541300,
+          nodeHeight: 3541300,
+        ),
+        total: '3.482915',
+        unlocked: '3.382915',
+        locked: '0.10',
+        history: [
+          for (var number = 1; number <= 29; number++)
+            transfer(
+              direction: number.isOdd ? Direction.incoming : Direction.outgoing,
+              amount: '0.${number}5',
+              timestamp: day(1 + number ~/ 4, 3 + number % 20, 9),
+            ),
+          transfer(
+            direction: Direction.incoming,
+            amount: '2.00',
+            timestamp: day(10, 28, 8),
+          ),
+          transfer(
+            direction: Direction.outgoing,
+            amount: '0.50',
+            failed: true,
+            confirmations: 0,
+            timestamp: day(10, 30, 19),
+          ),
+          transfer(
+            direction: Direction.outgoing,
+            amount: '0.40',
+            timestamp: day(11, 3, 11),
+          ),
+          transfer(
+            direction: Direction.incoming,
+            amount: '0.75',
+            timestamp: day(11, 12, 14),
+          ),
+          transfer(
+            direction: Direction.outgoing,
+            amount: '0.031875',
+            timestamp: day(11, 19, 21),
+          ),
+          transfer(
+            direction: Direction.incoming,
+            amount: '1.204567891234',
+            timestamp: day(11, 24, 9),
+          ),
+          transfer(
+            direction: Direction.outgoing,
+            amount: '0.25',
+            timestamp: day(11, 27, 18),
+          ),
+          transfer(
+            direction: Direction.incoming,
+            amount: '0.10',
+            confirmations: 3,
+            timestamp: day(11, 29, 7),
+          ),
+        ],
+      );
+      backend.usdRate.value = '420';
+      await tester.pumpAndSettle();
+      await capture(tester, '20-home-journal-top-$language');
+      final all = find.byKey(const Key('all activity'));
+      await tester.ensureVisible(all);
+      await tester.pumpAndSettle();
+      await capture(tester, '21-home-journal-$language');
+
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      await capture(tester, '22-journal-$language');
+
+      await backend.saveSettings(const AppSettings(dark: true));
+      await tester.pumpAndSettle();
+      await capture(tester, '23-journal-dark-$language');
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('about and a licence text, drawn ($language)', (tester) async {
       final backend = FakeBackend(hasWallet: true, confirmed: true);
       await pumpApp(tester, language, backend: backend);

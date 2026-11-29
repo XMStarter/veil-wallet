@@ -97,6 +97,20 @@
   "homeActivity": "Recent activity",
   "homeNoActivity": "No payments yet.",
   "homeUsdNote": "In dollars at today's rate.",
+  "homeJournal": "All activity",
+  "journalTitle": "Activity",
+  "journalCount": "{count, plural, =1{1 payment} other{{count} payments}}",
+  "@journalCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "journalStale": "As of the last finished synchronisation; payments made or received since are not here yet.",
+  "journalUnknownNotice": "A payment may or may not have gone out, and it may not be in this list yet. Do not send it again because it is missing here; open Send to see where it stands.",
+  "journalHide": "Hide amounts",
+  "journalShow": "Show amounts",
   "activityUsd": "≈ {amount}",
   "@activityUsd": {
     "placeholders": {

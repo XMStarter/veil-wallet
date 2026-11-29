@@ -11,7 +11,9 @@ colours and typefaces named there, English and Russian.
 So far it has the way to an open wallet: create one, write down and check
 its recovery phrase, restore one from a phrase, and open the one on the
 device with its password. An open wallet lands on Home: the balance, what
-Tor and the synchronisation are doing, in words, and the latest payments.
+Tor and the synchronisation are doing, in words, and the latest five
+payments; where there are more, a line under them leads to the journal,
+a screen with every payment, newest first, by month.
 From there Receive shows the address to be paid at, as a QR code and as
 text, and the wallet can be locked: it is saved and closed, Tor is
 stopped, and the app asks for the password. While the wallet is open it
@@ -53,9 +55,9 @@ connection of any kind.
 | Path | What it holds |
 |---|---|
 | `lib/theme` | Colours, typefaces and sizes from the design document, and the theme built from them |
-| `lib/widgets` | What screens are made of: the buttons, the single column, a notice, a field, an address in groups of four, a QR code |
+| `lib/widgets` | What screens are made of: the buttons, the single column, a notice, a field, an address in groups of four, a QR code, the row of one payment |
 | `lib/screens` | The screens |
-| `lib/core` | What the screens need from the wallet (`backend.dart`), the real thing over the core (`core_backend.dart`), where the app keeps its files (`paths.dart`), how it is set to behave (`settings.dart`), what only the device can do (`device.dart`), and the handling of a typed phrase and of pasted text |
+| `lib/core` | What the screens need from the wallet (`backend.dart`), the real thing over the core (`core_backend.dart`), where the app keeps its files (`paths.dart`), how it is set to behave (`settings.dart`), what only the device can do (`device.dart`), and the handling of a typed phrase and of pasted text; what an amount is worth in dollars (`fiat.dart`) and how a list of payments writes one (`amount.dart`) |
 | `android` | The app's Android side: `MainActivity`, which answers `device.dart`, `WalletService`, which keeps the app running while a wallet is open, and `Biometrics`, which has Android keep the password for a fingerprint or a face |
 | `lib/l10n` | The texts, in `app_en.arb` and `app_ru.arb`. `flutter pub get` writes the Dart files next to them |
 | `fonts` | Cormorant Garamond, Jost and JetBrains Mono, each one variable font file with its licence (SIL Open Font License). Nothing is fetched at runtime |
@@ -105,7 +107,8 @@ and is skipped without it.
 
 `test/made_up_test.dart` hands what the app itself reads from outside
 thousands of made-up inputs: a code read with the camera or a paste, a
-phrase, the lines of bridges and nodes, and the settings file. What they
+phrase, the lines of bridges and nodes, and the settings file; and, for
+what a list of payments makes of an amount, made-up amounts. What they
 are made of and how a failure is brought back is in
 `docs/development.md`, "Made-up input". The settings file is written to a
 file next to it first, which then takes its place, so that the app ended
@@ -227,7 +230,25 @@ app looks for the core and the wallet library in its own folder, next to
   Android for all of it and has one more permission for the question.
   Not tried: a face, and a phone of another maker. There is no time after which the password is asked for again
   regardless.
-- Home lists the latest twenty payments and has no way to the rest.
+- Home lists the latest five payments and, where the wallet has more,
+  leads to the journal (`lib/screens/journal_screen.dart`), which lists
+  all of them under the month each was made in and builds only the rows
+  on show. Both draw a payment with `lib/widgets/activity_row.dart`.
+  Hiding amounts is one switch for the two screens, owned by Home. The
+  journal says when it may be behind (no synchronisation finished yet,
+  or one under way) and when a payment in doubt may be missing from it.
+  There is no screen for one payment yet, so a payment's fee and its
+  transaction identifier are shown nowhere; no filter, no search. Not
+  seen on a phone yet.
+- In those two lists an amount of XMR is written with eight decimal
+  places at most (`lib/core/amount.dart`, `xmrShown`): to the nearest
+  and up from a half, no zeros after the two places every amount has,
+  and exactly where it would otherwise read as nothing. The balance and
+  everything on Send are exact, as the core reports them, and the
+  dollars of a row are those of the exact amount. The whole history
+  crosses from the core with every change of the state, which is
+  nothing for hundreds of payments and has not been measured for
+  thousands; the journal's own test draws fifteen hundred.
 - Home says what the balance and each payment are worth in US dollars,
   at one price, today's, for all of them, where the user has switched
   prices on in Settings; they are off as the app comes
