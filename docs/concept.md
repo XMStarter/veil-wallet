@@ -49,9 +49,14 @@ if, at build time, Arti cannot run bridges on Android.
   looked at how they are run; the owner chose the five for the main
   network (see "Decided for the release"), and the owner's run asks every
   node on the list whether it is there and whether it agrees with the
-  others about where the chain ends. A wallet begins with the node it
-  synchronised with the last time, which it keeps on record, encrypted
-  with the rest of its data. Before its first synchronisation after
+  others about where the chain ends. The app puts the list in an order
+  made anew, at random, each time a wallet is opened, so that no node is
+  everybody's first. A wallet then begins with the node it synchronised
+  with the last time, which it keeps on record, encrypted with the rest
+  of its data; before it kept that record it began with whichever node
+  the order of the day put first, and so with another operator most
+  days, which one operator following a wallet from session to session
+  is the price of. Before its first synchronisation after
   being opened, and after one that failed, it asks all nodes of the list
   at once whether they are there, by a connection through Tor that is
   closed again with nothing sent, and begins with the first in the list

@@ -102,7 +102,10 @@ What the session holds to, whatever the interface does:
   the nodes before it, which did not answer, are tried again only when
   it stops answering too. The wallet keeps that node on record
   (`veil.sync_node`, a note in its data file), and the next session
-  turns its list the same way before it asks anybody.
+  turns its list the same way before it asks anybody. The app's list of
+  public nodes comes in a random order each time (`candidates`), so
+  without the record a wallet began with another node most days; with
+  it, one operator sees the wallet session after session.
 - **Nodes are asked at once whether they are there.** Before the first
   synchronisation of a session, and after one that failed, the session
   has Tor open a connection to every node of its list at the same time
