@@ -1922,8 +1922,27 @@ the long scan among them, and the session's test of a price with the
 wallet library. The steps that have a build with a test-only feature
 refused ran after the app for Linux was built: all three refused. The
 licence texts were held against the source there, the wallet library's
-sixteen parts included. Not in that log, and still asked for: the phone,
-and a run on the branch with the change to what a synchronisation says.
+sixteen parts included. Not in that log, and still asked for: the phone.
+The run on the branch with the change to what a synchronisation says
+came next: on commit `9016c0d` the `offline` and `regtest` levels
+passed as Linux programs. Both new tests passed, the one of the session
+and the one of the C interface, at both levels, and so did all 77 tests
+of `veil_core` on a private chain, the long scan among them. The
+offline tests of `veil_core` took 90 seconds there where they took 62
+in the run before, and 88 where they took 65 in a cloud session; the
+new test of the session takes 20 seconds by itself, and why the whole
+takes that much longer was not looked into. With that the change has
+passed the owner's run on the machine; the phone has not said which of
+the three lines it shows. From the phone the owner reported one more
+thing: after the button is pressed where a password was typed, to open
+the wallet or to switch the fingerprint on, the app waits twenty
+seconds or more while a synchronisation is under way; without one it
+was not looked at. Read in the code, not measured: a command that needs
+the session's thread waits for the batch of blocks the library is
+downloading, up to a thousand blocks in one request on the main
+network, since a stop is honoured only between batches. The owner asked
+for proposals only, for that and for a faster synchronisation, and no
+code is changed for either until the owner says which.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
