@@ -82,6 +82,14 @@ What the session holds to, whatever the interface does:
   transaction under review, a send waiting to be built, or a failure. A
   cancel that arrives when the transaction has just gone out leaves it
   shown as sent. `clear_send` is what takes an outcome off the state.
+- **How far there is to go is said before the first blocks come.** As
+  soon as a node has said where its chain ends, the state has
+  `sync_ahead`: where the wallet stands and where the chain ends. On the
+  main network the first batch of blocks takes minutes over Tor, and
+  until it has come the progress in `SyncState::Running` is still
+  empty: that one says what was scanned, this one what is to come.
+  Across the C interface both are the heights of a synchronisation
+  under way.
 - **A wallet that cannot be written to disk says so.** `not_saved` in the
   state holds the reason from the first save that fails until one works
   again, and a session that cannot save on closing ends as `Failed`.

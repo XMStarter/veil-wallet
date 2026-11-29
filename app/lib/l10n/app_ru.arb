@@ -91,6 +91,7 @@
   "activityFailed": "Не прошло",
   "syncWaitingForTor": "Синхронизация — после подключения Tor",
   "syncNotYet": "Ещё не синхронизирован",
+  "syncConnecting": "Синхронизация: подключение к узлу",
   "syncStarting": "Синхронизация",
   "syncRunning": "{count, plural, one{Синхронизация, остался {count} блок} few{Синхронизация, осталось {count} блока} many{Синхронизация, осталось {count} блоков} other{Синхронизация, осталось {count} блока}}",
   "@syncRunning": {

@@ -1005,6 +1005,23 @@ impl Wallet {
         stop: &(dyn Fn() -> bool + Sync),
         report: &mut (dyn FnMut(SyncProgress) + Send),
     ) -> Result<SyncProgress, Error> {
+        self.refresh_told(stop, &mut |_| {}, report)
+    }
+
+    /// Like [`Wallet::refresh_until`], and calls `answered` once, as soon
+    /// as the node has said where its chain ends and before anything is
+    /// asked for: with where the wallet stands, which is what it has
+    /// scanned so far or, for a wallet that has scanned nothing, where it
+    /// begins to scan. So an interface can say how far there is to go
+    /// while the first blocks are still on their way, which over Tor and
+    /// on the main network takes minutes. It is not a report: nothing of
+    /// this refresh has been scanned when it is made.
+    pub fn refresh_told(
+        &mut self,
+        stop: &(dyn Fn() -> bool + Sync),
+        answered: &mut dyn FnMut(SyncProgress),
+        report: &mut (dyn FnMut(SyncProgress) + Send),
+    ) -> Result<SyncProgress, Error> {
         const REPORT_EVERY: Duration = Duration::from_secs(1);
         const CHECK_EVERY: Duration = Duration::from_millis(50);
 
@@ -1014,6 +1031,10 @@ impl Wallet {
         let node_height = self.node_height()?;
 
         let before = self.sync_progress().wallet_height;
+        answered(SyncProgress {
+            wallet_height: before.max(self.restore_height()).min(node_height),
+            node_height,
+        });
         let finished = AtomicBool::new(false);
         let stopped = AtomicBool::new(false);
         let listener = ListenerPtr(self.listener);

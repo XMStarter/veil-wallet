@@ -121,7 +121,11 @@ runtime.
 3. **Home.** Balance (tap to hide, which hides every amount on the
    screen), available and pending amounts, Tor and sync status, Receive and
    Send, recent activity, and a quiet way to lock the wallet. A
-   synchronisation under way shows a line that fills.
+   synchronisation under way shows a line that fills, and says which of
+   its steps it is at: connecting to a node, until one has answered; so
+   many blocks left, from the moment a node has answered, which is
+   before the first blocks have come and can be minutes before on the
+   main network; and synchronising, when it is level and finishing.
    Where the app is told a price of XMR in US dollars, each payment says
    under its amount what it is worth, in the secondary type, with a sign
    for "about" (`≈ $191.50`, in Russian `≈ 191,50 $`), and one line under

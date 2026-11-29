@@ -23,10 +23,12 @@ String syncWords(
           ? text.syncNotYet
           : text.syncWaitingForTor;
     case SyncPhase.running:
+      // Three steps, each said: no node has answered yet; a node has, and
+      // so many blocks are to come, which is known before the first of
+      // them has arrived; and level with the node, finishing.
       final left = sync.blocksLeft;
-      return left == null || left == 0
-          ? text.syncStarting
-          : text.syncRunning(left);
+      if (left == null) return text.syncConnecting;
+      return left == 0 ? text.syncStarting : text.syncRunning(left);
     case SyncPhase.done:
       return text.syncDone;
     case SyncPhase.failed:

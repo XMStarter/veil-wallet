@@ -119,6 +119,7 @@
   "activityFailed": "Failed",
   "syncWaitingForTor": "Synchronisation starts when Tor is connected",
   "syncNotYet": "Not synchronised yet",
+  "syncConnecting": "Synchronising: connecting to a node",
   "syncStarting": "Synchronising",
   "syncRunning": "{count, plural, =1{Synchronising, 1 block left} other{Synchronising, {count} blocks left}}",
   "@syncRunning": {

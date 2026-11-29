@@ -567,6 +567,47 @@ fn mid_sync(config: SessionConfig, stand_in: &StandIn) -> (Session, FakeNode, Fa
     (session, first, second)
 }
 
+/// On the main network the first blocks of a synchronisation are tens of
+/// megabytes and take minutes over Tor. How far there is to go is known
+/// as soon as a node has answered, and is said then, not when the first
+/// blocks have come.
+#[test]
+fn how_far_there_is_to_go_is_said_before_the_first_blocks_have_come() {
+    let dir = TempDir::new("session-ahead");
+    let Some(config) = config(&dir, "w") else {
+        return;
+    };
+    let stand_in = StandIn::start().unwrap();
+    // Before a synchronisation there is nothing to say.
+    let (session, _first, _second) = mid_sync(config, &stand_in);
+    // The node has been asked for blocks and has given none: these fakes
+    // have none. Nothing is scanned, and the state says so; and it says
+    // where the chain ends and where the wallet stands.
+    let state = wait(&session, |state| state.sync_ahead.is_some());
+    assert_eq!(
+        state.sync,
+        SyncState::Running { progress: None },
+        "{state:#?}"
+    );
+    let ahead = state.sync_ahead.unwrap();
+    assert_eq!(ahead.node_height, 4_000_000);
+    // A wallet made today begins a month back, not at the first block.
+    assert!(ahead.wallet_height > 1_000_000, "{ahead:?}");
+    assert!(ahead.wallet_height <= ahead.node_height, "{ahead:?}");
+    assert!(ahead.blocks_left() > 0);
+    // It crosses the interface as the heights of a synchronisation
+    // under way.
+    let json = crate::ffi::state_json(&state);
+    assert_eq!(json["sync"]["name"], "running");
+    assert_eq!(json["sync"]["node_height"], 4_000_000);
+    assert_eq!(json["sync"]["wallet_height"], ahead.wallet_height);
+
+    // When the synchronisation has ended, it is gone with it.
+    let state = wait(&session, |state| state.syncs_ended == 1);
+    assert_eq!(state.sync_ahead, None, "{state:#?}");
+    assert_eq!(session.close().phase, Phase::Closed);
+}
+
 #[test]
 fn a_command_does_not_wait_for_a_synchronisation_to_end() {
     let dir = TempDir::new("session-interrupt");

@@ -1867,6 +1867,37 @@ few lines on loopback in each source's place and need no wallet
 library: the order, a source passed over, nobody asked while prices are
 off or Tor is not ready, a price that is not renewed taken back, and
 both readers on made-up input.
+Those three were merged on the owner's word, each after hosted CI had
+passed on it: `main` is `b572f5f`. In a cloud session the offline level
+passed on that tree with the wallet library built there, which was once
+more the same file as on the owner's machine (`2815398e3e401946`), and
+with Flutter; `./check.sh --android offline` passed; and "Veil preview"
+was built from it and sent. The owner's run and the phone were asked
+for after the merge, by the owner's word; nothing of them has been
+reported but one thing from the phone: Home said "Synchronising" for a
+long time and no number of blocks appeared. How long, whether the
+wallet was new or restored, and whether prices were on was not said.
+Read in the code: Home says "Synchronising" and no number while a
+synchronisation is under way and nothing of it has been scanned, and
+the first report of progress came with the first blocks. On the main
+network the first batch of blocks is tens of megabytes by a rough
+reckoning, not measured, and over Tor that is minutes; on stagenet and
+on a private chain it is nothing, which is why it was never seen. So
+the reading is that nothing hung, and it is not shown: nothing in the
+three merged changes was found that holds a synchronisation up, the
+price being asked on a thread of its own, and that is from reading
+only. What is changed for it, on the session's branch, restarted from
+`main`: the wallet says where it stands as soon as the node has said
+where the chain ends (`Wallet::refresh_told`, `Core::
+continue_sync_told`), the state carries it (`sync_ahead`), and Home
+says three steps apart: "connecting to a node" until one has answered,
+"so many blocks left" from then on, before the first blocks have come,
+and "synchronising" when it is level. What a report of progress means
+is left as it was: blocks of this synchronisation were scanned. With
+the wallet library and a fake node the new test passes
+(`how_far_there_is_to_go_is_said_before_the_first_blocks_have_come`).
+Not run: the tests on a private chain, which a cloud session does not
+run.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

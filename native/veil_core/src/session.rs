@@ -311,6 +311,15 @@ pub struct SessionState {
     /// nobody else's business.
     pub own_nodes: Vec<OnionNode>,
     pub sync: SyncState,
+    /// While a synchronisation is under way and a node has answered:
+    /// where the wallet stood and where the node's chain ended when it
+    /// did. It is there before the first blocks are, which over Tor and
+    /// on the main network can be minutes, so that an interface can say
+    /// how far there is to go and not only that something is going on.
+    /// `None` until a node has answered and when no synchronisation is
+    /// under way. Unlike the progress in [`SyncState::Running`] it says
+    /// nothing about what this synchronisation has scanned.
+    pub sync_ahead: Option<SyncProgress>,
     /// How many synchronisations have ended since the session started,
     /// whatever their outcome.
     pub syncs_ended: u64,
@@ -491,6 +500,7 @@ impl Session {
                 node: None,
                 own_nodes: Vec::new(),
                 sync: SyncState::NotYet,
+                sync_ahead: None,
                 syncs_ended: 0,
                 balance: Balance {
                     total: Amount::ZERO,
@@ -1275,7 +1285,10 @@ fn sync(
     send_waits: bool,
 ) -> Synced {
     let mut attempt = interrupted.unwrap_or_else(|| {
-        shared.update(|state| state.sync = SyncState::Running { progress: None });
+        shared.update(|state| {
+            state.sync = SyncState::Running { progress: None };
+            state.sync_ahead = None;
+        });
         SyncAttempt::through(candidates)
     });
     let outcome = loop {
@@ -1290,14 +1303,21 @@ fn sync(
                     .get()
                     .is_some_and(|since: &Instant| since.elapsed() >= save_every)
         };
-        let outcome = core.continue_sync(&mut attempt, &stop, &mut |progress| {
-            scanning_since.get_or_init(Instant::now);
-            shared.update(|state| {
-                state.sync = SyncState::Running {
-                    progress: Some(progress),
-                }
-            });
-        });
+        let outcome = core.continue_sync_told(
+            &mut attempt,
+            &stop,
+            // A node has answered: how far there is to go is known, and
+            // said, before the first blocks have come.
+            &mut |ahead| shared.update(|state| state.sync_ahead = Some(ahead)),
+            &mut |progress| {
+                scanning_since.get_or_init(Instant::now);
+                shared.update(|state| {
+                    state.sync = SyncState::Running {
+                        progress: Some(progress),
+                    }
+                });
+            },
+        );
         if !matches!(
             outcome,
             Err(CoreError::Wallet(veil_wallet::Error::SyncStopped))
@@ -1318,6 +1338,7 @@ fn sync(
     shared.update(|state| {
         seen.show(state);
         state.tor = tor;
+        state.sync_ahead = None;
         state.syncs_ended += 1;
         match outcome {
             Ok(progress) => {

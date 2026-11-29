@@ -323,6 +323,7 @@ fn sample_states() -> [(&'static str, SessionState); 4] {
                 node_height: 2_256_644,
             }),
         },
+        sync_ahead: None,
         syncs_ended: 3,
         balance: Balance {
             total: amount("12.345678901234"),
@@ -387,6 +388,7 @@ fn sample_states() -> [(&'static str, SessionState); 4] {
             ProblemKind::TorNotReady,
             "Tor is not ready yet (45%)",
         )),
+        sync_ahead: None,
         syncs_ended: 1,
         balance: Balance {
             total: Amount::ZERO,
@@ -420,6 +422,7 @@ fn sample_states() -> [(&'static str, SessionState); 4] {
             ProblemKind::TorLost,
             "Tor cannot reach its network: error connecting to Tor",
         )),
+        sync_ahead: None,
         syncs_ended: 5,
         balance: Balance {
             total: amount("2"),
@@ -503,6 +506,40 @@ fn a_payment_on_its_way_still_says_what_is_being_paid() {
     ] {
         assert_eq!(other.clone().confirmed(), other);
     }
+}
+
+/// A synchronisation under way crosses the interface with heights as soon
+/// as a node has answered, and without them before.
+#[test]
+fn a_synchronisation_under_way_says_its_heights_once_a_node_has_answered() {
+    let (_, mut state) = sample_states().into_iter().next().unwrap();
+    state.sync = SyncState::Running { progress: None };
+    state.sync_ahead = None;
+    let sync = state_json(&state)["sync"].clone();
+    assert_eq!(sync, serde_json::json!({ "name": "running" }));
+
+    state.sync_ahead = Some(SyncProgress {
+        wallet_height: 3_478_519,
+        node_height: 3_500_000,
+    });
+    let sync = state_json(&state)["sync"].clone();
+    assert_eq!(
+        sync,
+        serde_json::json!({
+            "name": "running",
+            "wallet_height": 3_478_519u64,
+            "node_height": 3_500_000u64,
+        })
+    );
+
+    // Once blocks have been scanned, what was scanned is what is said.
+    state.sync = SyncState::Running {
+        progress: Some(SyncProgress {
+            wallet_height: 3_480_000,
+            node_height: 3_500_000,
+        }),
+    };
+    assert_eq!(state_json(&state)["sync"]["wallet_height"], 3_480_000u64);
 }
 
 /// The files in `tests/fixtures` are the state as it crosses the

@@ -302,7 +302,16 @@ pub(crate) fn state_json(state: &SessionState) -> Value {
     };
     let sync = match &state.sync {
         SyncState::NotYet => json!({ "name": "not_yet" }),
-        SyncState::Running { progress: None } => json!({ "name": "running" }),
+        // Nothing scanned yet. Once a node has answered, how far there
+        // is to go is known all the same, and the heights say it.
+        SyncState::Running { progress: None } => match state.sync_ahead {
+            Some(ahead) => json!({
+                "name": "running",
+                "wallet_height": ahead.wallet_height,
+                "node_height": ahead.node_height,
+            }),
+            None => json!({ "name": "running" }),
+        },
         SyncState::Running {
             progress: Some(progress),
         } => json!({

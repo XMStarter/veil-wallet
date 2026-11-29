@@ -325,10 +325,23 @@ impl Core {
         stop: &(dyn Fn() -> bool + Sync),
         report: &mut (dyn FnMut(SyncProgress) + Send),
     ) -> Result<SyncProgress, CoreError> {
+        self.continue_sync_told(attempt, stop, &mut |_| {}, report)
+    }
+
+    /// Like [`Core::continue_sync`], and calls `answered` each time a node
+    /// has said where its chain ends, before any block is asked of it,
+    /// with where the wallet stands; see [`Wallet::refresh_told`].
+    pub fn continue_sync_told(
+        &mut self,
+        attempt: &mut SyncAttempt,
+        stop: &(dyn Fn() -> bool + Sync),
+        answered: &mut dyn FnMut(SyncProgress),
+        report: &mut (dyn FnMut(SyncProgress) + Send),
+    ) -> Result<SyncProgress, CoreError> {
         while attempt.position < attempt.candidates.len() {
             self.require_tor()?;
             self.set_nodes(Self::nodes_from(&attempt.candidates, attempt.position)?)?;
-            match self.wallet.refresh_until(stop, report) {
+            match self.wallet.refresh_told(stop, answered, report) {
                 Ok(progress) => return Ok(progress),
                 Err(error) if is_the_nodes_fault(&error) => {
                     attempt.last = error;
