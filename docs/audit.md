@@ -15,7 +15,8 @@ stagenet only. Nothing here has been examined by anybody outside the
 project.
 
 Since that release the work is on the app for Android on the main
-network alone. The desktop is put aside and work for stagenet has ended
+network alone. The app for the desktop and everything for stagenet are
+no longer developed, and nothing of them is taken out of the code
 ([concept.md](concept.md), "Decided after the first release"): their
 code is here and is described below as it stands, nothing is built for
 Android for stagenet, the checks run as
@@ -52,7 +53,7 @@ of its own.
 | Tor component | Rust | 2,900 | `native/veil_tor` |
 | Wallet policy | Rust | 3,600, and 1,600 of tests | `native/veil_wallet` |
 | Core, session, C interface | Rust | 7,400, of which 4,100 are tests | `native/veil_core` |
-| Command-line tool | Rust | 1,100, and 400 of tests | `native/veil_cli` |
+| Command-line tool | Rust | 1,100, and 550 of tests | `native/veil_cli` |
 | Test helpers | Rust | 1,750 | `native/veil_test_guard` |
 | Licence texts for a package | Rust and shell | 600 | `native/veil_notices`, `native/notices.sh` and the two it calls; not in an app |
 | Dart side of the core | Dart | 740 | `dart/veil_bridge` |
@@ -282,7 +283,8 @@ every network call recorded; `fuzz` runs the tests on made-up input for a
 minute each from a new seed.
 
 The levels `regtest` and `leaks-chain` start a Monero daemon on a private
-chain on the machine; `tor` and `bridges` connect to the Tor
+chain on the machine; `tor` and `bridges`, and `stagenet`, which no
+run asks for any more, connect to the Tor
 network. They are refused in hosted CI, for the reason given in
 `docs/development.md`, "Hosted CI and the hosting account", and whoever
 runs them should read that first.

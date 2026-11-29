@@ -4,10 +4,10 @@ name: native
 # outside the runner. Nothing here connects to the Tor network or starts a
 # Monero daemon; see docs/development.md.
 #
-# On Linux only. Until the desktop was put aside (docs/concept.md,
-# "Decided after the first release") a second job did the same on Windows
-# and kept the app it built for Windows; the commit that took it out has
-# it, for the day the desktop comes back.
+# On Linux only. Until the app for the desktop stopped being developed
+# (docs/concept.md, "Decided after the first release") a second job did
+# the same on Windows and kept the app it built for Windows; the commit
+# that took it out has it.
 on:
   pull_request:
     paths:

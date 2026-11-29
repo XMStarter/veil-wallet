@@ -5,6 +5,7 @@
 #   ./check.sh regtest     the wallet on a private chain (starts a Monero daemon)
 #   ./check.sh tor         the tests that start the real Tor client
 #   ./check.sh bridges     Tor through obfs4 and Snowflake bridges, and a wallet synchronising through them
+#   ./check.sh stagenet    the command-line tool on stagenet, through Tor; no part of a run any more
 #   ./check.sh leaks       the offline tests again, with every network call recorded: none may leave the machine
 #   ./check.sh leaks-chain the same for the tests on a private chain (starts a Monero daemon)
 #   ./check.sh fuzz        the tests on made-up input again, for a minute each and from a seed of this run's own
@@ -16,9 +17,11 @@
 #
 # Several levels can be given at once: ./check.sh offline regtest tor
 #
-# The desktop is put aside (docs/concept.md, "Decided after the first
-# release"). `--windows` is still here and does what it did; no run asks
-# for it, and nobody keeps it working.
+# The app for the desktop and everything for stagenet are no longer
+# developed (docs/concept.md, "Decided after the first release"), and
+# nothing of them is taken out. `--windows` and the `stagenet` level are
+# still here and do what they did; no run asks for them, and nobody keeps
+# them working.
 #
 # With --windows in front, the same levels are built for Windows and run as
 # Windows programs: ./check.sh --windows offline regtest tor. That
@@ -40,9 +43,9 @@
 # money, and that has to be said: VEIL_NETWORK=mainnet ./check.sh --android
 # app. It is a build for trying, "Veil preview", an app of its own beside
 # the released one (app/android/app/build.gradle.kts says how they are
-# told apart). Nothing is built for Android for stagenet any more: work
-# for stagenet has ended (docs/concept.md, "Decided after the first
-# release"), and a build that is told nothing is refused. The app for
+# told apart). Nothing is built for Android for stagenet any more:
+# development for stagenet has stopped (docs/concept.md, "Decided after
+# the first release"), and a build that is told nothing is refused. The app for
 # Linux at the end of `offline`, which nobody starts, is still for
 # stagenet where nothing is said.
 #
@@ -174,7 +177,7 @@ dart_program() {
 }
 
 usage() {
-  sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 # cargo with the target of this run. An empty array needs this spelling in
@@ -636,6 +639,17 @@ level_tor() {
       --skip through_bridges
 }
 
+level_stagenet() {
+  require_wallet_lib || return 1
+  # The command-line tool creates a wallet and synchronises it with a public
+  # stagenet node through Tor, then does the same through obfs4 bridges. A
+  # new wallet scans about a month of blocks, so this takes a while.
+  # Development for stagenet has stopped: this is kept, and no run asks
+  # for it.
+  step cargo_for_target test -p veil_cli --locked --test stagenet -- --include-ignored --nocapture &&
+    step cargo_for_target test -p veil_cli --locked --test bridges -- --include-ignored --nocapture
+}
+
 level_bridges() {
   if [ "$windows" = 1 ]; then
     echo "error: the bridges level is not available for Windows yet: there are no" >&2
@@ -702,7 +716,7 @@ level_app() {
   if [ "$app_network" != mainnet ]; then
     echo "error: an app for Android is built for the main network, and that has to be said:" >&2
     echo "VEIL_NETWORK=mainnet ./check.sh --android app" >&2
-    echo "Nothing is built for stagenet any more (docs/concept.md, \"Decided after the first release\")." >&2
+    echo "Nothing is built for Android for stagenet any more (docs/concept.md, \"Decided after the first release\")." >&2
     return 1
   fi
   android_env || return 1
@@ -1170,7 +1184,7 @@ for level in "$@"; do
         exit 2
       fi
       ;;
-    regtest | tor | bridges | daemons | app | core | leaks | leaks-chain | fuzz)
+    regtest | tor | stagenet | bridges | daemons | app | core | leaks | leaks-chain | fuzz)
       if in_hosted_ci; then
         echo "refused: '$level' does not run in hosted CI." >&2
         echo "See docs/development.md, \"Hosted CI and the hosting account\"." >&2
@@ -1191,7 +1205,7 @@ done
 
 if [ "$windows" = 1 ] && ! can_run_windows_programs; then
   case " $* " in
-    *" offline "* | *" regtest "* | *" tor "* | *" daemons "* | *" fuzz "*)
+    *" offline "* | *" regtest "* | *" tor "* | *" stagenet "* | *" daemons "* | *" fuzz "*)
       echo "error: --windows runs the tests as Windows programs, which works inside" >&2
       echo "WSL on a Windows machine. This is not WSL." >&2
       exit 2

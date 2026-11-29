@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # The app for Windows on the owner's machine, in one command, from WSL.
 #
-# Put aside with the desktop (docs/concept.md, "Decided after the first
-# release"): hosted CI no longer builds the app for Windows, so there is
-# no file for this script to take. It is kept as it was.
+# The app for the desktop is no longer developed (docs/concept.md,
+# "Decided after the first release"): hosted CI no longer builds the app
+# for Windows, so there is no file for this script to take. It is kept as
+# it was.
 #
 # Hosted CI builds the app for Windows and keeps it with its run as a file
 # to download, veil-windows.zip: on the pull request, under Checks, in the
@@ -70,7 +71,7 @@ main() {
     case "$word" in
       --no-start) start=0 ;;
       -h | --help | help)
-        sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
         exit 0
         ;;
       -*)

@@ -13,9 +13,9 @@
 # stops, it names the logs to send. The app itself is accepted on a phone,
 # from a package built for Android; this run starts no app.
 #
-# The desktop is put aside (docs/concept.md, "Decided after the first
-# release"), and with it two steps this run used to take every time. They
-# are still here for whoever asks:
+# The app for the desktop is no longer developed (docs/concept.md,
+# "Decided after the first release"), and two steps this run used to take
+# every time went with it. They are still here for whoever asks:
 #
 #   ./accept.sh --windows ...   then runs the same checks as Windows
 #                               programs (./check.sh --windows LEVELS;

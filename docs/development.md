@@ -52,15 +52,17 @@ The owner's machine runs Windows, and the checks run there inside WSL2,
 as Linux programs. That is where the core is tested: nothing built for
 Android can be run on a desktop.
 
-Since the first release the desktop is put aside and work for stagenet
-has ended ([concept.md](concept.md), "Decided after the first release").
-Until then every level that needs the wallet library also ran a second
-time as Windows programs (`--windows`), hosted CI had a second job on
-Windows, builds for trying were made for stagenet, and a level of its
-own, `stagenet`, had the command-line tool synchronise there. The sections
-below that describe those, "On Windows itself" and "The app on Windows",
-say what the scripts still do when asked; no run asks, and nobody keeps
-them working.
+Since the first release the app for the desktop and everything for
+stagenet are no longer developed, and nothing of them is taken out of
+the code ([concept.md](concept.md), "Decided after the first release").
+The tests are left as they are but for what was about the desktop
+itself. Until then every level that needs the wallet library also ran a
+second time as Windows programs (`--windows`), hosted CI had a second
+job on Windows, builds for trying were made for stagenet, and the
+`stagenet` level was part of a run. The sections below that describe
+those, "On Windows itself" and "The app on Windows", say what the
+scripts still do when asked; no run asks, and nobody keeps them
+working.
 
 Code that talks to Tor or to a node is written so that its logic can be
 tested against a stand-in on the loopback interface. The run on the real
@@ -80,6 +82,7 @@ machine. The log of that run is the evidence that the step is done.
 | `regtest` | The wallet on a private chain, alone and behind a stand-in for Tor, with and without lost connections. Starts a Monero daemon. | The owner's machine |
 | `tor` | The tests that start the real Tor client, a connection to an onion service, and, on the main network with an empty wallet and no funds: a new wallet synchronising with one of the public nodes an app is built with, where such a wallet begins to scan, and every one of those nodes asked where it is and whether it agrees with the others. | The owner's machine |
 | `bridges` | Tor through obfs4 and Snowflake bridges, through obfs4 again on the same files after Snowflake, a bridge that does not exist, and a new, empty wallet on the main network synchronising through obfs4 bridges with one of the public nodes an app is built with. | The owner's machine |
+| `stagenet` | The command-line tool: a new wallet synchronises with a public stagenet node through Tor, and again through obfs4 bridges. Kept, and no part of a run: nothing is developed for stagenet any more. | The owner's machine |
 | `leaks` | The Rust tests of `offline` once more, with every network call of theirs recorded: none may name an address outside the machine. Needs the wallet library and `strace`; Linux only. | Any Linux machine with the wallet library |
 | `leaks-chain` | The same for the tests of `regtest`. Starts a Monero daemon, whose own calls are left out. | The owner's machine |
 | `fuzz` | The tests on made-up input once more, each for a minute and from a seed of this run's own. Uses the wallet library when it has been built. | Any machine; not hosted CI |
@@ -210,15 +213,15 @@ itself; the last line of its output names the log file to send.
 The app is accepted on the owner's phone, from a package built for
 Android for the main network ("For Android" below), not by this run.
 
-Two steps the run took every time until the desktop was put aside are
-taken only when asked for now: `--windows` runs the same checks as
+Two steps the run took every time while the app for the desktop was
+developed are taken only when asked for now: `--windows` runs the same checks as
 Windows programs afterwards (next section), and `--app` starts the app
 for Linux that the `offline` level has built.
 
 ### On Windows itself
 
-Put aside with the desktop: this is what the scripts do when asked, and
-no run asks.
+The app for the desktop is no longer developed: this is what the scripts
+do when asked, and no run asks.
 
 WSL runs the Linux build. The same checks also run as Windows programs,
 still started from the Ubuntu shell: everything is compiled for Windows on
@@ -304,7 +307,7 @@ whether apps may be installed from where the file was opened.
 The command is `VEIL_NETWORK=mainnet ./check.sh --android app`: the app
 is for the main network, where the coins are real money, and that has to
 be said. Told nothing, the level refuses: nothing makes such an app by
-default, and nothing is built for stagenet any more. It is the one
+default, and nothing is built for Android for stagenet any more. It is the one
 package a step is tried with on a phone, a build for trying, and Android
 is told so: it is `io.github.xmstarter.veil.preview`, "Veil preview". The
 plain identifier and the plain name belong to the app the release step
@@ -324,9 +327,9 @@ release is built and signed another way: "Signed packages", under
 
 ### The app on Windows
 
-Put aside with the desktop. Hosted CI no longer builds the app for
-Windows, so there is no file for `windows-app.sh` to take; what follows
-is how it was done, for the day the desktop is taken up again.
+The app for the desktop is no longer developed. Hosted CI no longer
+builds the app for Windows, so there is no file for `windows-app.sh` to
+take; what follows is how it was done.
 
 An app for Windows can only be built on Windows, with Microsoft's tools,
 so hosted CI builds it: every run of the workflow keeps the folder with
@@ -410,7 +413,7 @@ experience.
 
 - Formatting, linting, and compiling for Linux and Android, the app
   included. For Windows too, by these rules; no workflow does since the
-  desktop was put aside.
+  app for the desktop stopped being developed.
 - Tests that touch nothing outside the runner. Loopback connections are
   fine.
 - Downloading dependencies from the package registries, the system

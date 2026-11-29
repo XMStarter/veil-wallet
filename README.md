@@ -11,9 +11,9 @@ address.
 
 > **Status: first releases, not audited.** Veil for Android is released
 > for the Monero main network, where coins are real money; see
-> [Download](#download). Veil for the desktop is put aside: the code for
-> Windows and Linux is in this repository, and nobody tries or releases
-> it for now. Veil creates, restores, synchronises, receives and
+> [Download](#download). Veil for the desktop is no longer developed:
+> its code for Windows and Linux is in this repository, and nobody tries
+> or releases it. Veil creates, restores, synchronises, receives and
 > sends through Tor, with bridges where Tor is blocked. Tests cover a
 > killed process, a damaged wallet file, and connections lost in the
 > middle of a synchronisation or a send. Nobody outside the project has
