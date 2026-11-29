@@ -1,6 +1,10 @@
 # The Veil app
 
-The interface, written with Flutter, for Linux and Windows first. It follows
+The interface, written with Flutter. It is built and released for Android;
+it was written for Linux and Windows first, and the app for the desktop
+is no longer developed, with its code left in place
+([docs/concept.md](../docs/concept.md), "Decided after the first
+release"). It follows
 [docs/design.md](../docs/design.md): one column as wide as a phone, the
 colours and typefaces named there, English and Russian.
 
@@ -147,9 +151,10 @@ stagenet nodes. With `VEIL_NETWORK=mainnet` in front of `./check.sh
 offline` the app that level builds is for the main network, where the
 coins are real money, with a wallet folder of its own.
 
-On Windows the app is the one hosted CI builds. `native/windows-app.sh`,
-run inside WSL, takes the downloaded `veil-windows.zip`, puts the wallet
-library next to the app, and starts it; see
+The app for Windows is no longer developed, and hosted CI no longer
+builds it. When it did: `native/windows-app.sh`,
+run inside WSL, took the downloaded `veil-windows.zip`, put the wallet
+library next to the app, and started it; see
 [docs/development.md](../docs/development.md), "The app on Windows". The
 app looks for the core and the wallet library in its own folder, next to
 `veil.exe`.

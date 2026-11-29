@@ -253,7 +253,9 @@ part_app() {
 # signature is all they differ in.
 part_apk() {
   local apk=veil/app/build/app/outputs/flutter-apk/app-release.apk which one two
-  check_in_both apk ./check.sh --android app || return 1
+  # For the main network, like every app that is built for Android; it is
+  # built and compared here, and never started.
+  check_in_both apk env VEIL_NETWORK=mainnet ./check.sh --android app || return 1
   one="$(place 1 apk)/$apk"
   two="$(place 2 apk)/$apk"
   if same_file apk "the app for Android" "$apk"; then

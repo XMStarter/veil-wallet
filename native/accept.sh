@@ -4,17 +4,25 @@
 #
 #   1. takes the latest commits of the branch that is checked out
 #   2. runs the checks as Linux programs          (./check.sh LEVELS)
-#   3. runs the same checks as Windows programs   (./check.sh --windows LEVELS)
-#   4. starts the app that step 2 has built
 #
 #   ./accept.sh                       the levels offline and regtest
 #   ./accept.sh offline regtest tor   the levels named
-#   ./accept.sh --no-app ...          stops after the checks
 #   ./accept.sh --no-pull ...         leaves the commits as they are
 #
-# The levels are those of check.sh. `bridges` has no Windows form and is
-# left out of step 3. At the end, and wherever the run stops, it names the
-# logs to send.
+# The levels are those of check.sh. At the end, and wherever the run
+# stops, it names the logs to send. The app itself is accepted on a phone,
+# from a package built for Android; this run starts no app.
+#
+# The app for the desktop is no longer developed (docs/concept.md,
+# "Decided after the first release"), and two steps this run used to take
+# every time went with it. They are still here for whoever asks:
+#
+#   ./accept.sh --windows ...   then runs the same checks as Windows
+#                               programs (./check.sh --windows LEVELS;
+#                               `bridges` has no Windows form and is left
+#                               out)
+#   ./accept.sh --app ...       then starts the app for Linux that the
+#                               offline level has built
 #
 # For the owner's machine, inside WSL. It starts a Monero daemon and, with
 # the levels that say so, connects to Tor: never for hosted CI, and never
@@ -28,16 +36,20 @@ cd "$here"
 # has then read all of the file before it runs any of it, and step 1 may
 # replace the file underneath.
 main() {
-  local pull=1 app=1 pulled=0
+  local pull=1 app=0 windows=0 pulled=0
   local levels=()
   for word in "$@"; do
     case "$word" in
       --no-pull) pull=0 ;;
+      --windows) windows=1 ;;
+      --app) app=1 ;;
+      # What the run does without being told, since the desktop was put
+      # aside; taken so that a command written before then still works.
       --no-app) app=0 ;;
       # Given by this script to itself, once it has taken new commits.
       --pulled) pulled=1 ;;
       -h | --help | help)
-        sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
         exit 0
         ;;
       -*)
@@ -52,43 +64,46 @@ main() {
   local logs=()
 
   if [ "$pull" = 1 ] && [ "$pulled" = 0 ]; then
-    step "1 of 4: the latest commits"
+    step "the latest commits"
     if ! git pull --ff-only; then
       stopped "the latest commits could not be taken; nothing was run"
     fi
     # The commits may have brought a newer version of this script: the
     # rest of the run is that version's.
     local again=(--pulled)
-    if [ "$app" = 0 ]; then again+=(--no-app); fi
+    if [ "$windows" = 1 ]; then again+=(--windows); fi
+    if [ "$app" = 1 ]; then again+=(--app); fi
     exec "$here/accept.sh" "${again[@]}" "${levels[@]}"
   fi
   echo
   echo "commit: $(git log -1 --format='%h %s')"
 
-  step "2 of 4: the checks as Linux programs (${levels[*]})"
+  step "the checks as Linux programs (${levels[*]})"
   local before
   before="$(newest_log)"
   ./check.sh "${levels[@]}"
   local status=$?
   add_log "$before"
   if [ "$status" != 0 ]; then
-    stopped "the checks failed as Linux programs; the app was not started"
+    stopped "the checks failed as Linux programs"
   fi
 
-  local for_windows=()
-  for level in "${levels[@]}"; do
-    if [ "$level" != bridges ]; then for_windows+=("$level"); fi
-  done
-  if [ "${#for_windows[@]}" = 0 ]; then
-    step "3 of 4: nothing to run as Windows programs"
-  else
-    step "3 of 4: the checks as Windows programs (${for_windows[*]})"
-    before="$(newest_log)"
-    ./check.sh --windows "${for_windows[@]}"
-    status=$?
-    add_log "$before"
-    if [ "$status" != 0 ]; then
-      stopped "the checks failed as Windows programs; the app was not started"
+  if [ "$windows" = 1 ]; then
+    local for_windows=()
+    for level in "${levels[@]}"; do
+      if [ "$level" != bridges ]; then for_windows+=("$level"); fi
+    done
+    if [ "${#for_windows[@]}" = 0 ]; then
+      step "nothing to run as Windows programs"
+    else
+      step "the checks as Windows programs (${for_windows[*]})"
+      before="$(newest_log)"
+      ./check.sh --windows "${for_windows[@]}"
+      status=$?
+      add_log "$before"
+      if [ "$status" != 0 ]; then
+        stopped "the checks failed as Windows programs"
+      fi
     fi
   fi
 
@@ -113,7 +128,7 @@ main() {
     echo "The app is not started: it was not built ($built is not there)."
     exit 0
   fi
-  step "4 of 4: the app (close its window to end the run)"
+  step "the app for Linux (close its window to end the run)"
   "$built"
 }
 

@@ -4,6 +4,10 @@
 //! reaches a node that is an onion service, and synchronises a new, empty
 //! mainnet wallet with it. No funds are involved. Needs the wallet library
 //! (`VEIL_WALLET_LIB`). Run it with `../check.sh tor`.
+//!
+//! The one test with `through_bridges` in its name does the same with Tor
+//! reached through obfs4 bridges, and needs a program for obfs4 installed.
+//! It belongs to `../check.sh bridges`, and the `tor` level leaves it out.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -24,6 +28,46 @@ const BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(300);
 /// How many of the newest blocks the test wallet scans.
 const BLOCKS_TO_SCAN: u64 = 10;
 
+/// How often the bridged test goes through the nodes before it gives up.
+/// A Tor through bridges can call itself ready before it has a bridge to
+/// build a circuit with (`veil_tor`'s README), and refuses what it is
+/// asked for until then; a wallet in an app asks again a minute later.
+const ROUNDS_THROUGH_BRIDGES: u32 = 3;
+const BETWEEN_ROUNDS: Duration = Duration::from_secs(20);
+
+/// The obfs4 bridges built into Tor Browser, as served by the Tor Project
+/// at bridges.torproject.org/moat/circumvention/builtin: the same lines as
+/// in `veil_tor`'s bridge test. `VEIL_TEST_OBFS4_BRIDGES` names a file of
+/// bridge lines to use instead.
+const BUILTIN_OBFS4: &[&str] = &[
+    "obfs4 37.218.245.14:38224 D9A82D2F9C2F65A18407B1D2B764F130847F8B5D cert=bjRaMrr1BRiAW8IE9U5z27fQaYgOhX1UCmOpg2pFpoMvo6ZgQMzLsaTzzQNTlm7hNcb+Sg iat-mode=0",
+    "obfs4 212.83.43.95:443 BFE712113A72899AD685764B211FACD30FF52C31 cert=ayq0XzCwhpdysn5o0EyDUbmSOx3X/oTEbzDMvczHOdBJKlvIdHHLJGkZARtT4dcBFArPPg iat-mode=1",
+    "obfs4 51.222.13.177:80 5EDAC3B810E12B01F6FD8050D2FD3E277B289A08 cert=2uplIpLQ0q9+0qMFrK5pkaYRDOe460LL9WHBvatgkuRr/SL31wBOEupaMMJ6koRE6Ld0ew iat-mode=0",
+    "obfs4 146.57.248.225:22 10A6CD36A537FCE513A322361547444B393989F0 cert=K1gDtDAIcUfeLqbstggjIw2rtgIKqdIhUlHp82XRqNSq/mtAjp1BIC9vHKJ2FAEpGssTPw iat-mode=0",
+];
+
+/// The bridges of the bridged test, with the programs for their
+/// transports found the way an app finds them on a desktop: among the
+/// programs installed on the machine.
+fn obfs4_bridges() -> Bridges {
+    let lines = match std::env::var_os("VEIL_TEST_OBFS4_BRIDGES") {
+        Some(file) => {
+            let text = std::fs::read_to_string(&file).expect("the bridge file can be read");
+            Bridges::lines_from_text(&text)
+        }
+        None => BUILTIN_OBFS4.iter().map(|line| line.to_string()).collect(),
+    };
+    let mut bridges = Bridges {
+        lines,
+        transports: Vec::new(),
+    };
+    assert!(!bridges.is_empty(), "no bridge lines");
+    let needed = bridges.transports_needed().expect("the bridge lines read");
+    bridges.transports = veil_core::transports::programs_for(&needed, Vec::new())
+        .unwrap_or_else(|missing| panic!("{missing}; run ../check.sh setup"));
+    bridges
+}
+
 /// The nodes the app goes to for a wallet on the main network
 /// (`veil_core::public_nodes`), in the order they are written, so that
 /// this is a test of the list an app is built with. `VEIL_TEST_NODES`
@@ -40,14 +84,14 @@ fn candidates() -> Vec<OnionNode> {
 }
 
 /// A new, empty wallet on the main network, joined to a Tor that has
-/// connected.
-fn core_on_the_main_network(lib: &WalletLibrary, root: &std::path::Path) -> Core {
+/// connected, through `bridges` where there are any.
+fn core_on_the_main_network(lib: &WalletLibrary, root: &std::path::Path, bridges: Bridges) -> Core {
     let _ = std::fs::remove_dir_all(root);
     std::fs::create_dir_all(root).unwrap();
     let tor = TorService::start(TorConfig {
         state_dir: root.join("tor-state"),
         cache_dir: root.join("tor-cache"),
-        bridges: Bridges::none(),
+        bridges,
     })
     .expect("Tor starts");
     let (wallet, _) = Wallet::create(
@@ -112,7 +156,7 @@ fn a_new_wallet_synchronises_with_a_public_node_over_tor() {
     veil_test_guard::refuse_in_hosted_ci("connecting to the Tor network");
     let Some(lib) = library() else { return };
     let root: PathBuf = std::env::temp_dir().join(format!("veil-core-net-{}", std::process::id()));
-    let mut core = core_on_the_main_network(&lib, &root);
+    let mut core = core_on_the_main_network(&lib, &root, Bridges::none());
     let nodes = candidates();
 
     // Go through the nodes until one carries a whole synchronisation. The
@@ -198,6 +242,85 @@ fn a_new_wallet_synchronises_with_a_public_node_over_tor() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// The same wallet with Tor reached through obfs4 bridges: what a user
+/// behind a network that blocks Tor depends on. The bridges are the only
+/// way into Tor there (`veil_tor` holds that), so a synchronisation that
+/// ends shows that a wallet's connections to its node are carried by
+/// them. An empty wallet on the main network; nothing is sent.
+#[test]
+#[ignore = "needs the Tor network, an obfs4 program, and a public Monero node"]
+fn a_new_wallet_synchronises_through_bridges() {
+    veil_test_guard::refuse_in_hosted_ci("connecting to the Tor network");
+    let Some(lib) = library() else { return };
+    let root: PathBuf =
+        std::env::temp_dir().join(format!("veil-core-bridges-{}", std::process::id()));
+    let bridges = obfs4_bridges();
+    println!("{} bridges (obfs4)", bridges.lines.len());
+    let started = Instant::now();
+    let mut core = core_on_the_main_network(&lib, &root, bridges);
+    println!(
+        "Tor is ready through the bridges after {:.0?}",
+        started.elapsed()
+    );
+    let nodes = candidates();
+
+    let mut outcome = None;
+    'rounds: for round in 1..=ROUNDS_THROUGH_BRIDGES {
+        if round > 1 {
+            std::thread::sleep(BETWEEN_ROUNDS);
+        }
+        for (position, node) in nodes.iter().enumerate() {
+            let other = nodes[(position + 1) % nodes.len()].clone();
+            core.set_nodes(Nodes::separate(node.clone(), other).unwrap())
+                .unwrap();
+            let asked = Instant::now();
+            let height = match core.node_height() {
+                Ok(height) => height,
+                Err(error) => {
+                    println!(
+                        "round {round}, node {node}: {error} ({:.0?})",
+                        asked.elapsed()
+                    );
+                    continue;
+                }
+            };
+            println!(
+                "round {round}, node {node} is at height {height} ({:.0?})",
+                asked.elapsed()
+            );
+            assert!(height > 3_000_000, "a mainnet node is far along: {height}");
+            // The last few blocks, as in the test without bridges.
+            core.set_restore_height(height.saturating_sub(BLOCKS_TO_SCAN));
+            let scanning = Instant::now();
+            match core.sync() {
+                Ok(progress) => {
+                    println!(
+                        "synchronised to height {} in {:.0?}, {:.0?} after Tor started",
+                        progress.wallet_height,
+                        scanning.elapsed(),
+                        started.elapsed()
+                    );
+                    outcome = Some((height, progress));
+                    break 'rounds;
+                }
+                Err(error) => println!(
+                    "round {round}, node {node}: synchronising failed: {error} ({:.0?})",
+                    scanning.elapsed()
+                ),
+            }
+        }
+    }
+    let (height, progress) =
+        outcome.expect("no public node carried a synchronisation through the bridges");
+    assert_eq!(progress.blocks_left(), 0);
+    assert!(progress.wallet_height >= height);
+    assert_eq!(core.balance().total, Amount::ZERO);
+    assert!(core.history().unwrap().is_empty());
+
+    core.close().unwrap();
+    let _ = std::fs::remove_dir_all(root);
+}
+
 /// Every node an app is built with for the main network, asked through
 /// Tor where it is. What an app with real money in it depends on is that
 /// enough of them are there, that they are the main network, and that
@@ -217,7 +340,7 @@ fn the_public_nodes_of_the_main_network_answer_and_agree() {
     let Some(lib) = library() else { return };
     let root: PathBuf =
         std::env::temp_dir().join(format!("veil-core-nodes-{}", std::process::id()));
-    let mut core = core_on_the_main_network(&lib, &root);
+    let mut core = core_on_the_main_network(&lib, &root, Bridges::none());
     let nodes = candidates();
 
     let mut heights = Vec::new();

@@ -14,6 +14,16 @@ network, and is signed with a debug key; the command-line tool knows
 stagenet only. Nothing here has been examined by anybody outside the
 project.
 
+Since that release the work is on the app for Android on the main
+network alone. The app for the desktop and everything for stagenet are
+no longer developed, and nothing of them is taken out of the code
+([concept.md](concept.md), "Decided after the first release"): their
+code is here and is described below as it stands, nothing is built for
+Android for stagenet, the checks run as
+Linux programs only, hosted CI builds on Linux only, and what this
+document says about Windows was true when the checks last ran there, for
+the release 0.1.0.
+
 The numbers in this document were counted at the commit that last changed
 it; the command is given next to each, so that they can be counted again.
 
@@ -88,8 +98,8 @@ keeps one and the test that would fail if it did not. "Private chain" and
 | Bridges that cannot be read are not taken for no bridges. | `app/lib/core/settings.dart`: a settings file that is there and cannot be read, or whose bridges cannot, gives settings marked `lost`; `app/lib/app.dart` then shows `SettingsLostScreen` in place of every screen that starts Tor. | `a made-up settings file costs settings and nothing else`; `app/test/bridges_before_test.dart`. |
 | A node is an onion service. | `veil_core/src/node.rs`, `OnionNode`; `veil_wallet::is_onion_host`. | `made_up_nodes_are_onion_services_with_a_port_or_refused`, `only_onion_nodes_are_accepted`. |
 | Synchronising and sending use different circuits, and different nodes where another answers. | Two listeners (`Purpose::Sync`, `Purpose::Broadcast`), the second with a circuit of its own for every connection (`service.rs`, `TorConnector::new`). | Private chain: `synchronises_through_one_listener_and_sends_through_the_other`. That the circuits differ inside Tor is Arti's `isolated_client` and is not tested. |
-| An app holds real money only when it was built to. | The network is said when the app is built and is stagenet where nothing is said (`app/lib/core/network.dart`, `native/check.sh`: `VEIL_NETWORK`); the wallet of each network has a folder of its own (`app/lib/core/paths.dart`); a start request names the network and the core has no default (`veil_core/src/ffi.rs`, `parse_start`), with public nodes for each network apart (`veil_core/src/public_nodes.rs`). On Android a build for trying is another app than the released one (`app/android/app/build.gradle.kts`). | `an app that was told nothing is for stagenet`, `each network has a folder of its own for its wallet`, `a_start_request_is_read_or_refused_with_a_reason`, `made_up_start_requests_are_read_or_refused`, `no_node_is_on_both_networks`. That an APK carries the identifier its network gives it was read off two builds by hand, not by a test. |
-| A test-only way around Tor cannot be in an app. | The `regtest` feature of `veil_wallet` and the `stand-in` feature of `veil_tor` do not compile in an optimised build (`compile_error!` in each `lib.rs`). | `check.sh`, `no_test_features_in_a_release`, after every build of the core for an app. |
+| An app holds real money only when it was built to. | The network is said when the app is built and is stagenet where nothing is said (`app/lib/core/network.dart`, `native/check.sh`: `VEIL_NETWORK`); the wallet of each network has a folder of its own (`app/lib/core/paths.dart`); a start request names the network and the core has no default (`veil_core/src/ffi.rs`, `parse_start`), with public nodes for each network apart (`veil_core/src/public_nodes.rs`). On Android a build for trying is another app than the released one (`app/android/app/build.gradle.kts`), and `check.sh` builds none unless it is told the main network. | `an app that was told nothing is for stagenet`, `each network has a folder of its own for its wallet`, `a_start_request_is_read_or_refused_with_a_reason`, `made_up_start_requests_are_read_or_refused`, `no_node_is_on_both_networks`. That an APK carries the identifier its network gives it was read off two builds by hand, not by a test. |
+| A test-only way around Tor cannot be in an app. | The `regtest` feature of `veil_wallet` and the `stand-in` feature of `veil_tor` do not compile in an optimised build (`compile_error!` in each `lib.rs`). | `check.sh`, `no_test_features_in_a_release`, after every build of the core for an app: for Android in `--android offline`, which hosted CI runs on every pull request, and in the build of the package (`--android app`, `--android release`); for the desktop in the `offline` level on a machine with the wallet library. |
 | Every payment arrives at a fresh address, and never more unused ones in a row than a restore would find. | `veil_wallet`, `receive_address`, `MAX_UNUSED_ADDRESSES`. | `receive_address_stays_the_same_until_it_is_used`, `extra_addresses_are_capped`; private chain: `a_restore_finds_payments_past_long_runs_of_unused_addresses`. |
 | An amount is the amount written. | `veil_wallet/src/amount.rs`: integers only. | `made_up_amounts_are_read_exactly_or_refused`, against a second reading with wider numbers. |
 | Nothing is sent without a review, and zero never means everything. | `prepare_send` builds, `commit` sends; `SendAmount::Everything` is the only way to send all. | `sending_is_refused_before_anything_is_built`; private chain: `receives_reviews_sends_and_survives_a_lost_answer`. |
@@ -273,7 +283,8 @@ every network call recorded; `fuzz` runs the tests on made-up input for a
 minute each from a new seed.
 
 The levels `regtest` and `leaks-chain` start a Monero daemon on a private
-chain on the machine; `tor`, `stagenet` and `bridges` connect to the Tor
+chain on the machine; `tor` and `bridges`, and `stagenet`, which no
+run asks for any more, connect to the Tor
 network. They are refused in hosted CI, for the reason given in
 `docs/development.md`, "Hosted CI and the hosting account", and whoever
 runs them should read that first.

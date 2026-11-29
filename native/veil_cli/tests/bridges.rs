@@ -1,8 +1,10 @@
 //! The tool reaching Tor through bridges, on the real network.
 //!
 //! Ignored by default and refused on a CI runner. Needs the wallet library
-//! (`VEIL_WALLET_LIB`) and an installed obfs4 program. Run it with
-//! `../check.sh bridges`.
+//! (`VEIL_WALLET_LIB`) and an installed obfs4 program. It goes to stagenet,
+//! so it is run by `../check.sh stagenet`, which no run asks for since
+//! development for stagenet stopped; `../check.sh bridges` has a wallet on
+//! the main network in its place (`veil_core/tests/network.rs`).
 
 mod common;
 
