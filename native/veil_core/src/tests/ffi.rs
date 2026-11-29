@@ -679,6 +679,7 @@ fn a_session_is_driven_through_the_interface_from_start_to_close() {
         transport: Box::new(move |_| Ok(Box::new(transport) as Box<dyn Transport>)),
         wallet: Box::new(|_| {}),
         save_every: crate::session::SAVE_EVERY,
+        silent_for: crate::SILENT_FOR,
         send_settles_after: crate::session::SEND_SETTLES_AFTER,
         price_pace: crate::prices::PACE,
     };

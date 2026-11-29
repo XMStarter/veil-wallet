@@ -10,10 +10,13 @@
 use std::future::Future;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::Arc;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{mpsc, Arc};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use tor_socksproto::{
@@ -24,6 +27,126 @@ use crate::onion::onion_hostname;
 
 /// How long a client may take to finish the SOCKS handshake.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// How long an onion service is waited for when it is only asked whether
+/// it is there ([`ask_whether_there`]). The wallet library waits as long
+/// for a node it connects to.
+const ASK_FOR: Duration = Duration::from_secs(20);
+
+/// What passes through one listener, for whoever has to know whether the
+/// other side still says anything: how much has come back so far, and a
+/// way to close what is open.
+///
+/// The wallet library waits three and a half minutes for a node that has
+/// stopped talking in the middle of an answer. Nothing but the listener
+/// sees that nothing comes, and nothing but the listener can end the
+/// wait: a connection closed here fails in the library at once.
+#[derive(Debug)]
+pub struct Flow {
+    received: AtomicU64,
+    hang_up: watch::Sender<u64>,
+}
+
+impl Flow {
+    pub(crate) fn new() -> Arc<Flow> {
+        Arc::new(Flow {
+            received: AtomicU64::new(0),
+            hang_up: watch::channel(0).0,
+        })
+    }
+
+    /// How many bytes have come back through the listener, on all its
+    /// connections, since it was opened.
+    pub fn received(&self) -> u64 {
+        self.received.load(Ordering::SeqCst)
+    }
+
+    /// Closes every connection the listener carries at this moment. One
+    /// made afterwards is carried as before.
+    pub fn hang_up(&self) {
+        self.hang_up.send_modify(|times| *times += 1);
+    }
+
+    /// How many times [`Flow::hang_up`] was called.
+    pub fn hung_up(&self) -> u64 {
+        *self.hang_up.borrow()
+    }
+}
+
+/// A stream whose incoming bytes are counted into a [`Flow`].
+struct Counted<S> {
+    inner: S,
+    flow: Arc<Flow>,
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for Counted<S> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let before = buf.filled().len();
+        let read = Pin::new(&mut self.inner).poll_read(cx, buf);
+        let came = buf.filled().len() - before;
+        if came > 0 {
+            self.flow.received.fetch_add(came as u64, Ordering::SeqCst);
+        }
+        read
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for Counted<S> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.inner).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
+
+/// Asks each of `targets` whether it is there: a connection is opened to
+/// it, the way the listener would open one, and closed again without a
+/// byte sent. All are asked at once. The answers arrive as they come,
+/// each with its target's position: yes for one that took the connection,
+/// no for one that did not within [`ASK_FOR`] or is no onion name.
+///
+/// The order of the answers is what this is for: a node that cannot be
+/// reached costs the wallet library twenty seconds each time it is tried,
+/// and tried one after the other a list that begins with two of them
+/// costs forty before anything happens.
+pub(crate) fn ask_whether_there<C: Connector>(
+    runtime: &tokio::runtime::Handle,
+    connector: &Arc<C>,
+    targets: Vec<(String, u16)>,
+) -> mpsc::Receiver<(usize, bool)> {
+    let (answers, receiver) = mpsc::channel();
+    for (position, (host, port)) in targets.into_iter().enumerate() {
+        let connector = Arc::clone(connector);
+        let answers = answers.clone();
+        runtime.spawn(async move {
+            let there = match crate::onion::onion_name(&host) {
+                Some(host) => matches!(
+                    tokio::time::timeout(ASK_FOR, connector.connect(&host, port)).await,
+                    Ok(Ok(_))
+                ),
+                None => false,
+            };
+            // Nobody may be listening any more: the first answers were
+            // enough.
+            let _ = answers.send((position, there));
+        });
+    }
+    receiver
+}
 
 /// Opens streams to onion services. Implemented by the Tor client, and by a
 /// stand-in in tests so the listener can be tested without a network.
@@ -75,6 +198,7 @@ pub(crate) async fn bind_loopback() -> io::Result<(TcpListener, SocketAddr)> {
 pub(crate) async fn serve<C: Connector>(
     listener: TcpListener,
     connector: Arc<C>,
+    flow: Arc<Flow>,
     mut shutdown: watch::Receiver<bool>,
 ) {
     loop {
@@ -92,10 +216,15 @@ pub(crate) async fn serve<C: Connector>(
                 }
                 let connector = Arc::clone(&connector);
                 let mut shutdown = shutdown.clone();
+                let mut hang_up = flow.hang_up.subscribe();
+                let flow = Arc::clone(&flow);
                 tokio::spawn(async move {
+                    // Dropping the connection's two ends closes it,
+                    // whichever of these comes first.
                     tokio::select! {
                         _ = shutdown.changed() => {}
-                        _ = handle_client(stream, connector) => {}
+                        _ = hang_up.changed() => {}
+                        _ = handle_client(stream, connector, flow) => {}
                     }
                 });
             }
@@ -104,7 +233,7 @@ pub(crate) async fn serve<C: Connector>(
 }
 
 /// Serves one client. Errors only close that client's connection.
-async fn handle_client<C: Connector>(mut client: TcpStream, connector: Arc<C>) {
+async fn handle_client<C: Connector>(mut client: TcpStream, connector: Arc<C>, flow: Arc<Flow>) {
     let _ = client.set_nodelay(true);
 
     let handshake = tokio::time::timeout(HANDSHAKE_TIMEOUT, read_request(&mut client)).await;
@@ -122,7 +251,10 @@ async fn handle_client<C: Connector>(mut client: TcpStream, connector: Arc<C>) {
     };
 
     let mut upstream = match connector.connect(&host, request.port()).await {
-        Ok(stream) => stream,
+        Ok(stream) => Counted {
+            inner: stream,
+            flow,
+        },
         Err(failure) => {
             refuse(&mut client, &request, failure.socks_status()).await;
             return;
@@ -206,6 +338,7 @@ mod tests {
     struct Harness {
         socks: SocketAddr,
         connector: Arc<EchoConnector>,
+        flow: Arc<Flow>,
         _shutdown: watch::Sender<bool>,
     }
 
@@ -229,10 +362,17 @@ mod tests {
         });
         let (listener, socks) = bind_loopback().await.unwrap();
         let (shutdown, shutdown_rx) = watch::channel(false);
-        tokio::spawn(serve(listener, Arc::clone(&connector), shutdown_rx));
+        let flow = Flow::new();
+        tokio::spawn(serve(
+            listener,
+            Arc::clone(&connector),
+            Arc::clone(&flow),
+            shutdown_rx,
+        ));
         Harness {
             socks,
             connector,
+            flow,
             _shutdown: shutdown,
         }
     }
@@ -489,6 +629,90 @@ mod tests {
             assert_eq!(status, 0x00);
             assert_echo(&mut stream).await;
         });
+    }
+
+    /// What comes back through the listener is counted, which is how
+    /// somebody outside it can tell a node that has stopped talking.
+    #[tokio::test]
+    async fn what_comes_back_is_counted() {
+        let harness = start(None).await;
+        assert_eq!(harness.flow.received(), 0);
+        let (mut stream, status) = socks5_connect(harness.socks, ONION, 18081).await;
+        assert_eq!(status, 0x00);
+        // The reply to the handshake is the listener's own and not counted.
+        assert_eq!(harness.flow.received(), 0);
+        assert_echo(&mut stream).await;
+        assert_eq!(harness.flow.received(), 4);
+        assert_echo(&mut stream).await;
+        assert_eq!(harness.flow.received(), 8);
+    }
+
+    /// Hanging up closes what is open, so that a client waiting for an
+    /// answer that never comes stops waiting; a connection made afterwards
+    /// is carried like any other.
+    #[tokio::test]
+    async fn hanging_up_closes_what_is_open_and_nothing_else() {
+        let harness = start(None).await;
+        let (mut waiting, status) = socks5_connect(harness.socks, ONION, 18081).await;
+        assert_eq!(status, 0x00);
+        assert_echo(&mut waiting).await;
+
+        assert_eq!(harness.flow.hung_up(), 0);
+        harness.flow.hang_up();
+        assert_eq!(harness.flow.hung_up(), 1);
+        let mut rest = Vec::new();
+        let ended = tokio::time::timeout(Duration::from_secs(5), waiting.read_to_end(&mut rest))
+            .await
+            .expect("a connection that was hung up ends");
+        // Closed, in order or not; nothing more came either way.
+        assert!(ended.is_err() || rest.is_empty(), "{rest:?}");
+
+        let (mut later, status) = socks5_connect(harness.socks, ONION, 18081).await;
+        assert_eq!(status, 0x00);
+        assert_echo(&mut later).await;
+    }
+
+    /// Several services are asked at once whether they are there, and
+    /// each answer says which it is of. Nothing but an onion name is
+    /// asked at all.
+    // The answers are waited for the way the core waits for them, which
+    // holds a thread; the questions need another to run on.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn services_are_asked_whether_they_are_there() {
+        let harness = start(None).await;
+        let answers = ask_whether_there(
+            &tokio::runtime::Handle::current(),
+            &harness.connector,
+            vec![
+                (ONION.to_owned(), 18081),
+                ("example.com".to_owned(), 443),
+                (format!("{ONION}."), 18089),
+            ],
+        );
+        let mut heard: Vec<(usize, bool)> = (0..3)
+            .map(|_| {
+                answers
+                    .recv_timeout(Duration::from_secs(10))
+                    .expect("every target is answered for")
+            })
+            .collect();
+        heard.sort();
+        assert_eq!(heard, vec![(0, true), (1, false), (2, true)]);
+        // Two connections were opened, and none to the host that is no
+        // onion service.
+        assert_eq!(harness.connector.calls.load(Ordering::SeqCst), 2);
+        assert_eq!(harness.flow.received(), 0, "nothing was sent or read");
+
+        let refusing = start(Some(ConnectFailure::HostUnreachable)).await;
+        let answers = ask_whether_there(
+            &tokio::runtime::Handle::current(),
+            &refusing.connector,
+            vec![(ONION.to_owned(), 18081)],
+        );
+        assert_eq!(
+            answers.recv_timeout(Duration::from_secs(10)),
+            Ok((0, false))
+        );
     }
 
     #[tokio::test]

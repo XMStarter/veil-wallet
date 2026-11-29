@@ -9,6 +9,10 @@
 //! exit relays: the one thing Veil asks of hosts outside the Tor network.
 //! It needs no wallet.
 //!
+//! One test times each public node over the same stretch of blocks, and
+//! the asking of all of them at once: numbers for deciding how a wallet
+//! should choose its node, and no judgement of any node.
+//!
 //! The one test with `through_bridges` in its name does the same with Tor
 //! reached through obfs4 bridges, and needs a program for obfs4 installed.
 //! It belongs to `../check.sh bridges`, and the `tor` level leaves it out.
@@ -27,6 +31,12 @@ const BLOCKS_A_DAY: u64 = 720;
 /// to be on a chain of its own or not keeping up. A block comes every two
 /// minutes, and asking the nodes one after the other takes a while.
 const BLOCKS_APART: u64 = 10;
+
+/// How many of the newest blocks each node is asked for when it is timed.
+/// A node hands out up to a thousand blocks, or twenty thousand
+/// transactions, in one answer, so this is one answer or two of the size
+/// a wallet gets all day long.
+const BLOCKS_TO_TIME: u64 = 600;
 
 const BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(300);
 /// How many of the newest blocks the test wallet scans.
@@ -489,4 +499,91 @@ fn the_public_nodes_of_the_main_network_answer_and_agree() {
             furthest - height
         );
     }
+}
+
+/// How fast each public node serves blocks through Tor, and how long the
+/// nodes take to say that they are there when all are asked at once.
+///
+/// A wallet spends its synchronisation downloading, and which node it
+/// downloads from is the one thing about that it can choose. Whether the
+/// choice matters is not known: this prints, for each node, the bytes it
+/// sent and the time it took for the same number of the newest blocks,
+/// each on a Tor of its own with an empty wallet of its own, so no node
+/// is helped by what another left behind. It fails only when no node
+/// served the blocks; what it is for is the numbers.
+#[test]
+#[ignore = "needs the Tor network and the public Monero nodes"]
+fn how_fast_each_public_node_serves_blocks() {
+    veil_test_guard::refuse_in_hosted_ci("connecting to the Tor network");
+    let Some(lib) = library() else { return };
+    let nodes = candidates();
+    let mut served = 0;
+
+    for (position, node) in nodes.iter().enumerate() {
+        let root: PathBuf =
+            std::env::temp_dir().join(format!("veil-core-speed-{}-{position}", std::process::id()));
+        let mut core = core_on_the_main_network(&lib, &root, Bridges::none());
+
+        if position == 0 {
+            // All at once, on a Tor that has asked nobody yet: which
+            // node the wallet would begin with, and how soon it knows.
+            let asked = Instant::now();
+            let first = core.first_to_answer(&nodes, &|| false);
+            match first {
+                Some(first) => println!(
+                    "asked all {} nodes at once: begins with {} ({:.1} s)",
+                    nodes.len(),
+                    nodes[first],
+                    asked.elapsed().as_secs_f64()
+                ),
+                None => println!(
+                    "asked all {} nodes at once: none said it was there ({:.1} s)",
+                    nodes.len(),
+                    asked.elapsed().as_secs_f64()
+                ),
+            }
+        }
+
+        let other = nodes[(position + 1) % nodes.len()].clone();
+        core.set_nodes(Nodes::separate(node.clone(), other).unwrap())
+            .unwrap();
+        let asked = Instant::now();
+        match core.node_height() {
+            Ok(height) => {
+                let answered = asked.elapsed();
+                core.set_restore_height(height.saturating_sub(BLOCKS_TO_TIME));
+                let before = core.received_from_nodes();
+                let began = Instant::now();
+                match core.sync() {
+                    Ok(_) => {
+                        let seconds = began.elapsed().as_secs_f64();
+                        let kilobytes = (core.received_from_nodes() - before) as f64 / 1024.0;
+                        println!(
+                            "node {node}: answered in {:.1} s; {BLOCKS_TO_TIME} blocks, \
+                             {kilobytes:.0} kB in {seconds:.1} s, {:.0} kB/s",
+                            answered.as_secs_f64(),
+                            kilobytes / seconds.max(0.001)
+                        );
+                        served += 1;
+                    }
+                    Err(error) => println!(
+                        "node {node}: answered in {:.1} s; synchronising failed after \
+                         {:.1} s with {:.0} kB: {error}",
+                        answered.as_secs_f64(),
+                        began.elapsed().as_secs_f64(),
+                        (core.received_from_nodes() - before) as f64 / 1024.0
+                    ),
+                }
+            }
+            Err(error) => println!("node {node}: {error} ({:.0?})", asked.elapsed()),
+        }
+        core.close().unwrap();
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    println!(
+        "{served} of {} nodes served {BLOCKS_TO_TIME} blocks",
+        nodes.len()
+    );
+    assert_ne!(served, 0, "no public node served blocks through Tor");
 }

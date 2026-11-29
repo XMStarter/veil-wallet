@@ -87,7 +87,11 @@ that cannot lose the user's funds.
     through the listeners, is the question for the price of XMR
     (`outside.rs`): three hosts and their requests written there, TLS
     checked against a compiled-in list of authorities, and nothing asked
-    unless `PriceAsker::ask` is called.
+    unless `PriceAsker::ask` is called. For the core it also counts what
+    comes back through the sync listener and can close that listener's
+    connections (`Flow`), and asks several onion services at once
+    whether they are there, by a connection closed again with nothing
+    sent (`ask_whether_there`).
   - `veil_wallet`: wallet operations over the Monero wallet library. Its
     README lists library behaviours the crate guards against; read it
     before changing `wallet.rs`.
@@ -103,7 +107,14 @@ that cannot lose the user's funds.
     own while a session has prices on, reads each source's answer for
     its one field, and puts the price into the state (`usd_price`); its
     tests need no wallet library and stand a few lines of test code on
-    loopback in each source's place.
+    loopback in each source's place. A synchronisation: the session
+    asks all nodes at once whether they are there before the first one
+    and after one that failed (`Core::first_to_answer`), begins with the
+    node the wallet has on record as the last that worked
+    (`veil.sync_node`), leaves a node that has said nothing for forty
+    seconds (`SILENT_FOR`, `refresh_watched`), saves every ten minutes
+    of a scan, and goes on after a stop without pointing the wallet at
+    its node anew.
   - `veil_cli`: `veil`, the command-line wallet on stagenet. Stagenet
     only; do not add another network to it. Nothing is developed for
     stagenet any more, so nothing is tried with it: it is kept, compiled

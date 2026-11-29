@@ -164,6 +164,18 @@ asks goes on asking, as `veil_core` does.
 cannot be implemented outside this crate, and in an app build `TorService`
 is its only implementation.
 
+Two things besides the listeners are there for the core, both on the
+sync listener's side. `Flow` (`sync_flow`) says how many bytes have come
+back through that listener and can close the connections it carries:
+the wallet library waits minutes for a node that has stopped talking,
+only the listener sees that nothing comes, and a connection closed here
+fails in the library at once. And `ask_whether_there` opens a connection
+to each of several onion services at the same time, on the circuits the
+sync listener uses, and closes it without a byte sent; the answers come
+in the order the services took the connection. It takes onion names
+only, like the listeners, and what each connection says about Tor's own
+network is read like any other.
+
 The `stand-in` feature adds `StandIn`: the same listeners with the same
 rules, leading to ports on this machine instead of into Tor. Tests use it to
 run code that needs Tor without a network, and to read which onion names

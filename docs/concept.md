@@ -45,22 +45,31 @@ if, at build time, Arti cannot run bridges on Android.
   running, the wallet does not work. It never falls back to a direct
   connection.
 - **Onion nodes only.** The app ships with a list of public `.onion`
-  Monero nodes, each run by somebody else, and picks one at random on
-  each start. Nobody of this project has looked at how they are run; the
-  owner chose the five for the main network (see "Decided for the
-  release"), and the owner's run asks every node on the list whether it
-  is there and whether it agrees with the others about where the chain
-  ends. If that node stops answering
-  in the middle of a synchronisation, another one from the list continues
-  it, and is the one asked first from then on: a node that is down is not
-  tried again every minute. The user can set their own node, which is the most private option.
+  Monero nodes, each run by somebody else. Nobody of this project has
+  looked at how they are run; the owner chose the five for the main
+  network (see "Decided for the release"), and the owner's run asks every
+  node on the list whether it is there and whether it agrees with the
+  others about where the chain ends. A wallet begins with the node it
+  synchronised with the last time, which it keeps on record, encrypted
+  with the rest of its data. Before its first synchronisation after
+  being opened, and after one that failed, it asks all nodes of the list
+  at once whether they are there, by a connection through Tor that is
+  closed again with nothing sent, and begins with the first in the list
+  that is: a node that is down costs it no waiting. All five therefore
+  see, each on a circuit of its own, that somebody looked; only the one
+  chosen is asked anything. If that node stops answering in the middle
+  of a synchronisation, or says nothing for forty seconds, another one
+  from the list continues it, and is the one asked first from then on.
+  The user can set their own node, which is the most private option.
 - **Local scanning.** Blocks are downloaded and scanned on the device. The
   view key never leaves it. Veil does not use light-wallet servers, because
   they require the view key.
 - **A long scan does not hold the wallet.** The first synchronisation of a
-  restored wallet can take an hour. Every two minutes of it the wallet
+  restored wallet can take an hour. Every ten minutes of it the wallet
   saves what it has scanned, so that a crash or a killed app costs
-  minutes and not the hour. Locking the wallet, showing an
+  minutes and not the hour. It was every two minutes at first; each save
+  stops the scan, and a stop costs the batch of blocks that was on its
+  way, which over Tor is the better part of a minute. Locking the wallet, showing an
   address or the recovery phrase do not wait for it either: the scan stops
   after the blocks it is working on, normally within seconds, and goes on
   afterwards or the next time the wallet is opened. A send asked for

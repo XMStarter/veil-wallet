@@ -561,6 +561,7 @@ pub unsafe extern "C" fn veil_session_start(
             }),
             wallet: Box::new(|_| {}),
             save_every: crate::session::SAVE_EVERY,
+            silent_for: crate::SILENT_FOR,
             send_settles_after: crate::session::SEND_SETTLES_AFTER,
             price_pace: crate::prices::PACE,
         };

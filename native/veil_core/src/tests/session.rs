@@ -65,6 +65,7 @@ fn start_with_password(
         transport: Box::new(move |_| Ok(Box::new(stand_in) as Box<dyn Transport>)),
         wallet: Box::new(|_| {}),
         save_every: crate::session::SAVE_EVERY,
+        silent_for: crate::SILENT_FOR,
         send_settles_after: crate::session::SEND_SETTLES_AFTER,
         price_pace: crate::prices::PACE,
     };
@@ -169,6 +170,7 @@ fn a_session_names_a_price_while_prices_are_on_and_none_when_they_are_off() {
         },
         wallet: Box::new(|_| {}),
         save_every: crate::session::SAVE_EVERY,
+        silent_for: crate::SILENT_FOR,
         send_settles_after: crate::session::SEND_SETTLES_AFTER,
         price_pace: crate::prices::Pace {
             every: Duration::from_millis(100),
@@ -511,6 +513,7 @@ fn a_send_left_unknown_by_an_earlier_session_is_taken_up_again() {
                 wallet.set_note("veil.unknown_send", &note).unwrap();
             }),
             save_every: crate::session::SAVE_EVERY,
+            silent_for: crate::SILENT_FOR,
             send_settles_after: crate::session::SEND_SETTLES_AFTER,
             price_pace: crate::prices::PACE,
         };
@@ -565,6 +568,151 @@ fn mid_sync(config: SessionConfig, stand_in: &StandIn) -> (Session, FakeNode, Fa
     });
     assert!(asked, "the first node was never asked for blocks");
     (session, first, second)
+}
+
+/// A list of nodes that begins with one that is down: the session asks
+/// all of them at once whether they are there and begins with the first
+/// that is. The wallet library is never pointed at the node that is
+/// down, which it would have given twenty seconds.
+#[test]
+fn a_session_begins_with_the_first_node_that_is_there() {
+    let dir = TempDir::new("session-first-there");
+    let Some(config) = config(&dir, "w") else {
+        return;
+    };
+    let stand_in = StandIn::start().unwrap();
+    let session = start(config, &stand_in, WalletSource::Create);
+    assert_eq!(opened(&session).phase, Phase::Ready);
+    // Nobody is asked anything before a synchronisation.
+    assert!(stand_in.asked_whether_there().is_empty());
+    // The first node of the list has no route: it is not there.
+    let second = FakeNode::start_slow(4_000_000, SLOW);
+    stand_in.route(BROADCAST_HOST, BROADCAST_PORT, second.port());
+
+    session.sync();
+    let asked = (0..600).any(|_| {
+        std::thread::sleep(Duration::from_millis(50));
+        asked_for_blocks(&second)
+    });
+    assert!(asked, "the second node was never asked for blocks");
+    let mut asked: Vec<String> = stand_in
+        .asked_whether_there()
+        .into_iter()
+        .map(|request| request.host)
+        .collect();
+    asked.sort();
+    asked.dedup();
+    let mut both = vec![SYNC_HOST.to_owned(), BROADCAST_HOST.to_owned()];
+    both.sort();
+    assert_eq!(asked, both);
+    // What the wallet library itself connected to: the second node only.
+    let requests = stand_in.requests();
+    assert!(
+        requests
+            .iter()
+            .all(|request| request.host == BROADCAST_HOST),
+        "{requests:?}"
+    );
+    assert_eq!(session.close().phase, Phase::Closed);
+}
+
+/// The node that carried the last synchronisation is on record in the
+/// wallet, and the session after that one begins with it, wherever it
+/// stands in the list. Here the record is put there by hand; that a
+/// session writes it takes a synchronisation that ends, which is shown
+/// on a private chain.
+#[test]
+fn a_session_begins_with_the_node_that_synchronised_last() {
+    let dir = TempDir::new("session-remembered");
+    let Some(config) = config(&dir, "w") else {
+        return;
+    };
+    let stand_in = StandIn::start().unwrap();
+    let first = FakeNode::start_slow(4_000_000, SLOW);
+    let second = FakeNode::start_slow(4_000_000, SLOW);
+    stand_in.route(SYNC_HOST, SYNC_PORT, first.port());
+    stand_in.route(BROADCAST_HOST, BROADCAST_PORT, second.port());
+    let with_note = |source: WalletSource, note: &'static str| -> Session {
+        let transport = stand_in.clone();
+        let hooks = Hooks {
+            transport: Box::new(move |_| Ok(Box::new(transport) as Box<dyn Transport>)),
+            wallet: Box::new(move |wallet| {
+                wallet.set_note("veil.sync_node", note).unwrap();
+            }),
+            save_every: crate::session::SAVE_EVERY,
+            silent_for: crate::SILENT_FOR,
+            send_settles_after: crate::session::SEND_SETTLES_AFTER,
+            price_pace: crate::prices::PACE,
+        };
+        Session::start_with(config.clone(), source, PASSWORD, hooks)
+    };
+
+    // The second node of the list is the one on record.
+    let record = format!("{BROADCAST_HOST}:{BROADCAST_PORT}");
+    let session = with_note(WalletSource::Create, record.leak());
+    assert_eq!(opened(&session).phase, Phase::Ready);
+    session.sync();
+    let asked = (0..600).any(|_| {
+        std::thread::sleep(Duration::from_millis(50));
+        asked_for_blocks(&second)
+    });
+    assert!(asked, "the node on record was never asked for blocks");
+    assert!(first.asked().is_empty(), "{:?}", first.asked());
+    assert_eq!(session.close().phase, Phase::Closed);
+
+    // A record that is no node, or a node that is not among those in
+    // force, changes nothing: the list is gone through as it stands.
+    for nonsense in ["", "somewhere", "example.com:18081"] {
+        let before = first.asked().len();
+        let session = with_note(WalletSource::Open, nonsense);
+        assert_eq!(opened(&session).phase, Phase::Ready, "{nonsense:?}");
+        session.sync();
+        let asked = (0..600).any(|_| {
+            std::thread::sleep(Duration::from_millis(50));
+            first.asked().len() > before
+        });
+        assert!(asked, "{nonsense:?}: the first node was not asked");
+        assert_eq!(session.close().phase, Phase::Closed);
+    }
+}
+
+/// A node that stops talking in the middle does not hold a session for
+/// the minutes the wallet library would wait: the session is told how
+/// long a node may be silent, and goes on to the next.
+#[test]
+fn a_session_leaves_a_node_that_has_stopped_talking() {
+    let dir = TempDir::new("session-silent");
+    let Some(config) = config(&dir, "w") else {
+        return;
+    };
+    let stand_in = StandIn::start().unwrap();
+    // Silent for longer than this test may take.
+    let silent = FakeNode::start_slow(4_000_000, Duration::from_secs(600));
+    let second = FakeNode::start(4_000_000);
+    stand_in.route(SYNC_HOST, SYNC_PORT, silent.port());
+    stand_in.route(BROADCAST_HOST, BROADCAST_PORT, second.port());
+    let transport = stand_in.clone();
+    let hooks = Hooks {
+        transport: Box::new(move |_| Ok(Box::new(transport) as Box<dyn Transport>)),
+        wallet: Box::new(|_| {}),
+        save_every: crate::session::SAVE_EVERY,
+        silent_for: Duration::from_secs(1),
+        send_settles_after: crate::session::SEND_SETTLES_AFTER,
+        price_pace: crate::prices::PACE,
+    };
+    let session = Session::start_with(config, WalletSource::Create, PASSWORD, hooks);
+    assert_eq!(opened(&session).phase, Phase::Ready);
+
+    session.sync();
+    // The second node is a fake without blocks, so the synchronisation
+    // ends as failed; what matters is that it came to the second node
+    // and to an end.
+    let state = wait(&session, |state| state.syncs_ended == 1);
+    assert!(matches!(state.sync, SyncState::Failed(_)), "{state:#?}");
+    assert!(asked_for_blocks(&silent), "{:?}", silent.asked());
+    assert!(asked_for_blocks(&second), "{:?}", second.asked());
+    assert_eq!(stand_in.sync_flow().hung_up(), 1);
+    assert_eq!(session.close().phase, Phase::Closed);
 }
 
 /// On the main network the first blocks of a synchronisation are tens of
@@ -660,17 +808,27 @@ fn a_send_asked_for_during_a_synchronisation_waits_for_its_end() {
     let state = wait(&session, |state| state.send == SendState::Preparing);
     assert_eq!(state.syncs_ended, 0, "{state:#?}");
 
-    // Cancelled, it is gone, and the synchronisation is still running.
+    // Cancelled, it is gone. The synchronisation it waited for may end
+    // meanwhile, and these nodes have no blocks, so it ends as failed:
+    // the send that was cancelled does not come back as failed with it.
     session.cancel_send();
     let state = wait(&session, |state| state.send == SendState::Idle);
-    assert_eq!(state.syncs_ended, 0, "{state:#?}");
+    let ended_before = state.syncs_ended;
+    std::thread::sleep(SLOW);
+    assert_eq!(session.state().send, SendState::Idle);
 
-    // Asked for again, it is built when the synchronisation has ended.
-    // That one failed and the wallet is empty, so the send fails too; what
-    // matters here is the order.
+    // Asked for again, it is built when a synchronisation has ended, the
+    // one under way or one made for it. That one fails and the wallet is
+    // empty, so the send fails too; what matters here is the order: the
+    // send fails in the same change of the state as the synchronisation
+    // it waited for, and with its reason.
     session.prepare_send(&address, SendAmount::Everything);
     let state = wait(&session, |state| matches!(state.send, SendState::Failed(_)));
-    assert_eq!(state.syncs_ended, 1, "{state:#?}");
+    assert!(state.syncs_ended > ended_before, "{state:#?}");
+    let (SendState::Failed(send), SyncState::Failed(sync)) = (&state.send, &state.sync) else {
+        panic!("{state:#?}");
+    };
+    assert_eq!(send, sync);
     assert_eq!(session.close().phase, Phase::Closed);
 }
 
@@ -824,6 +982,7 @@ fn a_wallet_is_not_made_when_tor_does_not_start() {
             }),
             wallet: Box::new(|_| {}),
             save_every: crate::session::SAVE_EVERY,
+            silent_for: crate::SILENT_FOR,
             send_settles_after: crate::session::SEND_SETTLES_AFTER,
             price_pace: crate::prices::PACE,
         };
@@ -901,6 +1060,7 @@ fn a_wallet_that_is_open_is_not_opened_by_a_second_session() {
         }),
         wallet: Box::new(|_| {}),
         save_every: crate::session::SAVE_EVERY,
+        silent_for: crate::SILENT_FOR,
         send_settles_after: crate::session::SEND_SETTLES_AFTER,
         price_pace: crate::prices::PACE,
     };
@@ -1055,6 +1215,7 @@ mod on_a_private_chain {
                 wallet.accept_regtest_chain();
             }),
             save_every,
+            silent_for: crate::SILENT_FOR,
             // On a private chain a transaction that went out is in the
             // node's pool at once; nothing has to be waited for.
             send_settles_after: Duration::ZERO,
@@ -1665,7 +1826,7 @@ mod on_a_private_chain {
         );
 
         // --- The same wallet in a new session -------------------------------
-        let session = start_on_chain(config, &stand_in, WalletSource::Open);
+        let session = start_on_chain(config.clone(), &stand_in, WalletSource::Open);
         let state = opened(&session);
         assert_eq!(state.phase, Phase::Ready, "{state:#?}");
         assert_eq!(state.balance.total, in_the_end);
@@ -1742,6 +1903,29 @@ mod on_a_private_chain {
         assert_eq!(state.tor.state, State::Ready, "{state:#?}");
         assert_eq!(state.balance.total, in_the_end);
         assert_eq!(outgoing(&state), 3);
+        assert_eq!(session.close().phase, Phase::Closed);
+
+        // --- The node that worked is on record in the wallet -----------------
+        // The first node of the list is back. The next session all the
+        // same begins with the node the last one synchronised with: the
+        // wallet has it on record, and nothing is asked of the other.
+        stand_in.route(SYNC_HOST, SYNC_PORT, daemon.rpc_port());
+        let session = start_on_chain(config, &stand_in, WalletSource::Open);
+        assert_eq!(opened(&session).phase, Phase::Ready);
+        stand_in.clear_requests();
+        let state = synchronised(&session);
+        assert_eq!(
+            state.node,
+            Some(OnionNode::new(BROADCAST_HOST, BROADCAST_PORT).unwrap())
+        );
+        let requests = stand_in.requests();
+        assert!(!requests.is_empty());
+        assert!(
+            requests
+                .iter()
+                .all(|request| request.host == BROADCAST_HOST),
+            "{requests:?}"
+        );
         assert_eq!(session.close().phase, Phase::Closed);
     }
 }

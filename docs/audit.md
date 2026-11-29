@@ -92,7 +92,7 @@ keeps one and the test that would fail if it did not. "Private chain" and
 | Promise | Kept by | Shown by |
 |---|---|---|
 | The wallet reaches a node only through Tor. | The wallet library is given a SOCKS listener of `veil_tor` as its proxy and an onion name as its node, nothing else (`veil_wallet/src/wallet.rs`, `Node`, `point_at`). `veil_core` builds a wallet's connection only from a running Tor (`Core`). | `without_the_listeners_there_is_no_connection_at_all`, `the_wallet_asks_for_its_sync_node_by_name_through_the_sync_listener` (`veil_core`); the `leaks` levels, which record every network call of the tests. |
-| Tor's listeners serve onion services and nothing else. | `veil_tor/src/onion.rs`, `socks.rs`: only `CONNECT` to a name ending in `.onion`; an address or any other name is refused before Tor is asked. | `clearnet_hostname_is_refused_without_connecting`, `ip_literal_is_refused_without_connecting`, `made_up_handshakes_reach_tor_for_onion_services_only`, `made_up_names_reach_arti_as_onion_services_or_not_at_all`. |
+| Tor's listeners serve onion services and nothing else. | `veil_tor/src/onion.rs`, `socks.rs`: only `CONNECT` to a name ending in `.onion`; an address or any other name is refused before Tor is asked. The one other way to a connection through them, the core's question whether a node is there (`socks::ask_whether_there`), puts every name through the same check and sends nothing. | `clearnet_hostname_is_refused_without_connecting`, `ip_literal_is_refused_without_connecting`, `made_up_handshakes_reach_tor_for_onion_services_only`, `made_up_names_reach_arti_as_onion_services_or_not_at_all`, `services_are_asked_whether_they_are_there`. |
 | Nothing leaves the Tor network but the question for a price, and that only where the user has switched prices on. | The hosts and the requests are written in `veil_tor/src/outside.rs`: a caller names a `PriceSource` and can name no host, path or body; the host's name is handed to Tor as it stands and looked up by the exit relay; TLS runs from the app to the host, checked against a list of authorities that is compiled in. `veil_core/src/prices.rs`, `watch`, asks only while it is switched on, which a session is told when it starts (`prices`, off where the request does not say `true`) and by `set_prices`; the app keeps the switch in `AppSettings.prices`, off unless the file says `true`. | `a_request_names_its_host_and_nothing_of_the_wallet`, `with_prices_off_nobody_is_asked_and_switching_takes_effect_at_once`, `the_first_source_that_answers_is_believed_and_the_others_are_not_asked`, `a_tor_that_is_not_ready_is_sent_nothing`, `a_start_request_is_read_or_refused_with_a_reason`; in the app, `prices are off until they are switched on in settings`. With the wallet library: `a_session_names_a_price_while_prices_are_on_and_none_when_they_are_off`. With Tor: `the_price_of_xmr_is_asked_through_tor`. The `leaks` levels see none of it: in tests a source is a port on loopback. |
 | The listeners are on loopback. | `socks.rs`, `bind_loopback`: `127.0.0.1`, a port the system chooses; a peer that is not loopback is dropped. | `listener_is_on_loopback`; the `leaks` levels fail on a socket bound to every interface. |
 | No direct connection when Tor is not there. | `TorConnector::connect` refuses until Tor is ready. Apart from Arti's own connections into the Tor network, nothing in the process opens a socket to anywhere but loopback. | `nothing_is_asked_of_a_node_while_tor_is_not_ready`; with Tor: `refuses_onion_connect_before_tor_is_ready`. |
@@ -127,7 +127,12 @@ wallet is. It cannot take funds. It can refuse to serve, serve an old
 chain, or leave transactions out, and the wallet then shows less than is
 there; nodes are public and chosen among several. It learns roughly when
 a wallet was made, from where the wallet starts scanning, and when it is
-online. See "Known to be weak" for what the node learns when a
+online. Every public node on the list is connected to, with nothing
+sent, when a wallet is about to synchronise for the first time after
+being opened or after a failure, so each learns that some wallet came
+online then; the connections are Tor's and say no more. The wallet
+stays with the node it synchronised with last, across sessions, so that
+one node can follow a wallet from where each scan begins. See "Known to be weak" for what the node learns when a
 transaction is built.
 
 **Somebody who gets hold of the device while the wallet is locked.** The
@@ -181,7 +186,7 @@ Each of these has a test on made-up input; `docs/development.md`,
 | The user | A recovery phrase | `app/lib/core/phrase.dart`, `veil_wallet/src/seed.rs`, then the wallet library |
 | The user | A node, bridge lines | `veil_core/src/node.rs`, `veil_tor/src/bridges.rs`, then Arti |
 | The disk | The app's settings file | `app/lib/core/settings.dart` |
-| The disk | The wallet's files | The wallet library. The notes Veil keeps in the data file (the user's nodes, a send whose outcome is unknown) are read back in `veil_core/src/session.rs`. |
+| The disk | The wallet's files | The wallet library. The notes Veil keeps in the data file (the user's nodes, the node last synchronised with, a send whose outcome is unknown) are read back in `veil_core/src/session.rs`. |
 | Any program on the machine | A SOCKS request to a listener | `tor-socksproto`, then `veil_tor/src/onion.rs` |
 | A Monero node, through Tor | Answers to the wallet's requests | The wallet library, entirely |
 | The Tor network | Everything Tor says | Arti, entirely |
@@ -251,7 +256,7 @@ in the app's own storage.
 | File | Holds | Readable without the password |
 |---|---|---|
 | `mainnet/wallet.keys`, `stagenet/wallet.keys` | The keys, in the folder of the network the app was built for | No: encrypted by the library |
-| `mainnet/wallet`, `stagenet/wallet` | The wallet's view of the chain, the user's own nodes, a send whose outcome is unknown | No: encrypted by the library |
+| `mainnet/wallet`, `stagenet/wallet` | The wallet's view of the chain, the user's own nodes, the node last synchronised with, a send whose outcome is unknown | No: encrypted by the library |
 | `mainnet/wallet.lock`, `stagenet/wallet.lock` | Nothing; marks an open wallet | Yes, and it says only that |
 | `settings.json` | Language, theme, auto-lock, bridge lines | Yes. Bridge lines are handed out one person at a time. |
 | `tor/state`, `tor/cache` | Arti's files: its guards, the network's directory | Yes. They show that Tor is used and through which first relays, not what for. Made private to the user on Unix. |

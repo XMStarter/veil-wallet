@@ -439,6 +439,9 @@ pub(crate) struct Hooks {
     pub transport: StartTransport,
     pub wallet: Box<dyn FnOnce(&mut Wallet) + Send>,
     pub save_every: Duration,
+    /// How long a node may say nothing before it is left: see
+    /// [`crate::SILENT_FOR`]; tests wait less.
+    pub silent_for: Duration,
     /// See [`SEND_SETTLES_AFTER`]; tests wait less.
     pub send_settles_after: Duration,
     /// How often a price is asked; tests ask sooner.
@@ -454,8 +457,14 @@ const TICK: Duration = Duration::from_millis(250);
 
 /// How long a synchronisation scans before the session stops it to save
 /// what was scanned. A wallet killed in the middle of a long scan loses no
-/// more than this, plus the batch of blocks that was on its way.
-pub(crate) const SAVE_EVERY: Duration = Duration::from_secs(120);
+/// more than this, plus the batch of blocks that was on its way: time,
+/// and no funds, since the next session scans those blocks again.
+///
+/// It was two minutes, and that was dear. The wallet library stops only
+/// when the batch it is downloading has arrived, and then throws that
+/// batch away unread, so every stop costs a batch, which on the main
+/// network over Tor is the better part of a minute.
+pub(crate) const SAVE_EVERY: Duration = Duration::from_secs(600);
 
 /// How long after a send whose outcome is unknown a synchronisation has to
 /// begin for its silence to count. A transaction that reached a node shows
@@ -476,6 +485,7 @@ impl Session {
             }),
             wallet: Box::new(|_| {}),
             save_every: SAVE_EVERY,
+            silent_for: crate::SILENT_FOR,
             send_settles_after: SEND_SETTLES_AFTER,
             price_pace: PACE,
         };
@@ -759,6 +769,11 @@ fn run(
             Err(problem) => shared.update(|state| state.last_problem = Some(problem)),
         }
     }
+    // The node that carried the last synchronisation of an earlier session
+    // is asked first, if it is among the nodes in force.
+    if let Some(last) = remembered_node(&core) {
+        start_with(&mut nodes, &last);
+    }
     let rebuilt = core.was_rebuilt_from_keys();
     // A wallet opened from its keys alone has lost what its data file
     // held besides the chain, the user's own nodes among it. It does not
@@ -961,6 +976,24 @@ fn run(
         }
         if interrupted.is_none() {
             sync_began = Instant::now();
+            if !level {
+                // Which node carried the last synchronisation is not
+                // known, or it failed: the nodes are asked all at once
+                // whether they are there, and the list begins with the
+                // first in it that is. After a synchronisation that
+                // ended level its node is at the head and is gone to
+                // without asking the others.
+                shared.update(|state| {
+                    state.sync = SyncState::Running { progress: None };
+                    state.sync_ahead = None;
+                });
+                if let Some(position) = core.first_to_answer(&nodes, &|| shared.is_waiting()) {
+                    nodes.rotate_left(position);
+                }
+                if shared.is_waiting() {
+                    continue;
+                }
+            }
         }
         let ended = sync(
             &mut core,
@@ -1122,7 +1155,9 @@ fn open(
         }
     };
     (hooks.wallet)(&mut wallet);
-    Ok(Core::with_transport(transport, wallet, nodes)?)
+    let mut core = Core::with_transport(transport, wallet, nodes)?;
+    core.leave_a_node_silent_for(hooks.silent_for);
+    Ok(core)
 }
 
 /// Fails if a wallet, or anything else, is where a new wallet is to be
@@ -1172,6 +1207,27 @@ fn own_nodes(core: &Core) -> Vec<OnionNode> {
         .map(str::parse)
         .collect::<Result<Vec<OnionNode>, _>>()
         .unwrap_or_default()
+}
+
+/// Where the wallet keeps the node that carried its last synchronisation
+/// to the end: in its data file, as `host.onion:port`. The session after
+/// this one begins with it, where it would otherwise begin with the head
+/// of the list every time and wait for a node that is down every time.
+const SYNC_NODE_NOTE: &str = "veil.sync_node";
+
+/// The node on record as the one that last carried a synchronisation;
+/// none if there is no record or it cannot be read as a node.
+fn remembered_node(core: &Core) -> Option<OnionNode> {
+    core.note(SYNC_NODE_NOTE).ok()?.parse().ok()
+}
+
+/// Puts `node` on record as the one that last carried a synchronisation,
+/// if it is not already. A failure costs the next session a moment and
+/// nothing else, so it is not reported.
+fn remember_node(core: &mut Core, node: &OnionNode) {
+    if remembered_node(core).as_ref() != Some(node) {
+        let _ = core.set_note(SYNC_NODE_NOTE, &node.to_string());
+    }
 }
 
 /// Turns `nodes` so that it begins with `node`, keeping the order they
@@ -1335,6 +1391,11 @@ fn sync(
     let tor = core.tor_status();
     let seen = Seen::of(core);
     let finished = outcome.is_ok();
+    if finished {
+        // For the next session, which begins with this node; the save
+        // below writes it.
+        remember_node(core, &node);
+    }
     shared.update(|state| {
         seen.show(state);
         state.tor = tor;

@@ -10,7 +10,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 use arti_client::config::TorClientConfigBuilder;
@@ -23,7 +23,7 @@ use tor_rtcompat::PreferredRuntime;
 
 use crate::bridges::Bridges;
 use crate::outside::{self, AskFailure, PriceAsker, PriceSource};
-use crate::socks::{self, ConnectFailure, Connector};
+use crate::socks::{self, ConnectFailure, Connector, Flow};
 use crate::state;
 
 /// Where Tor keeps its files. Both directories must be private to the app.
@@ -121,6 +121,11 @@ pub struct TorService {
     shutdown: watch::Sender<bool>,
     runtime: Option<tokio::runtime::Runtime>,
     prices: PriceAsker,
+    /// What passes through the sync listener.
+    sync_flow: Arc<Flow>,
+    /// How the sync listener opens its connections, for asking nodes
+    /// whether they are there on the circuits it would use itself.
+    sync_connector: Arc<TorConnector>,
 }
 
 struct Shared {
@@ -267,14 +272,18 @@ impl TorService {
         let (sync_listener, sync_addr) = sync;
         let (broadcast_listener, broadcast_addr) = broadcast;
 
+        let sync_flow = Flow::new();
+        let sync_connector = Arc::new(TorConnector::new(&client, &shared, Purpose::Sync));
         runtime.spawn(socks::serve(
             sync_listener,
-            Arc::new(TorConnector::new(&client, &shared, Purpose::Sync)),
+            Arc::clone(&sync_connector),
+            Arc::clone(&sync_flow),
             shutdown_rx.clone(),
         ));
         runtime.spawn(socks::serve(
             broadcast_listener,
             Arc::new(TorConnector::new(&client, &shared, Purpose::Broadcast)),
+            Flow::new(),
             shutdown_rx.clone(),
         ));
         runtime.spawn(watch_progress(
@@ -292,6 +301,8 @@ impl TorService {
             shutdown,
             runtime: Some(runtime),
             prices,
+            sync_flow,
+            sync_connector,
         })
     }
 
@@ -317,6 +328,29 @@ impl TorService {
         match purpose {
             Purpose::Sync => self.sync_port,
             Purpose::Broadcast => self.broadcast_port,
+        }
+    }
+
+    /// What passes through the sync listener: how much nodes have sent
+    /// back, and a way to close its connections. See [`Flow`].
+    pub fn sync_flow(&self) -> Arc<Flow> {
+        Arc::clone(&self.sync_flow)
+    }
+
+    /// Asks each of `nodes`, onion services by name and port, whether it
+    /// is there, all at once: Tor opens a connection to each, on the
+    /// circuits the sync listener uses, and closes it without a byte
+    /// sent. The answers arrive as they come, each with its node's
+    /// position. A Tor that is stopped answers for nobody.
+    ///
+    /// What each connection says about Tor's own network is read like
+    /// that of any other the listener is asked for.
+    pub fn ask_whether_there(&self, nodes: Vec<(String, u16)>) -> mpsc::Receiver<(usize, bool)> {
+        match &self.runtime {
+            Some(runtime) => {
+                socks::ask_whether_there(runtime.handle(), &self.sync_connector, nodes)
+            }
+            None => mpsc::channel().1,
         }
     }
 

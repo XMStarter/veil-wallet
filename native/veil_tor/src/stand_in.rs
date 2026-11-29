@@ -29,7 +29,7 @@ use tokio::sync::watch;
 
 use crate::outside::{self, AskFailure, PriceAsker, PriceSource};
 use crate::service::{Purpose, State, Status};
-use crate::socks::{self, ConnectFailure, Connector};
+use crate::socks::{self, ConnectFailure, Connector, Flow};
 
 /// One connection that was asked of the stand-in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,6 +101,7 @@ pub struct StandIn {
     sync_port: u16,
     broadcast_port: u16,
     runner: Arc<Runner>,
+    sync_flow: Arc<Flow>,
 }
 
 /// Owns the threads the listeners run on.
@@ -132,6 +133,10 @@ struct Shared {
     /// Every price source asked so far, in order.
     prices_asked: Mutex<Vec<PriceSource>>,
     requests: Mutex<Vec<Request>>,
+    /// Every node asked whether it is there, in the order the questions
+    /// were dealt with. Kept apart from `requests`: nothing is carried
+    /// for such a question.
+    asked_whether_there: Mutex<Vec<Request>>,
     cut: Mutex<Option<Cut>>,
     cuts: AtomicU32,
     /// How many bytes a second a node's answers pass at. Zero is no limit.
@@ -230,6 +235,7 @@ impl StandIn {
             price_routes: Mutex::new(HashMap::new()),
             prices_asked: Mutex::new(Vec::new()),
             requests: Mutex::new(Vec::new()),
+            asked_whether_there: Mutex::new(Vec::new()),
             cut: Mutex::new(None),
             cuts: AtomicU32::new(0),
             reply_rate: AtomicUsize::new(0),
@@ -244,16 +250,19 @@ impl StandIn {
         let (sync_listener, sync_addr) = sync;
         let (broadcast_listener, broadcast_addr) = broadcast;
 
-        for (listener, purpose) in [
-            (sync_listener, Purpose::Sync),
-            (broadcast_listener, Purpose::Broadcast),
+        let sync_flow = Flow::new();
+        for (listener, purpose, flow) in [
+            (sync_listener, Purpose::Sync, Arc::clone(&sync_flow)),
+            (broadcast_listener, Purpose::Broadcast, Flow::new()),
         ] {
             runtime.spawn(socks::serve(
                 listener,
                 Arc::new(LocalConnector {
                     shared: Arc::clone(&shared),
                     purpose,
+                    only_asking: false,
                 }),
+                flow,
                 shutdown_rx.clone(),
             ));
         }
@@ -266,6 +275,7 @@ impl StandIn {
                 shutdown,
                 runtime: Mutex::new(Some(runtime)),
             }),
+            sync_flow,
         })
     }
 
@@ -405,6 +415,46 @@ impl StandIn {
         })
     }
 
+    /// What passes through the sync listener, as [`TorService::sync_flow`]
+    /// gives it for the real Tor.
+    ///
+    /// [`TorService::sync_flow`]: crate::TorService::sync_flow
+    pub fn sync_flow(&self) -> Arc<Flow> {
+        Arc::clone(&self.sync_flow)
+    }
+
+    /// What [`TorService::ask_whether_there`] is for the real Tor: a
+    /// connection opened to each node's local port and closed again. A
+    /// node without a route, and any node while there is no network or
+    /// Tor is not ready, answers no at once. The questions are listed by
+    /// [`StandIn::asked_whether_there`] and not among the requests.
+    ///
+    /// [`TorService::ask_whether_there`]: crate::TorService::ask_whether_there
+    pub fn ask_whether_there(
+        &self,
+        nodes: Vec<(String, u16)>,
+    ) -> std::sync::mpsc::Receiver<(usize, bool)> {
+        let Some(handle) = lock(&self.runner.runtime)
+            .as_ref()
+            .map(|runtime| runtime.handle().clone())
+        else {
+            return std::sync::mpsc::channel().1;
+        };
+        let connector = Arc::new(LocalConnector {
+            shared: Arc::clone(&self.shared),
+            purpose: Purpose::Sync,
+            only_asking: true,
+        });
+        socks::ask_whether_there(&handle, &connector, nodes)
+    }
+
+    /// Every node asked whether it is there so far, by
+    /// [`StandIn::ask_whether_there`], in the order the questions were
+    /// dealt with.
+    pub fn asked_whether_there(&self) -> Vec<Request> {
+        lock(&self.shared.asked_whether_there).clone()
+    }
+
     /// Every onion target asked for so far, in order. Requests the listener
     /// itself refuses, such as a target that is not an onion name, never get
     /// this far and are not listed.
@@ -469,13 +519,21 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 struct LocalConnector {
     shared: Arc<Shared>,
     purpose: Purpose,
+    /// Whether this one opens connections only to see whether a node is
+    /// there. They are listed apart from the requests.
+    only_asking: bool,
 }
 
 impl Connector for LocalConnector {
     type Stream = DuplexStream;
 
     async fn connect(&self, onion_host: &str, port: u16) -> Result<DuplexStream, ConnectFailure> {
-        lock(&self.shared.requests).push(Request {
+        let record = if self.only_asking {
+            &self.shared.asked_whether_there
+        } else {
+            &self.shared.requests
+        };
+        lock(record).push(Request {
             purpose: self.purpose,
             host: onion_host.to_owned(),
             port,
