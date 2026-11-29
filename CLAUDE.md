@@ -36,7 +36,12 @@ that cannot lose the user's funds.
   transaction construction. Call the official Monero wallet library.
 - Do not add any network call that bypasses the embedded Tor client. There is
   no fallback to a direct connection.
-- Do not add analytics, crash reporting, or third-party services.
+- Do not add analytics, crash reporting, or third-party services. The one
+  request to somebody else's service is the price of XMR in dollars, by
+  the owner's decision: off unless the user switches it on, asked through
+  Tor of the three hosts written in `native/veil_tor/src/outside.rs`
+  (Kraken, then CoinGecko, then Hyperliquid) and of no other. Do not add
+  a host, a request or a way to name one from outside that file.
 - Do not commit secrets, signing keys, or wallet files.
 - Do not use real funds in tests. Use a local chain; a test that goes to
   the main network makes an empty wallet there and sends nothing.
@@ -77,7 +82,12 @@ that cannot lose the user's funds.
     the connections it is asked for (`State::Lost`); its README says how,
     and what that cannot tell. With bridges it keeps Tor's state in a
     folder of its own that starts empty when the bridges change
-    (`state.rs`), because Arti does not take a bridge back.
+    (`state.rs`), because Arti does not take a bridge back. The one thing
+    it carries out of the Tor network, through an exit relay and not
+    through the listeners, is the question for the price of XMR
+    (`outside.rs`): three hosts and their requests written there, TLS
+    checked against a compiled-in list of authorities, and nothing asked
+    unless `PriceAsker::ask` is called.
   - `veil_wallet`: wallet operations over the Monero wallet library. Its
     README lists library behaviours the crate guards against; read it
     before changing `wallet.rs`.
@@ -89,7 +99,11 @@ that cannot lose the user's funds.
     node in its tests is a few lines of test code that answer a node's
     first questions over loopback. It has no chain and is not `monerod`;
     those tests run only where the wallet library is built, so not in
-    hosted CI.
+    hosted CI. `prices.rs` asks for the price of XMR on a thread of its
+    own while a session has prices on, reads each source's answer for
+    its one field, and puts the price into the state (`usd_price`); its
+    tests need no wallet library and stand a few lines of test code on
+    loopback in each source's place.
   - `veil_cli`: `veil`, the command-line wallet on stagenet. Stagenet
     only; do not add another network to it. Nothing is developed for
     stagenet any more, so nothing is tried with it: it is kept, compiled
@@ -1816,6 +1830,43 @@ it, and the app's checks pass in a cloud session, where the screen was
 also drawn as a phone of 1080 by 2340 pixels shows it. It has not been
 on a phone. Seen on the way and not changed: with type at 1.6 times its
 size the second button's two lines touch its frame.
+After that, by the owner's word, dollars on the wallet's page, on a
+branch of its own that also holds the two before it. First the display:
+under the balance and under each payment, in the muted type, what it is
+worth in US dollars at one price, today's, hidden with the other
+amounts and absent without a price (`app/lib/core/fiat.dart`, in whole
+numbers). Then the price itself. The owner was told that CoinMarketCap
+needs a key, which can be in no open and reproducible build, and named
+three sources and their order instead: Kraken's ticker, CoinGecko as
+the second, and the middle price of XMR's perpetual contract on
+Hyperliquid as the last resort. None is an onion service, so this is
+the first thing in Veil that leaves the Tor network: through an exit
+relay, with TLS to the host. `veil_tor/src/outside.rs` holds the three
+hosts and requests and nothing else can name one; `veil_core/src/
+prices.rs` asks on a thread of its own, at once and every ten minutes,
+the next source only where the one before gave no price, and shows a
+price for an hour at most; the state carries it across the C interface
+(`usd_price`, `prices` in a start request, the command `set_prices`).
+It is off unless the user switches it on under Settings, "Prices in
+dollars", where what it means is said on the same screen; that is the
+concept's rule for fiat rates, which the owner did not change. One
+package came with it, `webpki-roots`, Mozilla's list of certificate
+authorities, and the licence texts were written again. Tried in a cloud
+session: the client spoke to all three hosts directly, without Tor,
+through that session's gateway, which shows a certificate of its own;
+with the gateway trusted for a throwaway test all three answered and
+named a price, about 420 dollars, and with the compiled-in authorities
+the gateway's certificate was refused, as it has to be. Kraken and
+CoinGecko stand behind Cloudflare, and CoinGecko answers 403 to a
+request that names no sender, so the request names one, the same for
+everybody. Not known, and not to be found out in a cloud session: what
+the three answer to a Tor exit relay. The `tor` level has a new test
+for it, `the_price_of_xmr_is_asked_through_tor`, which says what each
+answered and fails only when none names a price. Offline tests stand a
+few lines on loopback in each source's place and need no wallet
+library: the order, a source passed over, nobody asked while prices are
+off or Tor is not ready, a price that is not renewed taken back, and
+both readers on made-up input.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

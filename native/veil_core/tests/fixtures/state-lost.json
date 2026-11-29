@@ -37,5 +37,6 @@
     "message": "error connecting to Tor",
     "percent": 100,
     "state": "lost"
-  }
+  },
+  "usd_price": null
 }

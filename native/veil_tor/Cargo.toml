@@ -13,7 +13,7 @@ crate-type = ["lib", "cdylib", "staticlib"]
 # Adds `StandIn`: the same loopback SOCKS listeners, leading to local ports
 # instead of into Tor, so that code using them can be tested without a
 # network. Never enabled in the app.
-stand-in = []
+stand-in = ["dep:tokio-util"]
 
 [dependencies]
 # static-sqlite compiles SQLite into the library, so no platform needs a
@@ -29,6 +29,15 @@ tor-socksproto = { version = "0.48", default-features = false, features = ["prox
 tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros"] }
 futures = "0.3"
 thiserror = "2"
+# For the price of XMR, the one thing asked of hosts outside the Tor
+# network (`outside.rs`): TLS over a Tor stream, the certificate
+# authorities a browser trusts, and a reader of an HTTP answer's head.
+# The first and the last are in the tree already, for Arti.
+futures-rustls = { version = "0.26", default-features = false }
+webpki-roots = "1"
+httparse = "1"
+# Only the stand-in for tests needs it: its local connections are tokio's.
+tokio-util = { version = "0.7", features = ["compat"], optional = true }
 
 [dev-dependencies]
 veil_test_guard = { path = "../veil_test_guard" }

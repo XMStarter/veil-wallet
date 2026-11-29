@@ -27,6 +27,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 use tokio::net::TcpStream;
 use tokio::sync::watch;
 
+use crate::outside::{self, AskFailure, PriceAsker, PriceSource};
 use crate::service::{Purpose, State, Status};
 use crate::socks::{self, ConnectFailure, Connector};
 
@@ -125,6 +126,11 @@ struct Shared {
     /// said that it is gone.
     lost: AtomicBool,
     routes: Mutex<HashMap<(String, u16), u16>>,
+    /// The local port each price source leads to. A source without one
+    /// cannot be reached.
+    price_routes: Mutex<HashMap<PriceSource, u16>>,
+    /// Every price source asked so far, in order.
+    prices_asked: Mutex<Vec<PriceSource>>,
     requests: Mutex<Vec<Request>>,
     cut: Mutex<Option<Cut>>,
     cuts: AtomicU32,
@@ -221,6 +227,8 @@ impl StandIn {
             network: AtomicBool::new(true),
             lost: AtomicBool::new(false),
             routes: Mutex::new(HashMap::new()),
+            price_routes: Mutex::new(HashMap::new()),
+            prices_asked: Mutex::new(Vec::new()),
             requests: Mutex::new(Vec::new()),
             cut: Mutex::new(None),
             cuts: AtomicU32::new(0),
@@ -324,6 +332,77 @@ impl StandIn {
     /// [`TorService`]: crate::TorService
     pub fn set_network(&self, there: bool) {
         self.shared.network.store(there, Ordering::SeqCst);
+    }
+
+    /// Makes `source` lead to `local_port` on `127.0.0.1`, where a test
+    /// answers in its place, over plain HTTP: the stand-in has no
+    /// certificate to show. A source without a route cannot be reached.
+    pub fn route_price(&self, source: PriceSource, local_port: u16) {
+        lock(&self.shared.price_routes).insert(source, local_port);
+    }
+
+    /// Removes a route: the source stops being reachable.
+    pub fn unroute_price(&self, source: PriceSource) {
+        lock(&self.shared.price_routes).remove(&source);
+    }
+
+    /// Every price source asked so far, in order, whether it could be
+    /// reached or not.
+    pub fn prices_asked(&self) -> Vec<PriceSource> {
+        lock(&self.shared.prices_asked).clone()
+    }
+
+    /// What [`TorService::price_asker`] is for the real Tor: the same
+    /// request and the same reading of the answer, with a local port in
+    /// the place of the host and no TLS.
+    ///
+    /// [`TorService::price_asker`]: crate::TorService::price_asker
+    pub fn price_asker(&self) -> PriceAsker {
+        let shared = Arc::clone(&self.shared);
+        // Not the runner itself: an asker somebody kept must not keep the
+        // stand-in's threads alive.
+        let runner = Arc::downgrade(&self.runner);
+        PriceAsker::new(move |source| {
+            let (answer, receiver) = std::sync::mpsc::channel();
+            lock(&shared.prices_asked).push(source);
+            if !shared.ready.load(Ordering::SeqCst) {
+                let _ = answer.send(Err(AskFailure::NotReady));
+                return receiver;
+            }
+            let unreachable = |why: &str| Err(AskFailure::Unreachable(why.to_owned()));
+            if !shared.network.load(Ordering::SeqCst) {
+                let _ = answer.send(unreachable("no network"));
+                return receiver;
+            }
+            let Some(local_port) = lock(&shared.price_routes).get(&source).copied() else {
+                let _ = answer.send(unreachable("no such host"));
+                return receiver;
+            };
+            let Some(runner) = runner.upgrade() else {
+                let _ = answer.send(Err(AskFailure::Stopped));
+                return receiver;
+            };
+            let Some(handle) = lock(&runner.runtime)
+                .as_ref()
+                .map(|runtime| runtime.handle().clone())
+            else {
+                let _ = answer.send(Err(AskFailure::Stopped));
+                return receiver;
+            };
+            handle.spawn(async move {
+                use tokio_util::compat::TokioAsyncReadCompatExt;
+                let asked = tokio::time::timeout(outside::ASK_TIMEOUT, async {
+                    let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, local_port))
+                        .await
+                        .map_err(|_| AskFailure::Unreachable("connection refused".to_owned()))?;
+                    outside::exchange(stream.compat(), source).await
+                })
+                .await
+                .unwrap_or(Err(AskFailure::TimedOut));
+                let _ = answer.send(asked);
+            });
+            receiver
+        })
     }
 
     /// Every onion target asked for so far, in order. Requests the listener

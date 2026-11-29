@@ -5,6 +5,10 @@
 //! mainnet wallet with it. No funds are involved. Needs the wallet library
 //! (`VEIL_WALLET_LIB`). Run it with `../check.sh tor`.
 //!
+//! One test asks the three sources of a price what XMR costs, through
+//! exit relays: the one thing Veil asks of hosts outside the Tor network.
+//! It needs no wallet.
+//!
 //! The one test with `through_bridges` in its name does the same with Tor
 //! reached through obfs4 bridges, and needs a program for obfs4 installed.
 //! It belongs to `../check.sh bridges`, and the `tor` level leaves it out.
@@ -319,6 +323,111 @@ fn a_new_wallet_synchronises_through_bridges() {
 
     core.close().unwrap();
     let _ = std::fs::remove_dir_all(root);
+}
+
+/// The price of XMR, asked of each of its three sources through Tor.
+///
+/// The sources are ordinary hosts, reached through an exit relay, and two
+/// of them stand behind a service that is known to turn Tor away at
+/// times. So this says what each answered, and fails only when none of
+/// the three names a price: then an app with prices switched on would
+/// show none. A source that does not answer is said and is no failure,
+/// which is what the other two are for.
+#[test]
+#[ignore = "needs the Tor network and the price sources"]
+fn the_price_of_xmr_is_asked_through_tor() {
+    veil_test_guard::refuse_in_hosted_ci("connecting to the Tor network");
+    let root: PathBuf =
+        std::env::temp_dir().join(format!("veil-core-price-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let tor = TorService::start(TorConfig {
+        state_dir: root.join("tor-state"),
+        cache_dir: root.join("tor-cache"),
+        bridges: Bridges::none(),
+    })
+    .expect("Tor starts");
+    let started = Instant::now();
+    loop {
+        let status = tor.status();
+        match status.state {
+            State::Ready => break,
+            State::Failed => panic!("Tor failed to start: {:?}", status.message),
+            State::Lost => panic!("Tor lost its network: {:?}", status.message),
+            State::Bootstrapping => {}
+        }
+        assert!(
+            started.elapsed() < BOOTSTRAP_TIMEOUT,
+            "Tor did not bootstrap in {BOOTSTRAP_TIMEOUT:?}: {:?}",
+            status.message
+        );
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    println!("Tor is ready after {:.0?}", started.elapsed());
+
+    let asker = tor.price_asker();
+    let mut prices = Vec::new();
+    // Each source twice: an exit relay that a source turns away says
+    // little about the next one, and every question gets its own.
+    for source in veil_tor::PriceSource::IN_ORDER {
+        for attempt in 1..=2 {
+            let asked = Instant::now();
+            let answer = asker
+                .ask(source)
+                .recv_timeout(Duration::from_secs(90))
+                .expect("an answer or a reason within the time a question may take");
+            match answer {
+                Ok(body) => match veil_core::price_in(source, &body) {
+                    Some(price) => {
+                        println!(
+                            "{source}, attempt {attempt}: {price} dollars ({:.0?}, {} bytes)",
+                            asked.elapsed(),
+                            body.len()
+                        );
+                        prices.push((source, price));
+                        break;
+                    }
+                    None => println!(
+                        "{source}, attempt {attempt}: answered without a price ({:.0?}): {}",
+                        asked.elapsed(),
+                        String::from_utf8_lossy(&body[..body.len().min(200)])
+                    ),
+                },
+                Err(failure) => println!(
+                    "{source}, attempt {attempt}: {failure} ({:.0?})",
+                    asked.elapsed()
+                ),
+            }
+        }
+    }
+    tor.stop();
+    let _ = std::fs::remove_dir_all(root);
+
+    println!("{} of 3 sources named a price", prices.len());
+    assert!(
+        !prices.is_empty(),
+        "no source named a price through Tor: an app would show none"
+    );
+    // A price of XMR in dollars has stood between ten and ten thousand
+    // for years. One outside that is a mistake in the reading.
+    for (source, price) in &prices {
+        let dollars: f64 = price.parse().unwrap();
+        assert!(
+            (10.0..10_000.0).contains(&dollars),
+            "{source} named {price} dollars"
+        );
+    }
+    // Where two answered, they agree to within a twentieth.
+    let named: Vec<f64> = prices
+        .iter()
+        .map(|(_, price)| price.parse().unwrap())
+        .collect();
+    let lowest = named.iter().copied().fold(f64::INFINITY, f64::min);
+    let highest = named.iter().copied().fold(0.0, f64::max);
+    assert!(
+        highest <= lowest * 1.05,
+        "the sources are far apart: {prices:?}"
+    );
 }
 
 /// Every node an app is built with for the main network, asked through

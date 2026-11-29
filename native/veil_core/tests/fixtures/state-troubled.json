@@ -41,5 +41,6 @@
     "message": "the network may be blocking Tor",
     "percent": 45,
     "state": "bootstrapping"
-  }
+  },
+  "usd_price": null
 }

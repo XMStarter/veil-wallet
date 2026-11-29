@@ -28,19 +28,20 @@
 //! node that has gone silent answers or is given up on.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use veil_tor::{State, Status, TorConfig, TorService, Transport};
+use veil_tor::{PriceAsker, State, Status, TorConfig, TorService, Transport};
 use veil_wallet::{
     Amount, Balance, Network, ReceiveAddress, SeedPhrase, SendAmount, SyncProgress, Transfer,
     Wallet, WalletLibrary,
 };
 use zeroize::Zeroizing;
 
+use crate::prices::{self, Pace, PACE};
 use crate::{Core, CoreError, Nodes, OnionNode, SyncAttempt};
 
 /// What a session needs to know before it starts.
@@ -59,6 +60,10 @@ pub struct SessionConfig {
     /// Synchronise by itself: once Tor is ready, and again this long after
     /// the last attempt ended. `None` synchronises only when told to.
     pub sync_every: Option<Duration>,
+    /// Ask what XMR costs in dollars, through Tor, of the sources in
+    /// `prices.rs`. Off unless the user switched it on; while it is off
+    /// nothing is asked of anybody. [`Session::set_prices`] changes it.
+    pub prices: bool,
 }
 
 /// Where the session's wallet comes from.
@@ -329,6 +334,10 @@ pub struct SessionState {
     /// command that does not fit what the session is doing. Cleared by the
     /// next command.
     pub last_problem: Option<Problem>,
+    /// What one XMR costs in US dollars, as plain digits with at most one
+    /// point, if prices are switched on and a source has answered within
+    /// the last hour. For showing beside an amount and for nothing else.
+    pub usd_price: Option<String>,
 }
 
 /// A wallet running on its own thread.
@@ -342,6 +351,8 @@ pub struct Session {
     /// shared reference: the C interface ends a session while a call that
     /// waits for its thread may still be under way on another thread.
     thread: Mutex<Option<JoinHandle<()>>>,
+    /// Whether prices are asked for. Read by the thread that asks.
+    prices: Arc<AtomicBool>,
 }
 
 enum Command {
@@ -421,6 +432,8 @@ pub(crate) struct Hooks {
     pub save_every: Duration,
     /// See [`SEND_SETTLES_AFTER`]; tests wait less.
     pub send_settles_after: Duration,
+    /// How often a price is asked; tests ask sooner.
+    pub price_pace: Pace,
 }
 
 /// Starts whatever carries the wallet's traffic.
@@ -455,6 +468,7 @@ impl Session {
             wallet: Box::new(|_| {}),
             save_every: SAVE_EVERY,
             send_settles_after: SEND_SETTLES_AFTER,
+            price_pace: PACE,
         };
         Session::start_with(config, source, password, hooks)
     }
@@ -488,6 +502,7 @@ impl Session {
                 rebuilt_from_keys: false,
                 not_saved: None,
                 last_problem: None,
+                usd_price: None,
             }),
             changed: Condvar::new(),
             waiting: AtomicUsize::new(0),
@@ -495,14 +510,27 @@ impl Session {
         let (commands, inbox) = mpsc::channel();
         let password = Zeroizing::new(password.to_owned());
         let for_thread = Arc::clone(&shared);
+        let prices = Arc::new(AtomicBool::new(config.prices));
+        let prices_on = Arc::clone(&prices);
         let thread = std::thread::Builder::new()
             .name("veil-session".into())
-            .spawn(move || run(config, source, password, hooks, &for_thread, &inbox))
+            .spawn(move || {
+                run(
+                    config,
+                    source,
+                    password,
+                    hooks,
+                    &for_thread,
+                    &inbox,
+                    prices_on,
+                )
+            })
             .expect("a thread for the session");
         Session {
             commands,
             shared,
             thread: Mutex::new(Some(thread)),
+            prices,
         }
     }
 
@@ -627,6 +655,14 @@ impl Session {
         self.send(Command::SetNodes(nodes));
     }
 
+    /// Switches the asking for prices on or off. Off, nothing more is
+    /// asked of anybody and the state names no price; on, a price is asked
+    /// for at once. It takes effect within a tenth of a second and does
+    /// not wait for the wallet.
+    pub fn set_prices(&self, on: bool) {
+        self.prices.store(on, Ordering::SeqCst);
+    }
+
     /// Saves and closes the wallet and stops Tor. Returns the last state:
     /// its phase is `Closed`, or `Failed` with the reason. A
     /// synchronisation under way is stopped; what it scanned is saved, and
@@ -681,11 +717,13 @@ fn run(
     source: WalletSource,
     password: Zeroizing<String>,
     hooks: Hooks,
-    shared: &Shared,
+    shared: &Arc<Shared>,
     inbox: &Receiver<Command>,
+    prices_on: Arc<AtomicBool>,
 ) {
     let save_every = hooks.save_every;
     let send_settles_after = hooks.send_settles_after;
+    let price_pace = hooks.price_pace;
     let mut core = match open(&config, source, &password, hooks) {
         Ok(core) => core,
         Err(problem) => {
@@ -694,6 +732,10 @@ fn run(
         }
     };
     drop(password);
+    // Prices are asked on a thread of their own, so that a source that
+    // takes its time holds nothing of the wallet's up. It ends with this
+    // function, however this function ends.
+    let _prices = PriceWatch::start(core.price_asker(), prices_on, price_pace, shared);
     // The user's own nodes, if the wallet has any on record, take the
     // place of the ones the session was started with.
     let mut nodes = config.nodes.clone();
@@ -973,6 +1015,45 @@ fn run(
             Err(error) => Phase::Failed(error.into()),
         };
     });
+}
+
+/// The thread that asks for prices, for as long as this is kept.
+struct PriceWatch {
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl PriceWatch {
+    fn start(
+        asker: PriceAsker,
+        on: Arc<AtomicBool>,
+        pace: Pace,
+        shared: &Arc<Shared>,
+    ) -> PriceWatch {
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = Arc::clone(&stop);
+        let shared = Arc::clone(shared);
+        let thread = std::thread::Builder::new()
+            .name("veil-prices".into())
+            .spawn(move || {
+                prices::watch(asker, &on, &stopped, pace, |price| {
+                    shared.update(|state| state.usd_price = price);
+                });
+            })
+            // Without a thread there are no prices, and a wallet all the
+            // same.
+            .ok();
+        PriceWatch { stop, thread }
+    }
+}
+
+impl Drop for PriceWatch {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 /// Loads the library, opens the wallet, starts the transport, and joins

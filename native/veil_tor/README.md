@@ -11,8 +11,17 @@ opens a direct connection.
   direct fallback. Until Tor is ready, every request is refused at once.
 - **Onion only.** Only `CONNECT` to a `.onion` hostname is served. IP
   addresses and ordinary hostnames are refused before anything reaches Tor,
-  so nothing leaves through an exit relay and no name is resolved outside
-  Tor.
+  so nothing that goes through a listener leaves through an exit relay,
+  and no name is resolved outside Tor.
+- **Three hosts outside, by name, for one question.** The price of XMR
+  is the one thing asked of ordinary hosts, through an exit relay and
+  over TLS, and not through the listeners (`src/outside.rs`). A caller
+  names a `PriceSource`, Kraken, CoinGecko or Hyperliquid, and cannot
+  name a host, a path or a body; the request is the same bytes every
+  time. The host's name is looked up by the exit relay. Its certificate
+  is checked against Mozilla's list of authorities, compiled in. Nothing
+  is asked unless `PriceAsker::ask` is called, and never before Tor is
+  ready. The stand-in leads a source to a local port over plain HTTP.
 - **Loopback only.** Listeners bind to `127.0.0.1` on a port chosen by the
   operating system.
 - **Separate circuits per purpose.** There are two listeners. `Sync` is for

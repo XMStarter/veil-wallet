@@ -701,6 +701,7 @@ fn a_synchronisation_told_to_stop_tries_no_further_node_and_can_be_continued() {
 
 mod fake_node;
 mod ffi;
+mod prices;
 #[cfg(feature = "regtest")]
 mod regtest;
 mod session;

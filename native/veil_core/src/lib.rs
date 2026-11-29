@@ -21,6 +21,7 @@
 
 pub mod ffi;
 mod node;
+mod prices;
 mod public_nodes;
 mod session;
 pub mod transports;
@@ -32,6 +33,7 @@ use veil_wallet::{
 };
 
 pub use node::{Nodes, OnionNode};
+pub use prices::{price_in, price_written};
 pub use public_nodes::{candidates, public_nodes, stagenet_candidates};
 pub use session::{
     Phase, Problem, ProblemKind, SendState, Session, SessionConfig, SessionState, SyncState,
@@ -169,6 +171,11 @@ impl Core {
     /// State of the Tor client, for display.
     pub fn tor_status(&self) -> Status {
         self.transport.status()
+    }
+
+    /// A way to ask what XMR costs, for the thread that keeps a price.
+    pub(crate) fn price_asker(&self) -> veil_tor::PriceAsker {
+        self.transport.price_asker()
     }
 
     /// What kind of failure Tor's last connection ended in, if it failed,

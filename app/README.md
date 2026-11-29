@@ -228,13 +228,16 @@ app looks for the core and the wallet library in its own folder, next to
   Not tried: a face, and a phone of another maker. There is no time after which the password is asked for again
   regardless.
 - Home lists the latest twenty payments and has no way to the rest.
-- Home can say what the balance and each payment are worth in US
-  dollars, at one price, today's, for all of them (`lib/core/fiat.dart`,
-  in whole numbers, and
-  `WalletBackend.usdRate`). Nothing gives the app a price: the real
-  backend reports none, no source of one over Tor is decided, and there
-  is no setting for it, so a real app shows no dollars. Only the tests
-  name a price.
+- Home says what the balance and each payment are worth in US dollars,
+  at one price, today's, for all of them, where the user has switched
+  prices on in Settings; they are off as the app comes
+  (`AppSettings.prices`). The arithmetic is `lib/core/fiat.dart`, in
+  whole numbers, and the price comes through
+  `WalletBackend.usdRate`, which the real backend fills from the core's
+  state. The core asks for it through Tor, of Kraken, then CoinGecko,
+  then Hyperliquid (`native/veil_core/src/prices.rs`), and only while
+  prices are on. Not seen on a phone yet, and whether the sources answer
+  through Tor is not known.
 - New bridges take effect the next time the wallet is opened, and the
   programs they need have to be installed on the machine; none comes with
   the app yet. If bridges in the settings stop working, the screen that

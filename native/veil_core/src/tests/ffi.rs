@@ -65,6 +65,51 @@ fn a_start_request_is_read_or_refused_with_a_reason() {
         config[field] = value;
         config.to_string()
     };
+    // Prices are off unless the request says otherwise, in so many words.
+    assert!(!config.prices);
+    assert!(
+        parse_start(&change("prices", true.into()), None)
+            .unwrap()
+            .0
+            .prices
+    );
+    assert!(
+        !parse_start(&change("prices", false.into()), None)
+            .unwrap()
+            .0
+            .prices
+    );
+    assert!(
+        !parse_start(&change("prices", Value::Null), None)
+            .unwrap()
+            .0
+            .prices
+    );
+    for not_a_switch in [Value::from("true"), 1.into(), serde_json::json!([true])] {
+        let refused = parse_start(&change("prices", not_a_switch), None)
+            .err()
+            .unwrap();
+        assert_eq!(refused.kind, ProblemKind::BadRequest);
+    }
+    assert!(matches!(
+        parse_command(r#"{"command": "set_prices", "on": true}"#),
+        Ok(Request::SetPrices(true))
+    ));
+    assert!(matches!(
+        parse_command(r#"{"command": "set_prices", "on": false}"#),
+        Ok(Request::SetPrices(false))
+    ));
+    for unsaid in [
+        r#"{"command": "set_prices"}"#,
+        r#"{"command": "set_prices", "on": "true"}"#,
+        r#"{"command": "set_prices", "on": 1}"#,
+    ] {
+        assert_eq!(
+            parse_command(unsaid).err().unwrap().kind,
+            ProblemKind::BadRequest
+        );
+    }
+
     let with_timer = change("sync_every_seconds", 90.into());
     assert_eq!(
         parse_start(&with_timer, None).unwrap().0.sync_every,
@@ -326,6 +371,7 @@ fn sample_states() -> [(&'static str, SessionState); 4] {
             ProblemKind::NotNow,
             "a transaction is under review",
         )),
+        usd_price: Some("419.63000000".into()),
     };
     let troubled = SessionState {
         revision: 7,
@@ -358,6 +404,7 @@ fn sample_states() -> [(&'static str, SessionState); 4] {
             "failed to save file /home/user/.local/share/veil/stagenet/wallet.new",
         )),
         last_problem: None,
+        usd_price: None,
     };
     let lost = SessionState {
         revision: 19,
@@ -390,6 +437,7 @@ fn sample_states() -> [(&'static str, SessionState); 4] {
         rebuilt_from_keys: false,
         not_saved: None,
         last_problem: None,
+        usd_price: None,
     };
     let sending = SessionState {
         revision: 43,
@@ -595,6 +643,7 @@ fn a_session_is_driven_through_the_interface_from_start_to_close() {
         wallet: Box::new(|_| {}),
         save_every: crate::session::SAVE_EVERY,
         send_settles_after: crate::session::SEND_SETTLES_AFTER,
+        price_pace: crate::prices::PACE,
     };
     let handle = start_with(&config_json(&dir, "create"), PASSWORD, None, hooks).unwrap();
 
@@ -963,6 +1012,9 @@ fn made_up_commands_are_read_or_refused() {
         "cancel_send",
         "clear_send",
         "set_nodes",
+        "set_prices",
+        r#"{"command": "set_prices", "on": true}"#,
+        r#"{"command": "set_prices", "on": "yes"}"#,
         "all",
         " all ",
         "0.25",
@@ -997,6 +1049,12 @@ fn made_up_commands_are_read_or_refused() {
                 }
             }
             Ok(Request::SetNodes(nodes)) => assert!(nodes.iter().all(is_an_onion_node)),
+            // On or off as it was written, and written as true or false.
+            Ok(Request::SetPrices(on)) => {
+                let sent = sent.unwrap();
+                assert_eq!(sent["command"], "set_prices");
+                assert_eq!(sent["on"], Value::Bool(on));
+            }
             Ok(other) => {
                 let name = sent.unwrap()["command"].as_str().unwrap().to_owned();
                 let expected = match other {
@@ -1005,7 +1063,9 @@ fn made_up_commands_are_read_or_refused() {
                     Request::ConfirmSend => "confirm_send",
                     Request::CancelSend => "cancel_send",
                     Request::ClearSend => "clear_send",
-                    Request::PrepareSend { .. } | Request::SetNodes(_) => unreachable!(),
+                    Request::PrepareSend { .. } | Request::SetNodes(_) | Request::SetPrices(_) => {
+                        unreachable!()
+                    }
                 };
                 assert_eq!(name, expected);
             }

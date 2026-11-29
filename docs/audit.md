@@ -68,7 +68,8 @@ Counted with `wc -l` over the source files of each part.
 | What | Version | Pinned by | Veil's changes |
 |---|---|---|---|
 | Monero wallet library (`wallet2` behind `monero_c`) | `monero_c` at `a59deb81`, tag `v0.18.5.3-RC1`; the Monero release is that repository's submodule | commit, in `native/wallet_lib/build.sh` | Five patches to Monero and two to `monero_c`, a few lines each, and one for the Android build only. `native/wallet_lib/README.md`, "Veil's patches", says what each does and why. |
-| Arti, the Tor client | 0.48 | `native/Cargo.lock`, 510 packages in all | None. |
+| Arti, the Tor client | 0.48 | `native/Cargo.lock`, 512 packages in all | None. |
+| The certificate authorities a price source's certificate is checked against | `webpki-roots` 1.0.12: Mozilla's list as of that package | `native/Cargo.lock` | None. The device's own list is not read. A list this old stops matching the web's certificates in time; it is renewed by raising the version. |
 | lyrebird, the transport program in the Android package | 0.10.0, commit `59ac7e40` | commit; its Go packages by its `go.sum`; Go by checksum | None. `native/transports/README.md`. |
 | Flutter, with Dart | 3.47.9 | checksum, in `native/check.sh` | None. |
 | Android NDK | r28c for the core; Monero's own, of 2018, for the wallet library | checksum; Monero's dependency build | `native/wallet_lib/README.md`, "For Android". |
@@ -92,6 +93,7 @@ keeps one and the test that would fail if it did not. "Private chain" and
 |---|---|---|
 | The wallet reaches a node only through Tor. | The wallet library is given a SOCKS listener of `veil_tor` as its proxy and an onion name as its node, nothing else (`veil_wallet/src/wallet.rs`, `Node`, `point_at`). `veil_core` builds a wallet's connection only from a running Tor (`Core`). | `without_the_listeners_there_is_no_connection_at_all`, `the_wallet_asks_for_its_sync_node_by_name_through_the_sync_listener` (`veil_core`); the `leaks` levels, which record every network call of the tests. |
 | Tor's listeners serve onion services and nothing else. | `veil_tor/src/onion.rs`, `socks.rs`: only `CONNECT` to a name ending in `.onion`; an address or any other name is refused before Tor is asked. | `clearnet_hostname_is_refused_without_connecting`, `ip_literal_is_refused_without_connecting`, `made_up_handshakes_reach_tor_for_onion_services_only`, `made_up_names_reach_arti_as_onion_services_or_not_at_all`. |
+| Nothing leaves the Tor network but the question for a price, and that only where the user has switched prices on. | The hosts and the requests are written in `veil_tor/src/outside.rs`: a caller names a `PriceSource` and can name no host, path or body; the host's name is handed to Tor as it stands and looked up by the exit relay; TLS runs from the app to the host, checked against a list of authorities that is compiled in. `veil_core/src/prices.rs`, `watch`, asks only while it is switched on, which a session is told when it starts (`prices`, off where the request does not say `true`) and by `set_prices`; the app keeps the switch in `AppSettings.prices`, off unless the file says `true`. | `a_request_names_its_host_and_nothing_of_the_wallet`, `with_prices_off_nobody_is_asked_and_switching_takes_effect_at_once`, `the_first_source_that_answers_is_believed_and_the_others_are_not_asked`, `a_tor_that_is_not_ready_is_sent_nothing`, `a_start_request_is_read_or_refused_with_a_reason`; in the app, `prices are off until they are switched on in settings`. With the wallet library: `a_session_names_a_price_while_prices_are_on_and_none_when_they_are_off`. With Tor: `the_price_of_xmr_is_asked_through_tor`. The `leaks` levels see none of it: in tests a source is a port on loopback. |
 | The listeners are on loopback. | `socks.rs`, `bind_loopback`: `127.0.0.1`, a port the system chooses; a peer that is not loopback is dropped. | `listener_is_on_loopback`; the `leaks` levels fail on a socket bound to every interface. |
 | No direct connection when Tor is not there. | `TorConnector::connect` refuses until Tor is ready. Apart from Arti's own connections into the Tor network, nothing in the process opens a socket to anywhere but loopback. | `nothing_is_asked_of_a_node_while_tor_is_not_ready`; with Tor: `refuses_onion_connect_before_tor_is_ready`. |
 | Bridges, when set, are the only way into Tor. | `veil_tor/src/bridges.rs`, `apply`: bridges switched on explicitly; every line and every transport program checked before Tor starts. | `made_up_bridge_lines_are_bridges_or_refused`; with Tor: `a_bridge_that_cannot_be_reached_is_not_gone_around`. |
@@ -151,11 +153,19 @@ or WebTunnel.
   listener for synchronising it may share one. There is no password on
   the listeners.
 - **Somebody who can watch both ends of a Tor connection.**
+- **The sources of a price**, where the user has switched prices on:
+  Kraken, CoinGecko and Hyperliquid, and whatever stands in front of
+  them. They see that somebody behind Tor asks what XMR costs, and
+  when. Each can name a wrong price, and the app shows what the first
+  that answers names; nothing checks one against another. A price is
+  shown and decides nothing: no payment is built, refused or rounded by
+  it. And whoever can get a certificate for one of the three hosts from
+  an authority on Mozilla's list can answer in its place.
 - **The phone's recognition of a finger or a face**, where the user has
   switched that on: whoever the phone takes for the user opens the
   wallet and can send.
 - **The supply of the code it is built from**, beyond pinning it. The
-  wallet library, Arti, and 510 Rust packages are taken as they are at
+  wallet library, Arti, and 512 Rust packages are taken as they are at
   the pinned versions. No list of known vulnerabilities is checked
   against them by any script here.
 
@@ -175,6 +185,7 @@ Each of these has a test on made-up input; `docs/development.md`,
 | Any program on the machine | A SOCKS request to a listener | `tor-socksproto`, then `veil_tor/src/onion.rs` |
 | A Monero node, through Tor | Answers to the wallet's requests | The wallet library, entirely |
 | The Tor network | Everything Tor says | Arti, entirely |
+| A source of a price, through an exit relay, where prices are on | An answer over HTTP, and the JSON in it | TLS by `rustls`; the answer's head by `httparse` and its body by `veil_tor/src/outside.rs` (`answer_in`); the price by `veil_core/src/prices.rs` (`price_in`, with `serde_json`), then `app/lib/core/fiat.dart` |
 | The app | Requests and commands as JSON | `veil_core/src/ffi.rs` |
 
 The two rows that end in "entirely" are where input from the network
@@ -341,6 +352,16 @@ Each of these is known to the project and not put right.
   node does not list the protocol upgrades with its version
   (`wallet2::check_hard_fork_version`). Not patched;
   `native/veil_wallet/README.md` has the row.
+- **A price is the word of one source.** The first of the three that
+  answers is believed. A source that is wrong, or made to be wrong, puts
+  a wrong figure of dollars on the screen; the amounts in XMR are not
+  touched by it.
+- **Two of the three price sources may turn Tor away.** Kraken and
+  CoinGecko stand behind a service that at times answers a request from
+  an exit relay with a refusal or a puzzle; the third is there for
+  that. Then the app shows no price, or Hyperliquid's.
+- **The list of certificate authorities is the one of the build**, not
+  the device's and not renewed by itself.
 - **A loss of the network that shows only as timeouts** is read as nodes
   that do not answer, not as Tor's.
 - **With bridges, a bridge that does not answer** is read as the network
@@ -388,6 +409,11 @@ Each of these is known to the project and not put right.
   monero.fail that the owner chose and nobody of this project has
   vetted (`veil_core/src/public_nodes.rs`, `docs/concept.md`, "Decided
   for the release").
+- The price of XMR asked through the real Tor: the client has spoken to
+  all three sources from a cloud session, without Tor and through a
+  gateway that shows a certificate of its own, which the check against
+  the compiled-in authorities refused as it should. Through Tor, and
+  with the hosts' own certificates, it has not run.
 - A network that really blocks Tor. Bridges were seen to carry Tor from
   a network that does not block it. WebTunnel was not tried at all.
 - The Kotlin side beyond the owner's hand on one phone, a Samsung Galaxy

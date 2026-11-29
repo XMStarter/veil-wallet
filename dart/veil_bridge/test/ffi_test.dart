@@ -146,6 +146,8 @@ void main() {
     session.newAddress();
     session.cancelSend();
     session.clearSend();
+    session.setPrices(true);
+    session.setPrices(false);
     // An amount that is not a number is refused on the spot.
     expect(
       () => session.prepareSend('7abc', 'much'),

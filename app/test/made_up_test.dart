@@ -145,6 +145,9 @@ void main() {
       '{"bridges": "obfs4"}',
       '{"bridges": [1, null, "a", ["b"]]}',
       '{"language": "de", "dark": "yes"}',
+      '{"prices": true}',
+      '{"prices": "true"}',
+      '{"prices": 1}',
       '[]',
       'null',
       '',
@@ -186,6 +189,12 @@ void main() {
       final settings = AppSettings.fromJson(json);
       sane(settings);
       bridgesAreKnown(json, settings);
+      // Prices are asked for only where the file says `true` in so many
+      // words: no made-up file switches them on by resembling one.
+      expect(
+        settings.prices,
+        json is Map<String, dynamic> && json['prices'] == true,
+      );
     });
 
     // And through the file itself, text or not.
