@@ -553,6 +553,16 @@ after 0.1.0 began.
   command-line tool synchronising on stagenet through bridges, and ends
   with a new, empty wallet on the main network doing so instead; the
   tool's own test is kept, under the `stagenet` level.
+- **The first screen of the app carries no warning.** Until the release
+  after 0.1.0 an app for the main network said on its first screen that
+  the wallet holds real money, that nobody outside the project has
+  audited Veil, and not to keep more in it than one can afford to lose.
+  The owner took that off the first screen. The same words stay under
+  About Veil, which is reached from Settings with a wallet open, and
+  what they say stays in the [disclaimer](../DISCLAIMER.md), in the
+  README and on a release's page. So somebody who installs the app and
+  makes a wallet is not told any of it by the app before the wallet
+  exists.
 - **What does not change with any of this.** Which network an app is for
   has to be said when it is built: nothing makes an app for the main
   network by default, and the app's tests are built as they always were,

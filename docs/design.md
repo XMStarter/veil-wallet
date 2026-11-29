@@ -86,21 +86,36 @@ runtime.
 
 ## Screens
 
-1. **Start.** Logo, Create wallet, Restore from recovery phrase. Restore
+1. **Start.** Logo, Create wallet, Restore from recovery phrase. The
+   logo is the largest thing on the screen and stands in the middle of
+   what the buttons leave. Of its picture only the part with the drawing
+   and the wordmark is shown, without the white ground around them, and
+   it is drawn as large as the picture has pixels for and no larger: a
+   pixel of the picture is never spread over more than a pixel of the
+   screen, so on a phone of 1080 pixels across the drawing takes about
+   half the width. A larger logo needs a larger picture than the one of
+   1280 by 859 there is. The small words under the wordmark are too
+   small in the picture to be read on any screen, so they are set as
+   text, between two thin lines as in the picture. On a low screen or
+   with large type the logo is drawn smaller and nothing under it is
+   pushed out. In the light theme the picture's white ground is made one
+   with the screen's; in the dark theme the logo stands on a white card.
+   Restore
    opens a form for the phrase and, for 25-word phrases, the creation date.
    Under the two buttons a line of words says how the Tor bridges stand
    and leads to where they are set; the screen that asks for the password
    of a wallet has the same line. If the settings file could not be read,
    a screen with a warning and two buttons comes before either: set
    bridges, or go on without.
-   Above the buttons the app says which network it is for. Built for
-   stagenet: that this is the test network and that it does not work with
-   real funds, which is also said under the balance on Home and where
-   the wallet is opened. Built for the main network: that the wallet
-   holds real money, that nobody outside the project has audited Veil,
-   and not to keep more in it than one can afford to lose, marked with
-   the crimson line; it is said here, where a wallet begins, and under
-   About Veil, and not under every balance.
+   Above the buttons an app for stagenet says which network it is for:
+   that this is the test network and that it does not work with real
+   funds, which is also said under the balance on Home and where the
+   wallet is opened. Built for the main network, the first screen
+   says nothing about the network: the owner took the warning off it.
+   That the wallet holds real money, that nobody outside the project
+   has audited Veil, and not to keep more in it than one can afford to
+   lose is said under About Veil, marked with the crimson line, and not
+   under every balance.
 2. **Recovery phrase.** Sixteen numbered words, a warning, and a
    confirmation button. Followed by a check of three words.
 3. **Home.** Balance (tap to hide, which hides every amount on the

@@ -35,9 +35,12 @@ reads them). The network is said when the app is built
 (`--dart-define=VEIL_NETWORK=mainnet`, which `native/check.sh` passes
 for `VEIL_NETWORK=mainnet`) and is stagenet where nothing is said
 (`lib/core/network.dart`). An app for stagenet says so on the screens
-with a balance; one for the main network says, where a wallet is made
-or restored and under About Veil, that the money is real and that
-nobody outside has audited Veil.
+with a balance; one for the main network says under About Veil that the
+money is real and that nobody outside has audited Veil, and nowhere
+else: its first screen carries no warning, by the owner's decision.
+The logo on the first screen is `lib/widgets/veil_logo.dart`: the part
+of the picture with the drawing and the wordmark, never drawn larger
+than its pixels allow, with the logo's small words set as text.
 
 The app reaches the wallet only through the core
 ([`native/veil_core`](../native/veil_core)), which it loads as a shared
