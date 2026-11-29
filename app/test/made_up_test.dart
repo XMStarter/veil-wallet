@@ -1,11 +1,13 @@
 // What the app reads from outside, given thousands of made-up inputs: a
 // code read with the camera, a phrase typed or pasted, the lines of
-// bridges and nodes, the settings file, and a price of XMR in dollars.
+// bridges and nodes, the settings file, a price of XMR in dollars, and an
+// amount as the core writes it, which a list of payments rounds.
 
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:veil/core/amount.dart';
 import 'package:veil/core/fiat.dart';
 import 'package:veil/core/payment.dart';
 import 'package:veil/core/phrase.dart';
@@ -332,6 +334,78 @@ void main() {
       final below = BigInt.from(10).pow(places);
       expect(cents, (above * BigInt.two + below) ~/ (below * BigInt.two));
       expect(cents >= BigInt.zero, isTrue);
+    });
+  });
+
+  test('a made-up amount is written in a list close to what it is', () {
+    const samples = [
+      '12.50',
+      '0.15',
+      '1.845678901234',
+      '0.123456785',
+      '0.999999996',
+      '0.000000000001',
+      '0.000000004999',
+      '0.000000005',
+      '18446744.073709551615',
+      '0',
+      '1',
+      'all',
+      '1,250',
+      '1e3',
+      '-1',
+      ' 1',
+    ];
+    final one = BigInt.from(10).pow(12);
+    final step = BigInt.from(10000);
+    // The second reading of an amount: the whole of it in its smallest
+    // unit, from its digits and where its point stands.
+    BigInt units(String text) {
+      final parts = text.split('.');
+      final fraction = parts.length == 1 ? '' : parts[1];
+      return BigInt.parse(parts[0]) * one +
+          (fraction.isEmpty
+              ? BigInt.zero
+              : BigInt.parse(fraction) *
+                    BigInt.from(10).pow(12 - fraction.length));
+    }
+
+    madeUpTexts('amount in a list', samples, (text) {
+      final shown = xmrShown(text);
+      final parts = text.split('.');
+      final amount =
+          _plainNumber.hasMatch(text) &&
+          parts[0].length <= 12 &&
+          (parts.length == 1 || parts[1].length <= 12);
+      // What is no amount is not made into one.
+      if (!amount) {
+        expect(shown, text);
+        return;
+      }
+      final exact = units(text);
+      // What is shown is an amount too, and reads back.
+      expect(_plainNumber.hasMatch(shown), isTrue, reason: shown);
+      final places = shown.split('.')[1];
+      final read = units(shown);
+      // Something is never shown as nothing, nor nothing as something.
+      expect(read == BigInt.zero, exact == BigInt.zero, reason: shown);
+      if (places.length > 8) {
+        // Only an amount too small for eight places has more, and then
+        // it is the amount itself.
+        expect(exact * BigInt.two < step, isTrue, reason: shown);
+        expect(read, exact);
+        return;
+      }
+      // Never further from the amount than half of the last place shown,
+      // and at exactly half, the larger of the two.
+      final off = (read - exact).abs();
+      expect(off * BigInt.two <= step, isTrue, reason: shown);
+      if (off * BigInt.two == step) expect(read > exact, isTrue);
+      // Two places at least, and no zero after them for the look of it.
+      expect(places.length >= 2, isTrue, reason: shown);
+      if (places.length > 2) expect(places.endsWith('0'), isFalse);
+      // And no zeros in front that the amount does not have.
+      expect(shown.startsWith('0') && !shown.startsWith('0.'), isFalse);
     });
   });
 }

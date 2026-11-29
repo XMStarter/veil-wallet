@@ -76,6 +76,34 @@
   "homeActivity": "Недавние операции",
   "homeNoActivity": "Платежей пока нет.",
   "homeUsdNote": "В долларах по сегодняшнему курсу.",
+  "homeJournal": "Весь журнал",
+  "journalTitle": "Журнал",
+  "journalCount": "{count, plural, one{{count} операция} few{{count} операции} many{{count} операций} other{{count} операции}}",
+  "@journalCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "journalStale": "По состоянию на последнюю завершённую синхронизацию; того, что отправлено или получено после неё, здесь ещё нет.",
+  "journalUnknownNotice": "Один платёж мог уйти, а мог и не уйти, и в этом списке его может ещё не быть. Не отправляйте его снова из-за того, что его здесь нет; откройте «Отправить», чтобы увидеть, что с ним.",
+  "journalHide": "Скрыть суммы",
+  "journalShow": "Показать суммы",
+  "paymentTitle": "Операция",
+  "paymentWhen": "Когда",
+  "paymentState": "Состояние",
+  "paymentConfirmed": "Подтверждено",
+  "paymentFee": "Комиссия сети",
+  "paymentAddress": "Номер адреса",
+  "paymentBlock": "Блок",
+  "paymentId": "Номер транзакции",
+  "paymentCopy": "Скопировать номер",
+  "paymentCopied": "Номер в буфере обмена. Через минуту он оттуда уберётся.",
+  "paymentCopyFailed": "Номер не удалось скопировать.",
+  "paymentLookup": "Сайт, у которого спросят про этот номер, узнает, какая транзакция вас интересует.",
+  "paymentNoPayee": "Кому ушёл платёж, кошелёк не показывает: после восстановления из фразы он и сам этого не знает.",
+  "paymentHidden": "Суммы скрыты",
   "activityUsd": "≈ {amount}",
   "activityReceived": "Получено",
   "activitySent": "Отправлено",

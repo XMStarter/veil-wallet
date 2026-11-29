@@ -208,8 +208,13 @@ that cannot lose the user's funds.
   a face, which is `Biometrics`).
   So
   far the way to an open wallet (create, recovery phrase, restore, unlock),
-  Home, Receive, Send, and Settings, whose last line leads to About
-  Veil: the version, the commit, and the licence texts.
+  Home, the journal of every payment that Home leads to, the screen of
+  one payment that a row leads to, Receive, Send,
+  and Settings, whose last line leads to About
+  Veil: the version, the commit, and the licence texts. A list of
+  payments writes an amount with eight decimal places at most
+  (`app/lib/core/amount.dart`); the balance, Send and the screen of one
+  payment are exact.
   Screens talk to `WalletBackend` (`app/lib/core`), never to the core
   directly; tests use a backend that only pretends, and no test opens a
   real wallet, because that starts Tor. Read
@@ -1867,6 +1872,69 @@ few lines on loopback in each source's place and need no wallet
 library: the order, a source passed over, nobody asked while prices are
 off or Tor is not ready, a price that is not renewed taken back, and
 both readers on made-up input.
+After that, by the owner's word of the same day, the journal, on a
+branch of its own (`claude/happy-noether-acsop3`). The wallet's page
+listed the latest twenty payments and nothing led to the ones before
+them. The owner was shown the screens as pictures first and decided:
+Home shows the latest five, and a line under them, there only where the
+wallet has more, leads to a screen with all of them, newest first,
+under the month each was made in (`app/lib/screens/journal_screen.dart`;
+both screens draw a payment with `app/lib/widgets/activity_row.dart`).
+In those two lists an amount is written with eight decimal places at
+most, to the nearest, with no zeros added and `1.00` keeping its two
+places, and exactly where it would otherwise read as nothing
+(`app/lib/core/amount.dart`, in whole numbers); the balance stays exact,
+which the owner said in so many words, and so does Send. The journal
+changes with the wallet while it is open, says when it may be behind
+and when a payment in doubt may be missing from it, hides amounts with
+Home, and locks with the rest. Decided with it: a screen for one
+payment, with its fee and its transaction identifier, is a second step
+and is not written; no filter and no search; and nothing is done for
+restoring the journal from the chain, which a restored wallet does by
+itself with the scan that finds its balance (`docs/concept.md`,
+"Decided after the first release", says what comes back and what does
+not, and what of that no test of Veil's shows). Only the app changed:
+neither the core, nor the wallet library, nor the Kotlin side. The
+whole history crosses from the core with every change of the state;
+that was not measured and not changed. Fourteen tests on the wallet
+that only pretends and one on made-up amounts hold it, a journal of
+fifteen hundred payments among them, and the screens were drawn as a
+phone of 360 by 780 shows them, in both languages and both themes. The
+owner's last word before the code was written confirmed how the
+rounding was understood and that the balance stays exact; it did not
+say "write it", and the code was written on that. Tried in a cloud
+session: the `offline` level, in which every step passed, the app's 206
+tests among them, except the last, the app's build for Linux, which
+could not be made there: the session has no GTK to build against and
+its package sources offer none. That step is the desktop app's, and the
+app for the desktop is no longer developed. No app for Android was
+built with this, so it has not been on a phone. A build was tried in
+that session and did not get past its first step: Ubuntu's package
+servers (`archive.ubuntu.com`, `security.ubuntu.com`) answered it with
+503, a timeout on the session's gateway, so the packages `--android
+setup` installs could not be had; Canonical's mirror answered, and the
+session's rules did not allow pointing the package lists at it.
+The owner then asked for the second step while the build waited: the
+screen of one payment (`app/lib/screens/payment_screen.dart`), which a
+row on Home or in the journal leads to. It shows what the core reports
+about the payment and nothing else: the amount to its last place, when,
+the state, the network fee of a payment that went out, the number of
+the address a payment came to, the block, and the identifier of the
+transaction, in groups of four like an address, with a button that
+copies it for a minute, as an address is copied. No payee, since the
+core reports none, and no total of amount and fee, since the interface
+adds no money up. Two things on it the owner had not seen in the
+pictures: a notice that a website asked about the identifier learns
+which transaction the asker is interested in, and that with amounts
+hidden the amount, its dollars and the fee are not shown there either.
+It follows the wallet while it is open and finds its payment again by
+identifier, direction, amount and addresses, because one transaction
+that pays two of the wallet's addresses is two entries of the history.
+Ten tests on the wallet that only pretends hold it, and the `offline`
+level in a cloud session went as before: every step passed, the app's
+216 tests among them, but the app's build for Linux, for want of GTK.
+The owner said that no app is to be built before the owner approves it,
+so none was, and neither step has been on a phone.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

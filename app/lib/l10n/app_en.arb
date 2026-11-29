@@ -97,6 +97,34 @@
   "homeActivity": "Recent activity",
   "homeNoActivity": "No payments yet.",
   "homeUsdNote": "In dollars at today's rate.",
+  "homeJournal": "All activity",
+  "journalTitle": "Activity",
+  "journalCount": "{count, plural, =1{1 payment} other{{count} payments}}",
+  "@journalCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "journalStale": "As of the last finished synchronisation; payments made or received since are not here yet.",
+  "journalUnknownNotice": "A payment may or may not have gone out, and it may not be in this list yet. Do not send it again because it is missing here; open Send to see where it stands.",
+  "journalHide": "Hide amounts",
+  "journalShow": "Show amounts",
+  "paymentTitle": "Payment",
+  "paymentWhen": "When",
+  "paymentState": "State",
+  "paymentConfirmed": "Confirmed",
+  "paymentFee": "Network fee",
+  "paymentAddress": "Address number",
+  "paymentBlock": "Block",
+  "paymentId": "Transaction ID",
+  "paymentCopy": "Copy the ID",
+  "paymentCopied": "The ID is in the clipboard. It is taken out again in a minute.",
+  "paymentCopyFailed": "The ID could not be copied.",
+  "paymentLookup": "A website that is asked about this ID learns which transaction you are interested in.",
+  "paymentNoPayee": "The wallet does not show whom a payment went to: restored from its recovery phrase, it would not know that itself.",
+  "paymentHidden": "Amounts are hidden",
   "activityUsd": "≈ {amount}",
   "@activityUsd": {
     "placeholders": {

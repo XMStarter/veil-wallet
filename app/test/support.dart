@@ -619,8 +619,10 @@ Transfer transfer({
   bool pending = false,
   bool failed = false,
   int timestamp = 1795400000,
+  String? txid,
+  List<int> addresses = const [1],
 }) => Transfer(
-  txid: '${direction.name}-$amount-$timestamp',
+  txid: txid ?? '${direction.name}-$amount-$timestamp',
   direction: direction,
   amount: amount,
   fee: direction == Direction.outgoing ? '0.00003066' : '0.00',
@@ -629,7 +631,7 @@ Transfer transfer({
   timestamp: timestamp,
   pending: pending,
   failed: failed,
-  addressIndices: direction == Direction.incoming ? const [1] : const [],
+  addressIndices: direction == Direction.incoming ? addresses : const [],
 );
 
 /// Starts the app in [language] on top of [backend], in a window of

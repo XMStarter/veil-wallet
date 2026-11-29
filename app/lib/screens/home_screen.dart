@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../core/backend.dart';
 import '../core/fiat.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/colors.dart';
 import '../theme/type.dart';
+import '../widgets/activity_row.dart';
 import '../widgets/network_notice.dart';
 import '../widgets/notice.dart';
 import '../widgets/veil_button.dart';
 import '../widgets/veil_screen.dart';
+import 'journal_screen.dart';
 import 'navigation.dart';
+import 'payment_screen.dart';
 import 'problem_words.dart';
 import 'receive_screen.dart';
 import 'send_screen.dart';
@@ -20,7 +22,7 @@ import 'unlock_screen.dart';
 
 /// Where an open wallet lands: the balance, what Tor and the
 /// synchronisation are doing, the way to receiving and to sending, and the
-/// latest payments.
+/// latest payments, with the way to all of them.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.backend});
 
@@ -33,26 +35,32 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   bool _locking = false;
 
-  /// Amounts are not shown: for a screen someone else can see.
-  bool _hidden = false;
+  /// Amounts are not shown: for a screen someone else can see. The
+  /// journal is handed this, so that the two screens hide the same.
+  final _hidden = ValueNotifier(false);
 
   /// Where the synchronisation under way was first seen, to tell how much
   /// of its way it has gone.
   int? _scanFrom;
 
-  /// How many entries of the history the screen shows.
-  static const _recent = 20;
+  /// How many entries of the history the screen shows. The journal has
+  /// the rest.
+  static const _recent = 5;
 
   @override
   void initState() {
     super.initState();
     widget.backend.state.addListener(_follow);
+    _hidden.addListener(_redraw);
     _follow();
   }
+
+  void _redraw() => setState(() {});
 
   @override
   void dispose() {
     widget.backend.state.removeListener(_follow);
+    _hidden.dispose();
     super.dispose();
   }
 
@@ -212,13 +220,13 @@ class _HomeScreenState extends State<HomeScreen> {
         : text.activityUsd(usdWritten(worth, text.localeName));
     return Semantics(
       button: true,
-      label: _hidden ? text.homeBalanceShow : text.homeBalanceHide,
+      label: _hidden.value ? text.homeBalanceShow : text.homeBalanceHide,
       child: InkWell(
-        onTap: () => setState(() => _hidden = !_hidden),
+        onTap: () => _hidden.value = !_hidden.value,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_hidden) ...[
+            if (_hidden.value) ...[
               Text(
                 text.homeBalanceHidden,
                 style: VeilText.amount,
@@ -307,8 +315,9 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// The latest entries of the history, newest first. With a price,
-  /// [rate], each says what it is worth in dollars as well.
+  /// The latest entries of the history, newest first, and under them the
+  /// way to the journal where there are more. With a price, [rate], each
+  /// says what it is worth in dollars as well.
   List<Widget> _activity(
     AppLocalizations text,
     SessionState state,
@@ -316,7 +325,7 @@ class _HomeScreenState extends State<HomeScreen> {
   ) {
     final latest = state.history.reversed.take(_recent).toList();
     // Amounts that are hidden are hidden in dollars too.
-    final inDollars = _hidden ? null : rate;
+    final inDollars = _hidden.value ? null : rate;
     return [
       Text(text.homeActivity.toUpperCase(), style: VeilText.headingIn(context)),
       // Said once, above the payments: the dollars are today's, not
@@ -336,92 +345,55 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       for (final transfer in latest) ...[
-        _ActivityRow(transfer: transfer, hidden: _hidden, rate: inDollars),
+        ActivityRow(
+          transfer: transfer,
+          hidden: _hidden.value,
+          rate: inDollars,
+          onTap: _locking
+              ? null
+              : () => open(
+                  context,
+                  PaymentScreen(
+                    backend: widget.backend,
+                    transfer: transfer,
+                    hidden: _hidden,
+                  ),
+                ),
+        ),
         const Divider(),
       ],
-    ];
-  }
-}
-
-/// One payment: which way it went, when, and how much, in XMR and, where
-/// a price is known, in dollars at that price.
-class _ActivityRow extends StatelessWidget {
-  const _ActivityRow({
-    required this.transfer,
-    required this.hidden,
-    required this.rate,
-  });
-
-  final Transfer transfer;
-  final bool hidden;
-
-  /// Today's price of one XMR; null where no dollars are to be shown.
-  final UsdRate? rate;
-
-  /// How many confirmations make received funds spendable.
-  static const _settled = 10;
-
-  String _when(AppLocalizations text) {
-    if (transfer.failed) return text.activityFailed;
-    if (transfer.pending || transfer.confirmations == 0) {
-      return text.activityUnconfirmed;
-    }
-    if (transfer.confirmations < _settled) {
-      return text.activityConfirming(transfer.confirmations);
-    }
-    final time = DateTime.fromMillisecondsSinceEpoch(transfer.timestamp * 1000);
-    return DateFormat.yMMMd(text.localeName).add_Hm().format(time);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final text = AppLocalizations.of(context)!;
-    final incoming = transfer.direction == Direction.incoming;
-    // A sign and a label as well as a colour, so that the two can be told
-    // apart without it.
-    final sign = incoming ? '+' : '−';
-    final worth = rate?.cents(transfer.amount);
-    final colour = transfer.failed
-        ? VeilPalette.of(context).muted
-        : incoming
-        ? VeilPalette.of(context).threadNavy
-        : VeilPalette.of(context).threadCrimson;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: [
-          Expanded(
+      // Only where the journal has something this screen does not.
+      if (state.history.length > _recent)
+        SizedBox(
+          width: double.infinity,
+          child: TextButton(
+            key: const Key('all activity'),
+            onPressed: _locking
+                ? null
+                : () => open(
+                    context,
+                    JournalScreen(backend: widget.backend, hidden: _hidden),
+                  ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  incoming ? text.activityReceived : text.activitySent,
-                  style: VeilText.body,
+                  text.homeJournal.toUpperCase(),
+                  textAlign: TextAlign.center,
                 ),
-                Text(_when(text), style: VeilText.secondaryIn(context)),
+                const SizedBox(height: 2),
+                Text(
+                  text.journalCount(state.history.length),
+                  // Plain words under the button's label: not spaced out
+                  // as the label is.
+                  style: VeilText.secondaryIn(context)
+                      .copyWith(letterSpacing: 0),
+                  textAlign: TextAlign.center,
+                ),
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          if (!hidden)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '$sign${transfer.amount}',
-                  style: VeilText.listAmount.copyWith(color: colour),
-                ),
-                // About, and without the sign: which way the payment went
-                // is said by the line above.
-                if (worth != null)
-                  Text(
-                    text.activityUsd(usdWritten(worth, text.localeName)),
-                    style: VeilText.secondaryIn(context),
-                  ),
-              ],
-            ),
-        ],
-      ),
-    );
+        ),
+    ];
   }
 }
