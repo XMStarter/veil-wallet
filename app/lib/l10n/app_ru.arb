@@ -75,6 +75,8 @@
   "homeUnknownNotice": "Один платёж мог уйти, а мог и не уйти. Откройте «Отправить», чтобы увидеть, что с ним.",
   "homeActivity": "Недавние операции",
   "homeNoActivity": "Платежей пока нет.",
+  "homeUsdNote": "В долларах по сегодняшнему курсу.",
+  "activityUsd": "≈ {amount}",
   "activityReceived": "Получено",
   "activitySent": "Отправлено",
   "activityUnconfirmed": "Ещё не подтверждено",

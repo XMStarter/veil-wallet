@@ -107,6 +107,15 @@ runtime.
    screen), available and pending amounts, Tor and sync status, Receive and
    Send, recent activity, and a quiet way to lock the wallet. A
    synchronisation under way shows a line that fills.
+   Where the app is told a price of XMR in US dollars, each payment says
+   under its amount what it is worth, in the secondary type, with a sign
+   for "about" (`≈ $191.50`, in Russian `≈ 191,50 $`), and one line under
+   the heading says that the dollars are at today's rate: there is one
+   price for every payment, since a price for the day of each would have
+   to be asked for by date. Hidden amounts are hidden in dollars too, and
+   without a price no dollar is named. Nothing tells the app a price
+   yet: no source of one is decided, so a real app shows none of this.
+   The balance is not said in dollars.
 4. **Receive.** QR code, the number of the address, the address itself,
    Copy, and a way to ask for a new address. On a phone also Share, which
    hands the address to another app; a desktop has nothing to share into.

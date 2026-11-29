@@ -113,6 +113,13 @@ abstract class WalletBackend {
   /// The state of the open wallet; null while there is none.
   ValueListenable<SessionState?> get state;
 
+  /// The price of one XMR in US dollars today, as digits with a point
+  /// (`153.20`), for the screens to say what a payment is worth; read
+  /// with `UsdRate.read`. Null while it is not known or not asked for,
+  /// and then no screen names a dollar. It is no part of the wallet's
+  /// state: the wallet knows nothing of prices.
+  ValueListenable<String?> get usdRate;
+
   /// Asks for another receive address although the one shown has not been
   /// paid. Returns at once; the address appears in [state], or the reason
   /// there is none in its `lastProblem`.

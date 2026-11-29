@@ -192,6 +192,11 @@ class FakeBackend implements WalletBackend {
   @override
   ValueListenable<SessionState?> get state => _state;
 
+  /// The price of one XMR in dollars the app is told; none until a test
+  /// names one.
+  @override
+  final ValueNotifier<String?> usdRate = ValueNotifier<String?>(null);
+
   /// Changes what the open wallet reports, as the core would: what is
   /// named changes, the rest stays.
   void report({

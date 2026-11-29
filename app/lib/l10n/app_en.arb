@@ -96,6 +96,15 @@
   "homeUnknownNotice": "A payment may or may not have gone out. Open Send to see where it stands.",
   "homeActivity": "Recent activity",
   "homeNoActivity": "No payments yet.",
+  "homeUsdNote": "In dollars at today's rate.",
+  "activityUsd": "≈ {amount}",
+  "@activityUsd": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "activityReceived": "Received",
   "activitySent": "Sent",
   "activityUnconfirmed": "Not confirmed yet",

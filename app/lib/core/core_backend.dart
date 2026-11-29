@@ -41,6 +41,12 @@ class CoreBackend implements WalletBackend {
   @override
   ValueListenable<SessionState?> get state => _state;
 
+  /// Never a price: nothing in the app fetches one. Where a price would
+  /// come from, through Tor, is not decided, so the screens' dollar
+  /// figures show in tests only.
+  @override
+  final ValueListenable<String?> usdRate = ValueNotifier<String?>(null);
+
   @override
   Future<bool> walletExists() => File(_paths.walletKeysFile).exists();
 

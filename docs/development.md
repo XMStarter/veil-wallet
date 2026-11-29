@@ -113,6 +113,7 @@ can be said:
 | An address, and a phrase of the right length, in the wallet library (`veil_wallet/tests/offline.rs`) | Only a whole address passes; a phrase is refused and leaves no file, or is a wallet. |
 | A record of network calls (`veil_test_guard/src/trace.rs`) | It is read, and a connection outside is found after whatever stands before it. |
 | A code or a paste, a phrase, lines of bridges and nodes, the settings file (`app/test/made_up_test.dart`) | Nothing is added to an address or an amount; words are letters; a settings file of any content costs settings and nothing else, and its bridges are the ones written in it or are said to be lost, never quietly none. |
+| A price of XMR in dollars, and an amount said in dollars (`app/lib/core/fiat.dart`, the same test file) | A price is plain digits with at most one point, above nothing, or it is no price and no dollar is shown; an amount is worth its cents by a second reading as a fraction, or is not said in dollars. Nothing reports a price to the app yet. |
 
 The input comes from `veil_test_guard::fuzz` for Rust and
 `app/test/made_up.dart` for Dart, and from a seed. In the `offline` level

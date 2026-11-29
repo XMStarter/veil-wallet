@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../core/backend.dart';
+import '../core/fiat.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/colors.dart';
 import '../theme/type.dart';
@@ -173,7 +174,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   Notice(text.homeUnknownNotice, warning: true),
                 ],
                 const SizedBox(height: 24),
-                ..._activity(text, state),
+                // Drawn again when the price changes, not only when the
+                // wallet does.
+                ValueListenableBuilder<String?>(
+                  valueListenable: widget.backend.usdRate,
+                  builder: (context, rate, _) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _activity(text, state, UsdRate.read(rate)),
+                  ),
+                ),
                 if (widget.backend.network == WalletNetwork.stagenet) ...[
                   const SizedBox(height: 24),
                   NetworkNotice(widget.backend.network),
@@ -275,11 +284,24 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// The latest entries of the history, newest first.
-  List<Widget> _activity(AppLocalizations text, SessionState state) {
+  /// The latest entries of the history, newest first. With a price,
+  /// [rate], each says what it is worth in dollars as well.
+  List<Widget> _activity(
+    AppLocalizations text,
+    SessionState state,
+    UsdRate? rate,
+  ) {
     final latest = state.history.reversed.take(_recent).toList();
+    // Amounts that are hidden are hidden in dollars too.
+    final inDollars = _hidden ? null : rate;
     return [
       Text(text.homeActivity.toUpperCase(), style: VeilText.headingIn(context)),
+      // Said once, above the payments: the dollars are today's, not
+      // those of the day a payment was made.
+      if (inDollars != null && latest.isNotEmpty) ...[
+        const SizedBox(height: 4),
+        Text(text.homeUsdNote, style: VeilText.secondaryIn(context)),
+      ],
       const SizedBox(height: 8),
       const Divider(),
       if (latest.isEmpty)
@@ -291,19 +313,27 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       for (final transfer in latest) ...[
-        _ActivityRow(transfer: transfer, hidden: _hidden),
+        _ActivityRow(transfer: transfer, hidden: _hidden, rate: inDollars),
         const Divider(),
       ],
     ];
   }
 }
 
-/// One payment: which way it went, when, and how much.
+/// One payment: which way it went, when, and how much, in XMR and, where
+/// a price is known, in dollars at that price.
 class _ActivityRow extends StatelessWidget {
-  const _ActivityRow({required this.transfer, required this.hidden});
+  const _ActivityRow({
+    required this.transfer,
+    required this.hidden,
+    required this.rate,
+  });
 
   final Transfer transfer;
   final bool hidden;
+
+  /// Today's price of one XMR; null where no dollars are to be shown.
+  final UsdRate? rate;
 
   /// How many confirmations make received funds spendable.
   static const _settled = 10;
@@ -327,6 +357,7 @@ class _ActivityRow extends StatelessWidget {
     // A sign and a label as well as a colour, so that the two can be told
     // apart without it.
     final sign = incoming ? '+' : '−';
+    final worth = rate?.cents(transfer.amount);
     final colour = transfer.failed
         ? VeilPalette.of(context).muted
         : incoming
@@ -350,9 +381,21 @@ class _ActivityRow extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           if (!hidden)
-            Text(
-              '$sign${transfer.amount}',
-              style: VeilText.listAmount.copyWith(color: colour),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '$sign${transfer.amount}',
+                  style: VeilText.listAmount.copyWith(color: colour),
+                ),
+                // About, and without the sign: which way the payment went
+                // is said by the line above.
+                if (worth != null)
+                  Text(
+                    text.activityUsd(usdWritten(worth, text.localeName)),
+                    style: VeilText.secondaryIn(context),
+                  ),
+              ],
             ),
         ],
       ),
