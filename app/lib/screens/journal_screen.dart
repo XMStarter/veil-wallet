@@ -9,6 +9,8 @@ import '../widgets/activity_row.dart';
 import '../widgets/notice.dart';
 import '../widgets/veil_button.dart';
 import '../widgets/veil_screen.dart';
+import 'navigation.dart';
+import 'payment_screen.dart';
 
 /// Every payment of the wallet, newest first, under the month it was made
 /// in. Home shows the latest few and leads here for the rest.
@@ -84,7 +86,19 @@ class JournalScreen extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ActivityRow(transfer: transfer, hidden: hidden.value, rate: rate),
+            ActivityRow(
+              transfer: transfer,
+              hidden: hidden.value,
+              rate: rate,
+              onTap: () => open(
+                context,
+                PaymentScreen(
+                  backend: backend,
+                  transfer: transfer,
+                  hidden: hidden,
+                ),
+              ),
+            ),
             const Divider(),
           ],
         );

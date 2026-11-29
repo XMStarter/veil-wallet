@@ -208,11 +208,13 @@ that cannot lose the user's funds.
   a face, which is `Biometrics`).
   So
   far the way to an open wallet (create, recovery phrase, restore, unlock),
-  Home, the journal of every payment that Home leads to, Receive, Send,
+  Home, the journal of every payment that Home leads to, the screen of
+  one payment that a row leads to, Receive, Send,
   and Settings, whose last line leads to About
   Veil: the version, the commit, and the licence texts. A list of
   payments writes an amount with eight decimal places at most
-  (`app/lib/core/amount.dart`); the balance and Send are exact.
+  (`app/lib/core/amount.dart`); the balance, Send and the screen of one
+  payment are exact.
   Screens talk to `WalletBackend` (`app/lib/core`), never to the core
   directly; tests use a backend that only pretends, and no test opens a
   real wallet, because that starts Tor. Read
@@ -1906,7 +1908,33 @@ tests among them, except the last, the app's build for Linux, which
 could not be made there: the session has no GTK to build against and
 its package sources offer none. That step is the desktop app's, and the
 app for the desktop is no longer developed. No app for Android was
-built with this, so it has not been on a phone.
+built with this, so it has not been on a phone. A build was tried in
+that session and did not get past its first step: Ubuntu's package
+servers (`archive.ubuntu.com`, `security.ubuntu.com`) answered it with
+503, a timeout on the session's gateway, so the packages `--android
+setup` installs could not be had; Canonical's mirror answered, and the
+session's rules did not allow pointing the package lists at it.
+The owner then asked for the second step while the build waited: the
+screen of one payment (`app/lib/screens/payment_screen.dart`), which a
+row on Home or in the journal leads to. It shows what the core reports
+about the payment and nothing else: the amount to its last place, when,
+the state, the network fee of a payment that went out, the number of
+the address a payment came to, the block, and the identifier of the
+transaction, in groups of four like an address, with a button that
+copies it for a minute, as an address is copied. No payee, since the
+core reports none, and no total of amount and fee, since the interface
+adds no money up. Two things on it the owner had not seen in the
+pictures: a notice that a website asked about the identifier learns
+which transaction the asker is interested in, and that with amounts
+hidden the amount, its dollars and the fee are not shown there either.
+It follows the wallet while it is open and finds its payment again by
+identifier, direction, amount and addresses, because one transaction
+that pays two of the wallet's addresses is two entries of the history.
+Ten tests on the wallet that only pretends hold it, and the `offline`
+level in a cloud session went as before: every step passed, the app's
+216 tests among them, but the app's build for Linux, for want of GTK.
+The owner said that no app is to be built before the owner approves it,
+so none was, and neither step has been on a phone.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

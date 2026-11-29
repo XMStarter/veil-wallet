@@ -278,9 +278,11 @@ if, at build time, Arti cannot run bridges on Android.
 2. **Home:** balance, sync status, Tor status, Receive and Send buttons,
    the latest five payments and the way to the journal.
 3. **Journal:** every payment, newest first, by month.
-4. **Receive:** QR code and address.
-5. **Send:** address, amount, then a review screen with the fee.
-6. **Settings:** node, Tor bridges, password, on a phone a fingerprint
+4. **Payment:** one payment, with its exact amount, its fee and the
+   identifier of its transaction.
+5. **Receive:** QR code and address.
+6. **Send:** address, amount, then a review screen with the fee.
+7. **Settings:** node, Tor bridges, password, on a phone a fingerprint
    or a face in its place, auto-lock, show recovery phrase, theme,
    language.
 
@@ -603,12 +605,19 @@ after 0.1.0 began.
   the rounding is a way of writing in two lists, done in the app in
   whole numbers, and the core reports every amount exactly as before.
   What it costs: an amount in a list can differ from the payment by up
-  to half of a hundred-millionth of an XMR, the amounts in a list need
-  not add up to the balance to the last digit, and until there is a
-  screen for one payment the exact amount of a past payment with more
-  than eight places is shown nowhere. That screen, with a payment's
-  fee, block and transaction identifier, is decided as a second step
-  and is not written. A filter and a search are not made.
+  to half of a hundred-millionth of an XMR, and the amounts in a list
+  need not add up to the balance to the last digit. The exact amount of
+  a payment is on a screen of its own, which the owner decided as a
+  second step and which a row leads to when it is pressed: the amount
+  to its last place, when, the state, the network fee of a payment that
+  went out, the address a payment came to, the block, and the
+  identifier of the transaction, which can be copied and is taken out
+  of the clipboard a minute later. Whom a payment went to is not shown:
+  the core does not report it, and a wallet restored from its phrase
+  does not know it. What the identifier costs: whoever is given it, a
+  website that looks transactions up included, learns which transaction
+  the user is interested in, and the screen says so. A filter and a
+  search are not made.
   Nothing is done for restoring the journal from the chain, and nothing
   needs to be: the history is not kept apart from the wallet. A wallet
   restored from its phrase scans the chain from its creation date, and

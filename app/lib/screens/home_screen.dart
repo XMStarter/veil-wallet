@@ -12,6 +12,7 @@ import '../widgets/veil_button.dart';
 import '../widgets/veil_screen.dart';
 import 'journal_screen.dart';
 import 'navigation.dart';
+import 'payment_screen.dart';
 import 'problem_words.dart';
 import 'receive_screen.dart';
 import 'send_screen.dart';
@@ -344,7 +345,21 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       for (final transfer in latest) ...[
-        ActivityRow(transfer: transfer, hidden: _hidden.value, rate: inDollars),
+        ActivityRow(
+          transfer: transfer,
+          hidden: _hidden.value,
+          rate: inDollars,
+          onTap: _locking
+              ? null
+              : () => open(
+                  context,
+                  PaymentScreen(
+                    backend: widget.backend,
+                    transfer: transfer,
+                    hidden: _hidden,
+                  ),
+                ),
+        ),
         const Divider(),
       ],
       // Only where the journal has something this screen does not.

@@ -523,7 +523,7 @@ Run every command from `native/`.
 | `native/wallet_lib` | Pinned build of the Monero wallet library, Veil's patches to it, and the bindings generator | `native/wallet_lib/build.sh <dir> --with-daemon` |
 | `native/veil_test_guard` | Makes the tests that start Tor or a daemon fail at once on a CI runner | `cargo test -p veil_test_guard` |
 | `dart/veil_bridge` | The Dart side of the core: starts a session in the native library and reads its state | `dart test` there, after `cargo build -p veil_core` |
-| `app` | The app, written with Flutter: the way to an open wallet, Home, the journal, Receive, Send and Settings | `flutter analyze` and `flutter test` there |
+| `app` | The app, written with Flutter: the way to an open wallet, Home, the journal, one payment, Receive, Send and Settings | `flutter analyze` and `flutter test` there |
 
 Before committing: `./check.sh offline`.
 

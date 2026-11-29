@@ -237,9 +237,17 @@ app looks for the core and the wallet library in its own folder, next to
   Hiding amounts is one switch for the two screens, owned by Home. The
   journal says when it may be behind (no synchronisation finished yet,
   or one under way) and when a payment in doubt may be missing from it.
-  There is no screen for one payment yet, so a payment's fee and its
-  transaction identifier are shown nowhere; no filter, no search. Not
-  seen on a phone yet.
+  No filter, no search. Not seen on a phone yet.
+- A row, on Home or in the journal, leads to the payment
+  (`lib/screens/payment_screen.dart`): its amount to the last place,
+  when, the state, the fee of one that went out, the address one came
+  to, the block, and the identifier of the transaction, shown like an
+  address and copied like one, for a minute. It follows the wallet
+  while it is open, finding its payment again by identifier, direction,
+  amount and addresses, since one transaction that pays two of the
+  wallet's addresses is two entries. It shows what the core reports and
+  nothing else: no payee, and no total of amount and fee. Not seen on a
+  phone yet.
 - In those two lists an amount of XMR is written with eight decimal
   places at most (`lib/core/amount.dart`, `xmrShown`): to the nearest
   and up from a half, no zeros after the two places every amount has,

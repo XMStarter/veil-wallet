@@ -10,16 +10,20 @@ import '../theme/type.dart';
 
 /// One payment in a list: which way it went, when, and how much, in XMR
 /// and, where a price is known, in dollars at that price. Home and the
-/// journal draw the same row.
+/// journal draw the same row, and pressing it leads to the payment.
 class ActivityRow extends StatelessWidget {
   const ActivityRow({
     super.key,
     required this.transfer,
     required this.hidden,
     required this.rate,
+    this.onTap,
   });
 
   final Transfer transfer;
+
+  /// What pressing the row does; nothing where it is null.
+  final VoidCallback? onTap;
 
   /// Amounts are not shown: for a screen someone else can see.
   final bool hidden;
@@ -28,7 +32,7 @@ class ActivityRow extends StatelessWidget {
   final UsdRate? rate;
 
   /// How many confirmations make received funds spendable.
-  static const _settled = 10;
+  static const settled = 10;
 
   /// How much of the row's width the amount may take before it is drawn
   /// smaller. The words on the left wrap in what is left.
@@ -39,7 +43,7 @@ class ActivityRow extends StatelessWidget {
     if (transfer.pending || transfer.confirmations == 0) {
       return text.activityUnconfirmed;
     }
-    if (transfer.confirmations < _settled) {
+    if (transfer.confirmations < settled) {
       return text.activityConfirming(transfer.confirmations);
     }
     final time = DateTime.fromMillisecondsSinceEpoch(transfer.timestamp * 1000);
@@ -60,7 +64,7 @@ class ActivityRow extends StatelessWidget {
         : incoming
         ? VeilPalette.of(context).threadNavy
         : VeilPalette.of(context).threadCrimson;
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: LayoutBuilder(
         builder: (context, row) => Row(
@@ -116,6 +120,11 @@ class ActivityRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+    if (onTap == null) return row;
+    return Semantics(
+      button: true,
+      child: InkWell(onTap: onTap, child: row),
     );
   }
 }

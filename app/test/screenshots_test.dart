@@ -261,11 +261,14 @@ void main() {
             direction: Direction.incoming,
             amount: '1.204567891234',
             timestamp: day(11, 24, 9),
+            txid: '0b5d17e3a9c4682f0d1e7a3b5c9f24680ace13579bdf02468ace13579bdf0a1c',
+            addresses: const [3],
           ),
           transfer(
             direction: Direction.outgoing,
             amount: '0.25',
             timestamp: day(11, 27, 18),
+            txid: '7c1e90ab44d2e6f103b85a7dc29e1f608d34b7a26e05f9c12ab3d480517ec3f9',
           ),
           transfer(
             direction: Direction.incoming,
@@ -290,6 +293,17 @@ void main() {
       await backend.saveSettings(const AppSettings(dark: true));
       await tester.pumpAndSettle();
       await capture(tester, '23-journal-dark-$language');
+      await backend.saveSettings(const AppSettings());
+      await tester.pumpAndSettle();
+
+      // One payment, from its row: one that went out, one that came in.
+      await tester.tap(find.text('−0.25'));
+      await tester.pumpAndSettle();
+      await capture(tester, '24-payment-sent-$language');
+      await press(tester, label.back);
+      await tester.tap(find.text('+1.20456789'));
+      await tester.pumpAndSettle();
+      await capture(tester, '25-payment-received-$language');
       expect(tester.takeException(), isNull);
     });
 

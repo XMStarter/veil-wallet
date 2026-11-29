@@ -136,7 +136,8 @@ runtime.
    too wide for its share of the row it is drawn smaller, never cut,
    and the words on its left wrap. The balance, what is available and
    what is pending are exact, to the twelfth place, and so is
-   everything on Send.
+   everything on Send and on the screen of one payment, which a row
+   leads to when it is pressed.
    Where the app is told a price of XMR in US dollars, each payment says
    under its amount what it is worth, in the secondary type, with a sign
    for "about" (`≈ $191.50`, in Russian `≈ 191,50 $`), and one line under
@@ -164,17 +165,36 @@ runtime.
    and what is changed on one of the two screens holds on the other.
    There is no filter and no search. The list builds only the rows on
    show, so a long history costs nothing to open.
-5. **Receive.** QR code, the number of the address, the address itself,
+5. **Payment.** One payment, opened by pressing its row on Home or in
+   the journal. Which way it went, in words, and its amount in the
+   large type and the thread's colour, with its sign: the amount itself,
+   to the twelfth place, where a list shows eight; under it the dollars
+   where there is a price. Then a line for each thing, its name in the
+   secondary type and what it stands at on the right: when, the state
+   (not confirmed yet, so many of ten confirmations, confirmed, failed),
+   the network fee of a payment that went out, the number of the address
+   a payment came to, and the block. Then the identifier of the
+   transaction as an address is shown, in groups of four with its ends
+   emphasised, and one outlined button that copies it; it is taken out
+   of the clipboard a minute later, as an address is, and the screen
+   says so. A notice says that a website asked about the identifier
+   learns which transaction the asker is interested in. Under a payment
+   that went out, in the secondary type: the wallet does not show whom
+   it went to. Where amounts are hidden, the amount, its dollars and the
+   fee are not shown and a line says that amounts are hidden; the rest
+   is. There is no total of amount and fee: the core reports none for a
+   past payment, and the interface adds no money up.
+6. **Receive.** QR code, the number of the address, the address itself,
    Copy, and a way to ask for a new address. On a phone also Share, which
    hands the address to another app; a desktop has nothing to share into.
-6. **Send.** A form: the address, with Paste, and the amount, or
+7. **Send.** A form: the address, with Paste, and the amount, or
    everything. Then a review: the address in groups of four, the amount,
    the fee, the total, a warning if coins from several addresses are
    combined, and the one button that sends. Then the outcome: sent, or not
    known, which is a warning and never a failure. While a transaction is
    being built or handed over, a line moves and words say what is waited
    for.
-7. **Settings.** One line for each thing, saying how it stands and leading
+8. **Settings.** One line for each thing, saying how it stands and leading
    to where it is changed: Tor status, node, bridges, password, auto-lock,
    show recovery phrase, language, theme, prices in dollars, removing the
    wallet, and, last,
