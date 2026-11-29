@@ -4,8 +4,7 @@
 #   ./check.sh offline     format, lint, and the tests that need no network
 #   ./check.sh regtest     the wallet on a private chain (starts a Monero daemon)
 #   ./check.sh tor         the tests that start the real Tor client
-#   ./check.sh stagenet    the command-line tool on stagenet, through Tor
-#   ./check.sh bridges     Tor through obfs4 and Snowflake bridges
+#   ./check.sh bridges     Tor through obfs4 and Snowflake bridges, and a wallet synchronising through them
 #   ./check.sh leaks       the offline tests again, with every network call recorded: none may leave the machine
 #   ./check.sh leaks-chain the same for the tests on a private chain (starts a Monero daemon)
 #   ./check.sh fuzz        the tests on made-up input again, for a minute each and from a seed of this run's own
@@ -17,13 +16,12 @@
 #
 # Several levels can be given at once: ./check.sh offline regtest tor
 #
-# The desktop and the app for stagenet are put aside (docs/concept.md,
-# "Decided after the first release"). `--windows` and the `stagenet` level
-# are still here and do what they did; no run asks for them, and nobody
-# keeps them working.
+# The desktop is put aside (docs/concept.md, "Decided after the first
+# release"). `--windows` is still here and does what it did; no run asks
+# for it, and nobody keeps it working.
 #
 # With --windows in front, the same levels are built for Windows and run as
-# Windows programs: ./check.sh --windows offline regtest tor stagenet. That
+# Windows programs: ./check.sh --windows offline regtest tor. That
 # works inside WSL, which starts Windows programs for a Linux shell; nothing
 # has to be installed on the Windows side. `./check.sh --windows setup`
 # prepares it: a cross compiler and the wallet library built for Windows.
@@ -38,11 +36,15 @@
 #   ./check.sh --android release   the app as a release carries it, without a signature; release.sh signs it
 # The other levels are tests, and tests run on a desktop.
 #
-# Where a level builds the app, it is an app for stagenet, whose coins are
-# worth nothing. VEIL_NETWORK=mainnet in front builds it for the main
-# network instead: VEIL_NETWORK=mainnet ./check.sh --android app. On
-# Android such a build is an app of its own beside the one for stagenet
-# (app/android/app/build.gradle.kts says how they are told apart).
+# An app for Android is built for the main network, where coins are real
+# money, and that has to be said: VEIL_NETWORK=mainnet ./check.sh --android
+# app. It is a build for trying, "Veil preview", an app of its own beside
+# the released one (app/android/app/build.gradle.kts says how they are
+# told apart). Nothing is built for Android for stagenet any more: work
+# for stagenet has ended (docs/concept.md, "Decided after the first
+# release"), and a build that is told nothing is refused. The app for
+# Linux at the end of `offline`, which nobody starts, is still for
+# stagenet where nothing is said.
 #
 # A release is the one build under the app's plain name. It is for the
 # main network, and that is said as for any other build:
@@ -78,10 +80,12 @@ case "${1:-}" in
     ;;
 esac
 
-# The network the app is built for, where a level builds the app: stagenet,
-# whose coins are worth nothing, unless VEIL_NETWORK says mainnet. The
-# tests are the same either way; this only decides what the app that comes
-# out of a run is.
+# The network the app is built for, where a level builds the app. It has
+# to be said: nothing here makes an app for the main network, where coins
+# are real money, by default. Told nothing, the app for Linux at the end
+# of `offline` is for stagenet, as it always was, and an app for Android
+# is not built at all. The tests are the same either way; this only
+# decides what the app that comes out of a run is.
 app_network="${VEIL_NETWORK:-stagenet}"
 case "$app_network" in
   mainnet | stagenet) ;;
@@ -170,7 +174,7 @@ dart_program() {
 }
 
 usage() {
-  sed -n '2,39p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 # cargo with the target of this run. An empty array needs this spelling in
@@ -311,6 +315,7 @@ level_offline_android() {
   step cargo fmt --check &&
     step cargo_for_target clippy --workspace --all-targets --all-features --locked -- -D warnings &&
     step release_build cargo_for_target build -p veil_core --release --locked &&
+    no_test_features_in_a_release &&
     step cargo_for_target test --workspace --locked --no-run &&
     echo &&
     echo "Built for Android and not run: there is nothing here to run it on."
@@ -623,18 +628,12 @@ level_tor() {
   # to an onion service, then a new, empty wallet on the main network
   # synchronising with one of the public nodes an app is built with, and
   # every one of those nodes asked where it is. One test at a time: each
-  # starts a Tor of its own.
+  # starts a Tor of its own. The wallet's test through bridges lies in the
+  # same file and belongs to the `bridges` level.
   step cargo_for_target test -p veil_tor --locked --lib -- --include-ignored &&
     step cargo_for_target test -p veil_tor --locked --test network -- --include-ignored --nocapture &&
-    step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --test-threads=1
-}
-
-level_stagenet() {
-  require_wallet_lib || return 1
-  # The command-line tool creates a wallet and synchronises it with a public
-  # stagenet node through Tor. A new wallet scans about a month of blocks,
-  # so this takes a while.
-  step cargo_for_target test -p veil_cli --locked --test stagenet -- --include-ignored --nocapture
+    step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --test-threads=1 \
+      --skip through_bridges
 }
 
 level_bridges() {
@@ -652,10 +651,12 @@ level_bridges() {
     fi
   done
   # Tor through obfs4 and through Snowflake, a bridge that does not exist,
-  # then the command-line tool synchronising a wallet through bridges. One
+  # then a new, empty wallet on the main network synchronising through
+  # obfs4 bridges with one of the public nodes an app is built with. One
   # test at a time: each starts its own Tor client.
   step cargo test -p veil_tor --locked --test bridges -- --include-ignored --nocapture --test-threads=1 &&
-    step cargo test -p veil_cli --locked --test bridges -- --include-ignored --nocapture
+    step cargo test -p veil_core --locked --test network -- --include-ignored --nocapture --test-threads=1 \
+      through_bridges
 }
 
 level_daemons() {
@@ -698,6 +699,12 @@ level_app() {
     level_app_desktop
     return
   fi
+  if [ "$app_network" != mainnet ]; then
+    echo "error: an app for Android is built for the main network, and that has to be said:" >&2
+    echo "VEIL_NETWORK=mainnet ./check.sh --android app" >&2
+    echo "Nothing is built for stagenet any more (docs/concept.md, \"Decided after the first release\")." >&2
+    return 1
+  fi
   android_env || return 1
   require_wallet_lib || return 1
   local flutter="$flutter_dir/flutter/bin/flutter"
@@ -718,6 +725,7 @@ level_app() {
   # takes half a minute and the network once, and nothing after that.
   step env ANDROID_NDK_ROOT="$android_ndk" "$here/transports/build.sh" "$transport_dir" || return 1
   step release_build cargo_for_target build -p veil_core --release --locked &&
+    no_test_features_in_a_release &&
     mkdir -p "$libs" &&
     step cp "$here/target/aarch64-linux-android/release/libveil_core.so" "$wallet_lib" \
       "$transport_dir/out/android/arm64-v8a/liblyrebird.so" "$libs/" || return 1
@@ -976,7 +984,9 @@ app_side() {
 # ports instead of into Tor (`stand-in`), must not be something an app can
 # be built with. The crates refuse to compile with them in an optimised
 # build; this shows that they still do, right after the core for the app
-# was built, when everything they need is compiled already.
+# was built, when everything they need is compiled already. For whatever
+# this run builds for: with --android, for Android, which is the app that
+# is released.
 no_test_features_in_a_release() {
   local spec
   for spec in "veil_wallet regtest" "veil_tor stand-in" "veil_core regtest"; do
@@ -984,7 +994,7 @@ no_test_features_in_a_release() {
     echo
     echo "--- cargo build -p $1 --release --features $2 --locked (has to be refused)"
     local said
-    if said="$(release_build cargo build -p "$1" --release --features "$2" --locked 2>&1)"; then
+    if said="$(release_build cargo_for_target build -p "$1" --release --features "$2" --locked 2>&1)"; then
       echo "error: $1 was built for release with its test-only feature '$2'." >&2
       return 1
     fi
@@ -1160,7 +1170,7 @@ for level in "$@"; do
         exit 2
       fi
       ;;
-    regtest | tor | stagenet | bridges | daemons | app | core | leaks | leaks-chain | fuzz)
+    regtest | tor | bridges | daemons | app | core | leaks | leaks-chain | fuzz)
       if in_hosted_ci; then
         echo "refused: '$level' does not run in hosted CI." >&2
         echo "See docs/development.md, \"Hosted CI and the hosting account\"." >&2
@@ -1181,7 +1191,7 @@ done
 
 if [ "$windows" = 1 ] && ! can_run_windows_programs; then
   case " $* " in
-    *" offline "* | *" regtest "* | *" tor "* | *" stagenet "* | *" daemons "* | *" fuzz "*)
+    *" offline "* | *" regtest "* | *" tor "* | *" daemons "* | *" fuzz "*)
       echo "error: --windows runs the tests as Windows programs, which works inside" >&2
       echo "WSL on a Windows machine. This is not WSL." >&2
       exit 2

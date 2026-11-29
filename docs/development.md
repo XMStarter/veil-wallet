@@ -11,13 +11,14 @@ How Veil is written, reviewed, tested, and released.
 - **No telemetry.** No analytics, crash reporting, or third-party services.
 - **No secrets in the repository.** Signing keys, passwords, and real wallet
   files never get committed.
-- **No real funds in tests.** Tests use a local chain or the Monero stagenet.
-  The one test that goes to the main network makes a new, empty wallet
-  there and sends nothing.
+- **No real funds in tests.** Tests use a local chain. The tests that go
+  to the main network make a new, empty wallet there and send nothing.
 - **An app holds real money only when it was built to.** The network is
   said when the app is built (`VEIL_NETWORK=mainnet` in front of
-  `check.sh`); a build that is told nothing is for stagenet, and so are
-  the tests.
+  `check.sh`), and nothing makes an app for the main network by default:
+  told nothing, `check.sh` builds no app for Android at all, and the
+  app's own code, which its tests are built from, is for stagenet, a
+  network nothing here goes to any more.
 - **No way around Tor in an app.** Tests have two: a wallet that goes
   straight to a daemon on the machine (the `regtest` feature) and
   listeners that lead to local ports instead of into Tor (`stand-in`).
@@ -51,11 +52,12 @@ The owner's machine runs Windows, and the checks run there inside WSL2,
 as Linux programs. That is where the core is tested: nothing built for
 Android can be run on a desktop.
 
-Since the first release the desktop and the app for stagenet are put
-aside ([concept.md](concept.md), "Decided after the first release").
+Since the first release the desktop is put aside and work for stagenet
+has ended ([concept.md](concept.md), "Decided after the first release").
 Until then every level that needs the wallet library also ran a second
 time as Windows programs (`--windows`), hosted CI had a second job on
-Windows, and builds for trying were made for stagenet. The sections
+Windows, builds for trying were made for stagenet, and a level of its
+own, `stagenet`, had the command-line tool synchronise there. The sections
 below that describe those, "On Windows itself" and "The app on Windows",
 say what the scripts still do when asked; no run asks, and nobody keeps
 them working.
@@ -77,8 +79,7 @@ machine. The log of that run is the evidence that the step is done.
 | `offline` | Format, lint, and every test that needs no network, the reliability tests against stand-ins among them. Uses the wallet library when it has been built. With Flutter installed it also runs the tests of the Dart side and of the app, and builds the app. | Anywhere, hosted CI included |
 | `regtest` | The wallet on a private chain, alone and behind a stand-in for Tor, with and without lost connections. Starts a Monero daemon. | The owner's machine |
 | `tor` | The tests that start the real Tor client, a connection to an onion service, and, on the main network with an empty wallet and no funds: a new wallet synchronising with one of the public nodes an app is built with, where such a wallet begins to scan, and every one of those nodes asked where it is and whether it agrees with the others. | The owner's machine |
-| `stagenet` | The command-line tool: a new wallet synchronises with a public stagenet node through Tor. Put aside with stagenet; no part of a run. | The owner's machine |
-| `bridges` | Tor through obfs4 and Snowflake bridges, through obfs4 again on the same files after Snowflake, a bridge that does not exist, and the tool synchronising through bridges. That last part is on stagenet and fails when its public nodes do not answer; it waits to be replaced. | The owner's machine |
+| `bridges` | Tor through obfs4 and Snowflake bridges, through obfs4 again on the same files after Snowflake, a bridge that does not exist, and a new, empty wallet on the main network synchronising through obfs4 bridges with one of the public nodes an app is built with. | The owner's machine |
 | `leaks` | The Rust tests of `offline` once more, with every network call of theirs recorded: none may name an address outside the machine. Needs the wallet library and `strace`; Linux only. | Any Linux machine with the wallet library |
 | `leaks-chain` | The same for the tests of `regtest`. Starts a Monero daemon, whose own calls are left out. | The owner's machine |
 | `fuzz` | The tests on made-up input once more, each for a minute and from a seed of this run's own. Uses the wallet library when it has been built. | Any machine; not hosted CI |
@@ -232,7 +233,7 @@ installs the cross compiler and builds the wallet library and the daemon
 for Windows (see `native/wallet_lib/README.md`). Then:
 
 ```bash
-./check.sh --windows offline regtest tor stagenet
+./check.sh --windows offline regtest tor
 ```
 
 The `bridges` level has no Windows form yet: there are no transport
@@ -274,7 +275,9 @@ minutes). Then:
 ```
 
 lints the Rust code for Android, builds the core as the library an app
-loads, and compiles every test without running one. The tests themselves
+loads, has a build of it with a test-only way around Tor refused
+(`no_test_features_in_a_release`, which the build of the package does
+too), and compiles every test without running one. The tests themselves
 run on Linux; that the same code behaves the same on a phone is seen only
 on a phone, from the app.
 
@@ -296,25 +299,21 @@ transport program is the Tor Project's lyrebird, built from source by
 does if it has not been run): its README says what is downloaded and how
 each download is checked. Copy it to a phone with a 64-bit ARM
 processor and Android 7 or later, and open it there; Android asks once
-whether apps may be installed from where the file was opened. Told
-nothing, the build is for stagenet, so that no app holds real money by
-an oversight; nobody tries that app any more, since stagenet is put
-aside.
+whether apps may be installed from where the file was opened.
 
-`VEIL_NETWORK=mainnet ./check.sh --android app` builds it for the main
-network, where the coins are real money. That is the build a step is
-tried with on a phone. Either way it is a
-build for trying, and Android is told so: the app for stagenet is
-`io.github.xmstarter.veil.stagenet`, "Veil stagenet", and the one for
-the main network `io.github.xmstarter.veil.preview`, "Veil preview". The
+The command is `VEIL_NETWORK=mainnet ./check.sh --android app`: the app
+is for the main network, where the coins are real money, and that has to
+be said. Told nothing, the level refuses: nothing makes such an app by
+default, and nothing is built for stagenet any more. It is the one
+package a step is tried with on a phone, a build for trying, and Android
+is told so: it is `io.github.xmstarter.veil.preview`, "Veil preview". The
 plain identifier and the plain name belong to the app the release step
 builds and signs. So a build for trying sits on a phone beside the
-released app and beside the other one, each with its own files, and
-cannot be installed over either: removing an app removes its wallet, and
-nobody should have to remove the app with their money in it to try a
-new build. The same variable in front of `./check.sh offline` decides
-which network the app for Linux at the end of that level is for; its
-wallets lie in a folder for each network.
+released app, each with its own files, and cannot be installed over it:
+removing an app removes its wallet, and nobody should have to remove the
+app with their money in it to try a new build. The same variable in
+front of `./check.sh offline` decides which network the app for Linux at
+the end of that level is for; nobody starts that app.
 
 The file is signed with a key Android's tools make on the machine that
 builds it. That is enough to install it on one's own phone; a second
@@ -509,7 +508,7 @@ Run every command from `native/`.
 | `native/veil_tor` | Embedded Tor client and loopback SOCKS listeners (Rust) | `cargo test -p veil_tor --lib -- --include-ignored` |
 | `native/veil_wallet` | Wallet operations on top of the Monero wallet library (Rust) | `cargo test -p veil_wallet --features regtest` with the library built |
 | `native/veil_core` | The wallet joined to Tor: the only way the app reaches a wallet (Rust) | `cargo test -p veil_core`, and `--features regtest` with the library built |
-| `native/veil_cli` | `veil`, a command-line wallet for trying the core on stagenet (Rust) | `cargo test -p veil_cli` with the library built |
+| `native/veil_cli` | `veil`, a command-line wallet that was for trying the core on stagenet; nothing is tried with it any more (Rust) | `cargo test -p veil_cli` with the library built |
 | `native/wallet_lib` | Pinned build of the Monero wallet library, Veil's patches to it, and the bindings generator | `native/wallet_lib/build.sh <dir> --with-daemon` |
 | `native/veil_test_guard` | Makes the tests that start Tor or a daemon fail at once on a CI runner | `cargo test -p veil_test_guard` |
 | `dart/veil_bridge` | The Dart side of the core: starts a session in the native library and reads its state | `dart test` there, after `cargo build -p veil_core` |

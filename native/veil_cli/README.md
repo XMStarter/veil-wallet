@@ -4,6 +4,11 @@
 Stagenet is a public test network whose coins have no value. The tool does
 not work on any other network, and nothing here is meant for real funds.
 
+Work for stagenet has ended (`docs/concept.md`, "Decided after the first
+release"), so nothing is tried with this tool any more. It is still
+compiled and its tests without a network still run; the two that went to
+stagenet through Tor are gone with the level that ran them.
+
 It is a thin shell over [`veil_core`](../veil_core). Every command that
 needs the network starts the embedded Tor client and talks to a stagenet
 node that is an onion service. The other commands open the wallet with no
@@ -92,10 +97,10 @@ the same wallet from `veil address --new`.
 | What | Needs | Run with |
 |---|---|---|
 | The command line; create, restore, addresses, the password, no overwriting; no Tor without a network command | The wallet library for all but the command line | `../check.sh offline` |
-| A new wallet synchronises on stagenet through Tor, and the result is saved | The wallet library and the Tor network | `../check.sh stagenet` |
-| A new wallet synchronises through obfs4 bridges | The same, and an obfs4 program | `../check.sh bridges` |
 
-The last two run on a machine you control and never in hosted CI.
+That a wallet synchronises through Tor, and through bridges, is tested on
+the core itself with an empty wallet on the main network
+(`veil_core/tests/network.rs`, `../check.sh tor` and `bridges`).
 
 ## Not done yet
 

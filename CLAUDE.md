@@ -1,10 +1,12 @@
 # Veil: instructions for Claude
 
 Veil is a hot Monero wallet for Android, on the Monero main network.
-The desktop (Windows, Linux) and the app for stagenet are put aside by
-the owner's decision of 29 November 2026: their code and scripts are in
-the repository, nothing runs them, and no work goes into them unless the
-owner says so (`docs/concept.md`, "Decided after the first release").
+By the owner's decisions of 29 November 2026 the desktop (Windows,
+Linux) is put aside and work for stagenet has ended altogether: what is
+left of either in the repository is run by nothing, no work goes into
+it unless the owner says so, and there is one package to build and try,
+the app for Android for the main network (`docs/concept.md`, "Decided
+after the first release").
 Read
 [docs/concept.md](docs/concept.md) before making product decisions,
 [docs/design.md](docs/design.md) before touching the interface, and
@@ -34,7 +36,8 @@ that cannot lose the user's funds.
   no fallback to a direct connection.
 - Do not add analytics, crash reporting, or third-party services.
 - Do not commit secrets, signing keys, or wallet files.
-- Do not use real funds in tests. Use a local chain or stagenet.
+- Do not use real funds in tests. Use a local chain; a test that goes to
+  the main network makes an empty wallet there and sends nothing.
 - Do not add settings that let the user weaken privacy defaults.
 - Do not make the test-only features (`regtest` in `veil_wallet`,
   `stand-in` in `veil_tor`) compile in an optimised build. They are ways
@@ -57,7 +60,7 @@ that cannot lose the user's funds.
 - A step of the build plan is done when the owner's acceptance run passes:
   the checks as Linux programs (`./accept.sh`) and the app on the owner's
   phone, built for the main network. Do not ask for a run as Windows
-  programs, for a build for stagenet, or for the `stagenet` level.
+  programs or for anything on stagenet.
   Ask for that run at the end of a step, not after every commit.
 - Run the tests before committing and report failures as they are.
 - When behaviour changes, update the documents in `docs/` in the same change.
@@ -86,11 +89,12 @@ that cannot lose the user's funds.
     those tests run only where the wallet library is built, so not in
     hosted CI.
   - `veil_cli`: `veil`, the command-line wallet on stagenet. Stagenet
-    only; do not add another network to it. Put aside with stagenet: it
-    is compiled and tested offline, and nothing is tried with it. The
-    app is built for stagenet too unless `VEIL_NETWORK=mainnet` stands
-    in front of `check.sh`, which is how a build for the phone is made;
-    no test, script or default may make it the main network's.
+    only; do not add another network to it. Work for stagenet has
+    ended, so nothing is tried with it: it is compiled and tested
+    offline, and its two tests on stagenet are gone. The app for Android
+    is built for the main network and only when that is said
+    (`VEIL_NETWORK=mainnet` in front of `check.sh`); no test, script or
+    default may make an app the main network's.
   - `wallet_lib`: pinned build script for the wallet library, Veil's
     patches to it, and the bindings generator. After changing a patch, run
     `build.sh` again and regenerate the bindings. It builds at one path
@@ -120,20 +124,22 @@ that cannot lose the user's funds.
     from outside (`fuzz.rs`); such a test has `made_up` in its name, and
     a new reader of outside input gets one.
   - `check.sh`: the checks by level (`offline`, `regtest`, `tor`,
-    `stagenet`, `bridges`, `leaks` and `leaks-chain`, which run the
+    `bridges`, `leaks` and `leaks-chain`, which run the
     tests of the first two with every network call recorded, and `fuzz`,
     which runs the tests on made-up input for a minute each from a seed
     of the run's own) with a log;
     `setup` prepares a machine;
     `daemons` is a diagnosis of the test daemon, not a check. With
     `--windows` in front, the levels are built for Windows on Linux and run
-    as Windows programs through WSL; that and the `stagenet` level are
+    as Windows programs through WSL; that is
     put aside and no part of a run. With `--android` in front there are
     four: `ndk` installs the pinned Android NDK, `setup` adds the Android
     SDK, the wallet library and the transport program for Android,
-    `offline` lints and builds for Android and runs nothing, and `app`
+    `offline` lints and builds for Android and runs nothing, and `app`,
+    which wants `VEIL_NETWORK=mainnet` in front too and refuses without,
     builds the app as an APK with the core, the wallet library and the
-    transport program inside. `release`, which wants
+    transport program inside. Both have a build of the core with a
+    test-only feature refused. `release`, which wants
     `VEIL_NETWORK=mainnet` in front and a checkout without changes,
     builds the app under its plain identifier and name and leaves the
     package without a signature.
@@ -1728,31 +1734,50 @@ itself, the damaged heap seen twice as Windows programs, and the bridge
 in the tests' list that the Tor Project no longer serves.
 After the release the owner decided, on 29 November 2026, what the work
 on the next release goes by: the desktop is put aside, because it takes
-too much for now, and so is the app for stagenet, because stagenet works
-unreliably; the work goes into Veil for Android on the main network.
-`docs/concept.md` has it under "Decided after the first release", with
-what stays: the tests as Linux programs, which is where the core is
-tested at all, a build that is told nothing being for stagenet, and no
-real funds in tests. Changed with it: `accept.sh` runs the checks as
-Linux programs and nothing else unless `--windows` or `--app` is given
-(tried in a cloud session against a stand-in for `check.sh`), and
-`native.yml` has its Linux job only, which has not run since the change.
-Not changed: `check.sh`, whose `--windows` and `stagenet` still do what
-they did; the `offline` level still builds the app for Linux where
-Flutter is; and the `bridges` level still ends with the command-line
-tool synchronising on stagenet through bridges, which will fail when the
-stagenet nodes do not answer and waits to be replaced by an empty wallet
-on the main network. A build to try on the phone is
-`VEIL_NETWORK=mainnet ./check.sh --android app`, "Veil preview", beside
-the released app; a payment tried there is made with real coins. The
+too much for now; work for stagenet ends altogether, because stagenet
+works unreliably, and there is one package; the work goes into Veil for
+Android on the main network. `docs/concept.md` has it under "Decided
+after the first release", with what stays: the tests as Linux programs,
+which is where the core is tested at all, the network of an app having
+to be said when it is built, and no real funds in tests. Changed with
+it, in two commits. `accept.sh` runs the checks as Linux programs and
+nothing else unless `--windows` or `--app` is given (tried in a cloud
+session against a stand-in for `check.sh`). `native.yml` has its Linux
+job only, which has not run since the change. `check.sh` has no
+`stagenet` level any more, and the two tests of the command-line tool
+that went to stagenet are deleted. `--android app` refuses unless
+`VEIL_NETWORK=mainnet` stands in front, so the one package to try on the
+phone is "Veil preview", beside the released app, and a payment tried
+there is made with real coins; `twice.sh` says the main network for the
+package it builds twice. The `bridges` level ends with a new test of the
+core, `a_new_wallet_synchronises_through_bridges` in
+`veil_core/tests/network.rs`: an empty wallet on the main network
+through the four obfs4 lines, going through the public nodes up to three
+times; the `tor` level leaves that test out by its name. It compiles and
+has not run: it needs Tor. And the step that has a build with a
+test-only feature refused (`no_test_features_in_a_release`), which ran
+only after a build of the core for the desktop and so had left hosted CI
+with the Windows job, now runs for whatever the level builds for: in
+`--android offline`, which hosted CI runs on every pull request, and in
+`--android app` and `release` before the libraries are put into the
+package. In a cloud session `./check.sh --android offline` passed with
+it, all three builds refused for the reason they should be, and the
+core's library was the same file byte for byte when built again
+afterwards; `--android app` was tried only as far as its refusal without
+the main network, since the wallet library for Android was not built in
+that session, so a package built with the new step has not been seen.
+The `offline` level passed on both commits there without the wallet
+library and without Flutter, so the Rust code only. Not changed: the
+`offline` level still builds the app for Linux where Flutter is, for
+stagenet where nothing is said; `--windows` does what it did, and the
 code for Windows is no longer compiled by anything, so it may stop
-compiling unseen. Seen on the way and not changed: the step that has a
-build with a test-only feature refused (`no_test_features_in_a_release`)
-runs after the core is built for an app for the desktop only, so with
-the Windows job gone hosted CI no longer runs it; the owner's `offline`
-level still does, and the build for Android never did. What the release after 0.1.0 contains has not been
-said. The offline level passed on that change in a cloud session
-without the wallet library and without Flutter, so the Rust code only.
+compiling unseen. Still in the code and built by nothing on purpose: the
+name of stagenet in the core and the app (the start request, the list of
+nodes, the wallet's folder, the identifier on Android, the words on the
+screens) and the command-line tool; taking them out is a task of its
+own, which the owner has not asked for. What the release after 0.1.0
+contains has not been said: nothing on this branch changes the app
+itself.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

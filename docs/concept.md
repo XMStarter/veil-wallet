@@ -3,8 +3,8 @@
 Veil is a hot Monero wallet for Android. This document describes what it
 does, how it protects the user, and how it is built. It was planned for the
 desktop as well, and an app for Windows and Linux is in the code; the
-desktop is put aside, and so is the app for the Monero test network,
-stagenet ("Decided after the first release").
+desktop is put aside, and work for the Monero test network, stagenet,
+has ended ("Decided after the first release").
 
 ## Idea
 
@@ -409,8 +409,8 @@ in them; step 7 is what holds since.
       release for Windows is put off.
 7. **Android, the main network.** Since the first release the work goes
    into the app that is released: Veil for Android on the main network.
-   The desktop and the app for stagenet are put aside ("Decided after the
-   first release"). A change is accepted by the checks as Linux programs
+   The desktop is put aside and work for stagenet has ended ("Decided
+   after the first release"). A change is accepted by the checks as Linux programs
    on the owner's machine and by the app on the owner's phone, and a
    release is made in the order of [development.md](development.md),
    "Making a release". What the release after 0.1.0 contains is the
@@ -529,26 +529,32 @@ after 0.1.0 began.
   What is not put aside, because it is not the desktop app: the tests
   run as Linux programs. Nothing built for Android can be run on a
   desktop, so Linux is where the core is tested at all.
-- **The app for stagenet is put aside**, because stagenet works
-  unreliably; that is the owner's reason. By the notes: of the four
+- **Work for stagenet has ended**, because stagenet works unreliably;
+  that is the owner's reason, and the owner's word is that it ends
+  altogether and that there is one package. By the notes: of the four
   public stagenet nodes two once did not answer, and the two public
   faucets stopped serving, so an app on stagenet showed faults that
-  were the test network's. No app for stagenet is built for trying any
-  more: a build for trying is the one for the main network, "Veil
-  preview", which stands beside the released app on a phone. What that
-  costs: a payment tried by hand on a phone is made with real coins, in
-  small amounts, by the owner. The command-line tool, which knows
-  stagenet only, is put aside with it: it is still compiled and tested
-  without a network, and the `stagenet` level is no part of a run. The
-  `bridges` level still ends with the tool synchronising on stagenet
-  through bridges and will fail when the stagenet nodes do not answer;
-  that part waits to be replaced by an empty wallet on the main
-  network.
-- **What does not change with either.** A build that is told nothing is
-  still for stagenet, and so are the tests, so that no app holds real
-  money by an oversight. No test uses real funds: payments in tests are
-  made on a private chain, and the one test that goes to the main
-  network makes an empty wallet there and sends nothing.
+  were the test network's. Nothing is built, tried or tested on stagenet
+  any more. There is one package to try, the app for Android for the
+  main network, "Veil preview", which stands beside the released app on
+  a phone; `check.sh` builds no app for Android unless it is told the
+  main network. What that costs: a payment tried by hand on a phone is
+  made with real coins, in small amounts, by the owner. The `stagenet`
+  level is gone, with the two tests of the command-line tool that went
+  to stagenet, and the `bridges` level ends with a new, empty wallet on
+  the main network synchronising through bridges instead. What is left
+  in the code, and does nothing unless somebody builds it on purpose:
+  the core and the app still know the name of the network, with its
+  list of nodes, its folder and its identifier on Android; and the
+  command-line tool, which knows stagenet only, is still compiled and
+  tested without a network. Taking those out is a change to the core
+  and its tests, and a task of its own.
+- **What does not change with either.** Which network an app is for has
+  to be said when it is built: nothing makes an app for the main network
+  by default, and the app's tests are built as they always were, for no
+  real network. No test uses real funds: payments in tests are made on a
+  private chain, and the tests that go to the main network make an empty
+  wallet there and send nothing.
 
 ## Open decisions
 
