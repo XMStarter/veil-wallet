@@ -130,7 +130,13 @@ class _HomeScreenState extends State<HomeScreen> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _balance(text, state),
+                // Drawn again when the price changes, not only when the
+                // wallet does.
+                ValueListenableBuilder<String?>(
+                  valueListenable: widget.backend.usdRate,
+                  builder: (context, rate, _) =>
+                      _balance(text, state, UsdRate.read(rate)),
+                ),
                 const SizedBox(height: 20),
                 _status(text, state),
                 if (state.notSaved != null) ...[
@@ -196,8 +202,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// The balance. A tap hides every amount on the screen, another shows
-  /// them again.
-  Widget _balance(AppLocalizations text, SessionState state) {
+  /// them again. With a price, [rate], one quiet line under the balance
+  /// says what it is worth in dollars; a balance of nothing is worth
+  /// nothing and does not say so.
+  Widget _balance(AppLocalizations text, SessionState state, UsdRate? rate) {
+    final worth = rate?.cents(state.balanceTotal);
+    final inDollars = worth == null || worth == BigInt.zero
+        ? null
+        : text.activityUsd(usdWritten(worth, text.localeName));
     return Semantics(
       button: true,
       label: _hidden ? text.homeBalanceShow : text.homeBalanceHide,
@@ -227,7 +239,18 @@ class _HomeScreenState extends State<HomeScreen> {
                   maxLines: 1,
                 ),
               ),
-              const SizedBox(height: 4),
+              if (inDollars != null) ...[
+                Text(
+                  inDollars,
+                  key: const Key('balance in dollars'),
+                  style: VeilText.body.copyWith(
+                    color: VeilPalette.of(context).muted,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+              ] else
+                const SizedBox(height: 4),
               Text(
                 text.homeAvailable(state.balanceUnlocked),
                 style: VeilText.secondaryIn(context),

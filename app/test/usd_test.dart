@@ -125,6 +125,11 @@ void main() {
     expect(find.text(r'≈ $22.98'), findsOneWidget);
     expect(find.text(r'≈ $282.76'), findsOneWidget);
     expect(find.text("In dollars at today's rate."), findsOneWidget);
+    // And the balance, in one line under it.
+    expect(
+      tester.widget<Text>(find.byKey(const Key('balance in dollars'))).data,
+      r'≈ $2,174.78',
+    );
     // The amounts in XMR are still there, as they were.
     expect(find.text('+12.50'), findsOneWidget);
     expect(find.text('−0.15'), findsOneWidget);
@@ -135,6 +140,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(r'≈ $2,500.00'), findsOneWidget);
     expect(find.text(r'≈ $1,915.00'), findsNothing);
+    expect(find.text(r'≈ $2,839.14'), findsOneWidget);
+  });
+
+  testWidgets('the balance says its dollars quietly: under the XMR, above what '
+      'is available, in the muted colour, and not at all when it is nothing', (
+    tester,
+  ) async {
+    final backend = await openHome(tester, 'ru');
+    backend.usdRate.value = '153.20';
+    await tester.pumpAndSettle();
+    final dollars = find.byKey(const Key('balance in dollars'));
+    expect(plain(tester.widget<Text>(dollars).data!), '≈ 2 174,78 \$');
+    final total = tester.getRect(find.text('14.195678901234 XMR'));
+    final line = tester.getRect(dollars);
+    final available = tester.getRect(find.textContaining('Доступно'));
+    expect(line.top, greaterThanOrEqualTo(total.bottom));
+    expect(available.top, greaterThanOrEqualTo(line.bottom));
+    // Smaller than the balance by far, and not in ink.
+    final style = tester.widget<Text>(dollars).style!;
+    expect(style.fontSize, lessThan(20));
+    expect(
+      style.color,
+      isNot(tester.widget<Text>(find.text('14.195678901234 XMR')).style!.color),
+    );
+
+    backend.report(
+      total: '0.00',
+      unlocked: '0.00',
+      locked: '0.00',
+      history: [],
+    );
+    await tester.pumpAndSettle();
+    expect(dollars, findsNothing);
+    expect(find.textContaining('≈'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('and in Russian, as Russian writes money', (tester) async {
@@ -172,7 +212,7 @@ void main() {
     final backend = await openHome(tester, 'en');
     backend.usdRate.value = '153.20';
     await tester.pumpAndSettle();
-    expect(find.textContaining('≈'), findsNWidgets(3));
+    expect(find.textContaining('≈'), findsNWidgets(4));
 
     await tester.tap(find.text('14.195678901234 XMR'));
     await tester.pumpAndSettle();
@@ -183,7 +223,7 @@ void main() {
 
     await tester.tap(find.text('Balance hidden'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('≈'), findsNWidgets(3));
+    expect(find.textContaining('≈'), findsNWidgets(4));
   });
 
   testWidgets('a wallet without payments says nothing about dollars', (
@@ -222,7 +262,8 @@ void main() {
         )
         ..usdRate.value = '98765.4321';
       await tester.pumpAndSettle();
-      expect(find.textContaining('≈'), findsNWidgets(2));
+      // The two payments, and the balance.
+      expect(find.textContaining('≈'), findsNWidgets(3));
       expect(tester.takeException(), isNull);
     });
   }

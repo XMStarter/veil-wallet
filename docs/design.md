@@ -115,7 +115,10 @@ runtime.
    to be asked for by date. Hidden amounts are hidden in dollars too, and
    without a price no dollar is named. Nothing tells the app a price
    yet: no source of one is decided, so a real app shows none of this.
-   The balance is not said in dollars.
+   The balance says its dollars too, in one line right under it, in the
+   muted colour and the size of body text, so that the balance in XMR
+   stays the one large thing; a balance of nothing does not say that it
+   is worth nothing.
 4. **Receive.** QR code, the number of the address, the address itself,
    Copy, and a way to ask for a new address. On a phone also Share, which
    hands the address to another app; a desktop has nothing to share into.
