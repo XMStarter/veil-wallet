@@ -769,11 +769,6 @@ fn run(
             Err(problem) => shared.update(|state| state.last_problem = Some(problem)),
         }
     }
-    // The node that carried the last synchronisation of an earlier session
-    // is asked first, if it is among the nodes in force.
-    if let Some(last) = remembered_node(&core) {
-        start_with(&mut nodes, &last);
-    }
     let rebuilt = core.was_rebuilt_from_keys();
     // A wallet opened from its keys alone has lost what its data file
     // held besides the chain, the user's own nodes among it. It does not
@@ -1209,27 +1204,6 @@ fn own_nodes(core: &Core) -> Vec<OnionNode> {
         .unwrap_or_default()
 }
 
-/// Where the wallet keeps the node that carried its last synchronisation
-/// to the end: in its data file, as `host.onion:port`. The session after
-/// this one begins with it, where it would otherwise begin with the head
-/// of the list every time and wait for a node that is down every time.
-const SYNC_NODE_NOTE: &str = "veil.sync_node";
-
-/// The node on record as the one that last carried a synchronisation;
-/// none if there is no record or it cannot be read as a node.
-fn remembered_node(core: &Core) -> Option<OnionNode> {
-    core.note(SYNC_NODE_NOTE).ok()?.parse().ok()
-}
-
-/// Puts `node` on record as the one that last carried a synchronisation,
-/// if it is not already. A failure costs the next session a moment and
-/// nothing else, so it is not reported.
-fn remember_node(core: &mut Core, node: &OnionNode) {
-    if remembered_node(core).as_ref() != Some(node) {
-        let _ = core.set_note(SYNC_NODE_NOTE, &node.to_string());
-    }
-}
-
 /// Turns `nodes` so that it begins with `node`, keeping the order they
 /// follow each other in: those before it go to the end, as the ones that
 /// did not carry the last synchronisation. A node that is not among them
@@ -1391,11 +1365,6 @@ fn sync(
     let tor = core.tor_status();
     let seen = Seen::of(core);
     let finished = outcome.is_ok();
-    if finished {
-        // For the next session, which begins with this node; the save
-        // below writes it.
-        remember_node(core, &node);
-    }
     shared.update(|state| {
         seen.show(state);
         state.tor = tor;

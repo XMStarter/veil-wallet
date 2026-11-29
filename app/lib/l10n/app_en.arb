@@ -122,7 +122,7 @@
   "paymentCopy": "Copy the ID",
   "paymentCopied": "The ID is in the clipboard. It is taken out again in a minute.",
   "paymentCopyFailed": "The ID could not be copied.",
-  "paymentLookup": "A website that is asked about this ID learns which transaction you are interested in.",
+  "paymentLookup": "Looking at a payment here tells nobody anything about it. A block explorer learns which transaction you are interested in only if you copy this ID and look it up there yourself.",
   "paymentNoPayee": "The wallet does not show whom a payment went to: restored from its recovery phrase, it would not know that itself.",
   "paymentHidden": "Amounts are hidden",
   "activityUsd": "≈ {amount}",

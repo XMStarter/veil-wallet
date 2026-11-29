@@ -323,7 +323,8 @@ class _HomeScreenState extends State<HomeScreen> {
     SessionState state,
     UsdRate? rate,
   ) {
-    final latest = state.history.reversed.take(_recent).toList();
+    final listed = paymentsListed(state.history);
+    final latest = listed.reversed.take(_recent).toList();
     // Amounts that are hidden are hidden in dollars too.
     final inDollars = _hidden.value ? null : rate;
     return [
@@ -363,7 +364,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const Divider(),
       ],
       // Only where the journal has something this screen does not.
-      if (state.history.length > _recent)
+      if (listed.length > _recent)
         SizedBox(
           width: double.infinity,
           child: TextButton(
@@ -383,7 +384,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  text.journalCount(state.history.length),
+                  text.journalCount(listed.length),
                   // Plain words under the button's label: not spaced out
                   // as the label is.
                   style: VeilText.secondaryIn(context)

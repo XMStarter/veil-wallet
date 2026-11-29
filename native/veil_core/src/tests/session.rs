@@ -616,66 +616,6 @@ fn a_session_begins_with_the_first_node_that_is_there() {
     assert_eq!(session.close().phase, Phase::Closed);
 }
 
-/// The node that carried the last synchronisation is on record in the
-/// wallet, and the session after that one begins with it, wherever it
-/// stands in the list. Here the record is put there by hand; that a
-/// session writes it takes a synchronisation that ends, which is shown
-/// on a private chain.
-#[test]
-fn a_session_begins_with_the_node_that_synchronised_last() {
-    let dir = TempDir::new("session-remembered");
-    let Some(config) = config(&dir, "w") else {
-        return;
-    };
-    let stand_in = StandIn::start().unwrap();
-    let first = FakeNode::start_slow(4_000_000, SLOW);
-    let second = FakeNode::start_slow(4_000_000, SLOW);
-    stand_in.route(SYNC_HOST, SYNC_PORT, first.port());
-    stand_in.route(BROADCAST_HOST, BROADCAST_PORT, second.port());
-    let with_note = |source: WalletSource, note: &'static str| -> Session {
-        let transport = stand_in.clone();
-        let hooks = Hooks {
-            transport: Box::new(move |_| Ok(Box::new(transport) as Box<dyn Transport>)),
-            wallet: Box::new(move |wallet| {
-                wallet.set_note("veil.sync_node", note).unwrap();
-            }),
-            save_every: crate::session::SAVE_EVERY,
-            silent_for: crate::SILENT_FOR,
-            send_settles_after: crate::session::SEND_SETTLES_AFTER,
-            price_pace: crate::prices::PACE,
-        };
-        Session::start_with(config.clone(), source, PASSWORD, hooks)
-    };
-
-    // The second node of the list is the one on record.
-    let record = format!("{BROADCAST_HOST}:{BROADCAST_PORT}");
-    let session = with_note(WalletSource::Create, record.leak());
-    assert_eq!(opened(&session).phase, Phase::Ready);
-    session.sync();
-    let asked = (0..600).any(|_| {
-        std::thread::sleep(Duration::from_millis(50));
-        asked_for_blocks(&second)
-    });
-    assert!(asked, "the node on record was never asked for blocks");
-    assert!(first.asked().is_empty(), "{:?}", first.asked());
-    assert_eq!(session.close().phase, Phase::Closed);
-
-    // A record that is no node, or a node that is not among those in
-    // force, changes nothing: the list is gone through as it stands.
-    for nonsense in ["", "somewhere", "example.com:18081"] {
-        let before = first.asked().len();
-        let session = with_note(WalletSource::Open, nonsense);
-        assert_eq!(opened(&session).phase, Phase::Ready, "{nonsense:?}");
-        session.sync();
-        let asked = (0..600).any(|_| {
-            std::thread::sleep(Duration::from_millis(50));
-            first.asked().len() > before
-        });
-        assert!(asked, "{nonsense:?}: the first node was not asked");
-        assert_eq!(session.close().phase, Phase::Closed);
-    }
-}
-
 /// A node that stops talking in the middle does not hold a session for
 /// the minutes the wallet library would wait: the session is told how
 /// long a node may be silent, and goes on to the next.
@@ -1826,7 +1766,7 @@ mod on_a_private_chain {
         );
 
         // --- The same wallet in a new session -------------------------------
-        let session = start_on_chain(config.clone(), &stand_in, WalletSource::Open);
+        let session = start_on_chain(config, &stand_in, WalletSource::Open);
         let state = opened(&session);
         assert_eq!(state.phase, Phase::Ready, "{state:#?}");
         assert_eq!(state.balance.total, in_the_end);
@@ -1903,29 +1843,6 @@ mod on_a_private_chain {
         assert_eq!(state.tor.state, State::Ready, "{state:#?}");
         assert_eq!(state.balance.total, in_the_end);
         assert_eq!(outgoing(&state), 3);
-        assert_eq!(session.close().phase, Phase::Closed);
-
-        // --- The node that worked is on record in the wallet -----------------
-        // The first node of the list is back. The next session all the
-        // same begins with the node the last one synchronised with: the
-        // wallet has it on record, and nothing is asked of the other.
-        stand_in.route(SYNC_HOST, SYNC_PORT, daemon.rpc_port());
-        let session = start_on_chain(config, &stand_in, WalletSource::Open);
-        assert_eq!(opened(&session).phase, Phase::Ready);
-        stand_in.clear_requests();
-        let state = synchronised(&session);
-        assert_eq!(
-            state.node,
-            Some(OnionNode::new(BROADCAST_HOST, BROADCAST_PORT).unwrap())
-        );
-        let requests = stand_in.requests();
-        assert!(!requests.is_empty());
-        assert!(
-            requests
-                .iter()
-                .all(|request| request.host == BROADCAST_HOST),
-            "{requests:?}"
-        );
         assert_eq!(session.close().phase, Phase::Closed);
     }
 }

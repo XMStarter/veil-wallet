@@ -53,3 +53,8 @@ String xmrShown(String exact) {
   }
   return '${shown ~/ one}.$places';
 }
+
+/// Whether [exact], an amount as the core writes it, is no money at all:
+/// `0.00`. What cannot be read as an amount is not said to be nothing.
+bool isNoAmount(String exact) =>
+    _amountWritten.hasMatch(exact) && !exact.contains(RegExp('[1-9]'));

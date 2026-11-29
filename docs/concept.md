@@ -51,12 +51,12 @@ if, at build time, Arti cannot run bridges on Android.
   node on the list whether it is there and whether it agrees with the
   others about where the chain ends. The app puts the list in an order
   made anew, at random, each time a wallet is opened, so that no node is
-  everybody's first. A wallet then begins with the node it synchronised
-  with the last time, which it keeps on record, encrypted with the rest
-  of its data; before it kept that record it began with whichever node
-  the order of the day put first, and so with another operator most
-  days, which one operator following a wallet from session to session
-  is the price of. Before its first synchronisation after
+  everybody's first and a wallet goes to another operator most days.
+  Which node a wallet synchronised with is not kept from one opening to
+  the next: for one day, on 29 November 2026, a build for trying kept
+  it, and the owner took that out again, because one operator would
+  then have seen a wallet session after session. Before its first
+  synchronisation after
   being opened, and after one that failed, it asks all nodes of the list
   at once whether they are there, by a connection through Tor that is
   closed again with nothing sent, and begins with the first in the list
@@ -631,8 +631,19 @@ after 0.1.0 began.
   the core does not report it, and a wallet restored from its phrase
   does not know it. What the identifier costs: whoever is given it, a
   website that looks transactions up included, learns which transaction
-  the user is interested in, and the screen says so. A filter and a
-  search are not made.
+  the user is interested in only when the user takes it there, and the
+  screen says both: that looking at a payment in the wallet tells
+  nobody anything, and what copying its identifier to a block explorer
+  tells that website. A filter and a search are not made.
+  One kind of entry is left out of the lists, by the owner's word of
+  the same day that fees are not to stand there as entries of their
+  own: a transaction that paid nobody but the wallet itself, which the
+  wallet library reports as having gone out with an amount of nothing
+  wherever the wallet looking at it did not make it, after a restore or
+  with the same wallet open in another app. Its fee is taken off the
+  balance all the same, and no entry of a list then accounts for it.
+  That reading of the owner's word was the session's, made from the
+  code and not from what the owner saw on the phone.
   Nothing is done for restoring the journal from the chain, and nothing
   needs to be: the history is not kept apart from the wallet. A wallet
   restored from its phrase scans the chain from its creation date, and

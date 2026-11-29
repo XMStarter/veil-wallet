@@ -109,10 +109,8 @@ that cannot lose the user's funds.
     tests need no wallet library and stand a few lines of test code on
     loopback in each source's place. A synchronisation: the session
     asks all nodes at once whether they are there before the first one
-    and after one that failed (`Core::first_to_answer`), begins with the
-    node the wallet has on record as the last that worked
-    (`veil.sync_node`), leaves a node that has said nothing for forty
-    seconds (`SILENT_FOR`, `refresh_watched`), saves every ten minutes
+    and after one that failed (`Core::first_to_answer`), leaves a node
+    that has said nothing for forty seconds (`SILENT_FOR`, `refresh_watched`), saves every ten minutes
     of a scan, and goes on after a stop without pointing the wallet at
     its node anew.
   - `veil_cli`: `veil`, the command-line wallet on stagenet. Stagenet
@@ -2086,6 +2084,40 @@ screen of one payment, the three steps a synchronisation says, and the
 changes for a faster synchronisation together. The package of
 `b79bbba` is to be left aside. Nothing of `969556f` has been on a
 phone, on a private chain or at the `tor` level.
+Three things were then changed on the owner's word, with no package
+built, which the owner said to leave. The node a wallet synchronised
+with is no longer kept from one session to the next. The session had
+told the owner that the list of nodes is tried as written, so that its
+first node cost every opening twenty seconds when it was down; that is
+so for the tests of the `tor` level only. The app puts the list in a
+random order each time (`candidates`), which the concept said and the
+session's change had taken out of it. Kept across sessions, one
+operator would have seen a wallet session after session, and with all
+nodes asked at once there was little time left to save by it. A wallet
+that was opened with the package of `969556f` has the note
+`veil.sync_node` in its data file; nothing reads it any more. The
+notice on the screen of one payment now says first that looking at a
+payment in the wallet tells nobody anything about it, and then that a
+block explorer learns which transaction the user is interested in only
+if the user copies the identifier there; the owner found the first
+wording unclear. And the owner said that fees are not to be recorded as
+entries of their own, and did not say what was seen. Nothing in the
+app lists a fee as an entry. What the session found that fits: the
+wallet library reports a transaction that paid nobody but the wallet
+itself as having gone out with an amount of nothing wherever the wallet
+that looks at it did not make it, after a restore or with the same
+wallet in another app (`transaction_history.cpp`: what went in, less
+the change, less the fee), and such an entry stood in the lists as
+"Sent 0.00" with nothing to it but its fee. Home and the journal leave
+those out now (`paymentsListed` in `app/lib/widgets/activity_row.dart`),
+and the journal counts what it lists. The fee still comes off the
+balance, and no entry accounts for it. That this is what the owner
+meant is the session's reading and waits for the owner's word; the
+line "Network fee" on the screen of one payment is left as it was. In a
+cloud session the `offline` level passed on these changes, 80 tests of
+`veil_core` and 217 of the app, and `./check.sh --android offline`
+passed. Not run: anything on a private chain or at the `tor` level, and
+no package was built.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

@@ -62,7 +62,7 @@ class JournalScreen extends StatelessWidget {
   ) {
     // Amounts that are hidden are hidden in dollars too.
     final rate = hidden.value ? null : UsdRate.read(backend.usdRate.value);
-    final lines = _lines(text, state.history);
+    final lines = _lines(text, paymentsListed(state.history));
     return ListView.builder(
       // The first is what is said above the payments.
       itemCount: lines.length + 1,
@@ -114,7 +114,7 @@ class JournalScreen extends StatelessWidget {
     SessionState state,
     bool inDollars,
   ) {
-    final count = state.history.length;
+    final count = paymentsListed(state.history).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

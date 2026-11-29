@@ -114,6 +114,13 @@ void main() {
 
     // The identifier, in groups of four, whole.
     expect(find.text('TRANSACTION ID'), findsOneWidget);
+    // What looking at a payment gives away, which is nothing, comes
+    // before what copying its identifier somewhere else does.
+    expect(
+      find.textContaining('tells nobody anything about it'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('only if you copy this ID'), findsOneWidget);
     expect(shown('7c1e 90ab 44d2'), findsOneWidget);
     expect(shown('517e c3f9'), findsOneWidget);
     expect(find.bySemanticsLabel(sentId), findsOneWidget);

@@ -126,7 +126,10 @@ runtime.
    many blocks left, from the moment a node has answered, which is
    before the first blocks have come and can be minutes before on the
    main network; and synchronising, when it is level and finishing.
-   Recent activity is the latest five payments. Where the wallet has
+   Recent activity is the latest five payments. An entry that went out
+   and carried nothing, which is a transaction whose only cost was its
+   fee, is no payment and is listed neither here nor in the journal.
+   Where the wallet has
    more, a button of words under them, "All activity", with how many
    payments there are in plain words under its label, leads to the
    journal; with five payments or fewer there is no such button, since
@@ -181,8 +184,12 @@ runtime.
    transaction as an address is shown, in groups of four with its ends
    emphasised, and one outlined button that copies it; it is taken out
    of the clipboard a minute later, as an address is, and the screen
-   says so. A notice says that a website asked about the identifier
-   learns which transaction the asker is interested in. Under a payment
+   says so. A notice says that looking at a payment in the wallet
+   tells nobody anything about it, and that a block explorer learns
+   which transaction the user is interested in only if the user copies
+   the identifier and looks it up there; it was first worded as the
+   second half alone, which read as if the screen itself gave something
+   away. Under a payment
    that went out, in the secondary type: the wallet does not show whom
    it went to. Where amounts are hidden, the amount, its dollars and the
    fee are not shown and a line says that amounts are hidden; the rest

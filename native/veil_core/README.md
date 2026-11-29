@@ -100,12 +100,11 @@ What the session holds to, whatever the interface does:
   order for every synchronisation. Once one has carried a
   synchronisation to its end, the list is turned so that it comes first;
   the nodes before it, which did not answer, are tried again only when
-  it stops answering too. The wallet keeps that node on record
-  (`veil.sync_node`, a note in its data file), and the next session
-  turns its list the same way before it asks anybody. The app's list of
-  public nodes comes in a random order each time (`candidates`), so
-  without the record a wallet began with another node most days; with
-  it, one operator sees the wallet session after session.
+  it stops answering too. That holds for one session only, on purpose:
+  the app's list of public nodes comes in a random order each time
+  (`candidates`), so a wallet begins with another operator most days,
+  and a node kept from one session to the next would let one operator
+  see the wallet session after session.
 - **Nodes are asked at once whether they are there.** Before the first
   synchronisation of a session, and after one that failed, the session
   has Tor open a connection to every node of its list at the same time
@@ -300,7 +299,7 @@ node block until the node has answered.
 | Node names; Tor not ready; the wallet asks for its node by name through the sync listener only; no listeners, no connection; a web server is not a node | The wallet library for all but the first. No network: Tor is replaced by `veil_tor`'s stand-in. | `../check.sh offline` |
 | A connection cut in the middle of a synchronisation, with the node still there, with the node gone, and with the network gone from under Tor: what is reported, that the next node is tried, and that the wallet is unharmed. With the network gone: Tor is named from the next connection on, every node is still asked, a node that is down does not hide the network's return, and a session finds the return by itself. The node is a fake that knows its version and height and has no blocks | The wallet library. No network. | `../check.sh offline` |
 | The session: a new wallet, the same wallet opened again, a wrong password, a restore, a synchronisation that fails, the timer, the cap on addresses, a send that cannot be built, a damaged data file | The wallet library. No network. | `../check.sh offline` |
-| A node that stops talking is left for the next after as long as the core is told to wait, and one that only sends slowly is not hung up on. A synchronisation continued at once keeps its connection. The nodes asked at once whether they are there: which the list then begins with, that nothing is sent to any, and that nobody is asked while Tor is not ready. In the session: it begins with the first node that is there and with the node on record | The wallet library for all but the choice among answers. No network. | `../check.sh offline` |
+| A node that stops talking is left for the next after as long as the core is told to wait, and one that only sends slowly is not hung up on. A synchronisation continued at once keeps its connection. The nodes asked at once whether they are there: which the list then begins with, that nothing is sent to any, and that nobody is asked while Tor is not ready. In the session: it begins with the first node that is there | The wallet library for all but the choice among answers. No network. | `../check.sh offline` |
 | A synchronisation told to stop: no further node is asked, and it continues where it was. In the session: a command and closing do not wait for a synchronisation, which goes on afterwards; a send asked for meanwhile waits for its end. The nodes are fakes that take their time over a request for blocks | The wallet library. No network. | `../check.sh offline` |
 | The session: the password checked and changed, and the wallet opening with the new one only; the user's own nodes used at once, kept out of plain sight, used again by the next session, and taken back; a send left unknown by an earlier session taken up again | The wallet library. No network. | `../check.sh offline` |
 | Finding the programs bridges need among those installed, and bridges checked on their way in | No network | `../check.sh offline` |

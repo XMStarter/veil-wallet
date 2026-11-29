@@ -131,9 +131,10 @@ a wallet was made, from where the wallet starts scanning, and when it is
 online. Every public node on the list is connected to, with nothing
 sent, when a wallet is about to synchronise for the first time after
 being opened or after a failure, so each learns that some wallet came
-online then; the connections are Tor's and say no more. The wallet
-stays with the node it synchronised with last, across sessions, so that
-one node can follow a wallet from where each scan begins. See "Known to be weak" for what the node learns when a
+online then; the connections are Tor's and say no more. Which node a
+wallet synchronises with changes from one opening to the next, the list
+being put in a random order each time, so no one node sees all of a
+wallet's sessions as a rule. See "Known to be weak" for what the node learns when a
 transaction is built.
 
 **Somebody who gets hold of the device while the wallet is locked.** The
@@ -187,7 +188,7 @@ Each of these has a test on made-up input; `docs/development.md`,
 | The user | A recovery phrase | `app/lib/core/phrase.dart`, `veil_wallet/src/seed.rs`, then the wallet library |
 | The user | A node, bridge lines | `veil_core/src/node.rs`, `veil_tor/src/bridges.rs`, then Arti |
 | The disk | The app's settings file | `app/lib/core/settings.dart` |
-| The disk | The wallet's files | The wallet library. The notes Veil keeps in the data file (the user's nodes, the node last synchronised with, a send whose outcome is unknown) are read back in `veil_core/src/session.rs`. |
+| The disk | The wallet's files | The wallet library. The notes Veil keeps in the data file (the user's nodes, a send whose outcome is unknown) are read back in `veil_core/src/session.rs`. |
 | Any program on the machine | A SOCKS request to a listener | `tor-socksproto`, then `veil_tor/src/onion.rs` |
 | A Monero node, through Tor | Answers to the wallet's requests | The wallet library, entirely |
 | The Tor network | Everything Tor says | Arti, entirely |
@@ -257,7 +258,7 @@ in the app's own storage.
 | File | Holds | Readable without the password |
 |---|---|---|
 | `mainnet/wallet.keys`, `stagenet/wallet.keys` | The keys, in the folder of the network the app was built for | No: encrypted by the library |
-| `mainnet/wallet`, `stagenet/wallet` | The wallet's view of the chain, the user's own nodes, the node last synchronised with, a send whose outcome is unknown | No: encrypted by the library |
+| `mainnet/wallet`, `stagenet/wallet` | The wallet's view of the chain, the user's own nodes, a send whose outcome is unknown | No: encrypted by the library |
 | `mainnet/wallet.lock`, `stagenet/wallet.lock` | Nothing; marks an open wallet | Yes, and it says only that |
 | `settings.json` | Language, theme, auto-lock, bridge lines | Yes. Bridge lines are handed out one person at a time. |
 | `tor/state`, `tor/cache` | Arti's files: its guards, the network's directory | Yes. They show that Tor is used and through which first relays, not what for. Made private to the user on Unix. |
