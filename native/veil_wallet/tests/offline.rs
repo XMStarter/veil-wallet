@@ -487,15 +487,26 @@ fn the_start_height_given_at_creation_or_restore_is_kept_on_disk() {
     .unwrap();
     let dated = from_date.restore_height();
     assert!(dated > 3_000_000 && dated <= created_at, "{dated}");
-    // The phrase's date lies up to about a month before today, and a
-    // restore begins a month before that date; the new wallet begins a
-    // week before today. So the new wallet begins twenty-three days after
-    // its restore, plus the age of the phrase's date, at most a month. A
-    // day either way for rounding.
-    let days_between = (created_at - dated) / 720;
+    // A restore begins a month before the date inside the phrase, the new
+    // wallet a week before today, both reckoned by the library from the
+    // date at one block every two minutes. So the two lie twenty-three
+    // days apart, plus the age of the phrase's date, which Polyseed
+    // rounds down to a twelfth of a year counted from 1 November 2021
+    // (`EPOCH` and `TIME_STEP` in its source). Without the week the
+    // twenty-three days would be missing; a day either way is for the
+    // clock moving on while the test runs.
+    const POLYSEED_EPOCH: u64 = 1_635_768_000;
+    const POLYSEED_TIME_STEP: u64 = 2_629_746;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let date_age = (now - POLYSEED_EPOCH) % POLYSEED_TIME_STEP;
+    let expected = 23 * 720 + date_age / 120;
+    let apart = created_at - dated;
     assert!(
-        (22..=55).contains(&days_between),
-        "the new wallet begins {days_between} days after its restore"
+        apart.abs_diff(expected) <= 720,
+        "the new wallet begins {apart} blocks after its restore, where {expected} were expected"
     );
     from_date.close().unwrap();
     assert_eq!(reopened_height("16"), dated);

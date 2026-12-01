@@ -2128,11 +2128,15 @@ file once; on the main network `Wallet::create` now moves it a week
 back and has the library write the keys file again under the same
 password, as a new password does, keeping the month if that fails.
 Restoring and stagenet are as they were. The offline test of the start
-height holds that the new wallet begins 22 to 55 days after a restore
-from its own phrase and keeps that on disk, and the `tor` level fails
-when a wallet made that day begins more than two weeks back. At the
-time of the commit the Rust tests had passed without the wallet
-library; the tests with it had not run.
+height holds that the new wallet begins twenty-three days, plus the age
+of the date inside its phrase, after a restore from that phrase, to
+within a day, and keeps that on disk; without the week it fails (21,716
+blocks apart where 38,275 were expected). The `tor` level fails when a
+wallet made that day begins more than two weeks back. In a cloud session
+the `offline` level passed with the wallet library, which came out the
+same file as before (`2815398e3e401946`); without Flutter, so the app's
+steps did not run, and the app did not change. Not run: anything on a
+private chain or at the `tor` level, and no package was built.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
