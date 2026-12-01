@@ -16,6 +16,12 @@
 //! The one test with `through_bridges` in its name does the same with Tor
 //! reached through obfs4 bridges, and needs a program for obfs4 installed.
 //! It belongs to `../check.sh bridges`, and the `tor` level leaves it out.
+//!
+//! The one test with `candidate_nodes` in its name is no check: it asks
+//! every node of a list of candidates for the public list whether it is
+//! there, where its chain ends and how fast it serves blocks, and prints a
+//! table for the owner to choose from. It belongs to `../check.sh nodes`,
+//! and the `tor` level leaves it out.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -37,6 +43,19 @@ const BLOCKS_APART: u64 = 10;
 /// transactions, in one answer, so this is one answer or two of the size
 /// a wallet gets all day long.
 const BLOCKS_TO_TIME: u64 = 600;
+
+/// How many of the newest blocks each candidate is asked for when it is
+/// timed: about five megabytes, one answer, so that a list of a hundred
+/// candidates is measured within an hour or two.
+const BLOCKS_TO_MEASURE: u64 = 100;
+/// How many candidates are asked at once whether they are there, and how
+/// often those that said nothing are asked again. All of a hundred at once
+/// on a Tor that has just started is more than it answers in time.
+const ASK_IN_GROUPS_OF: usize = 10;
+const ASKING_ROUNDS: usize = 3;
+/// How long apart two candidates may have been asked where their chain
+/// ends to be held against each other: a block comes every two minutes.
+const HEIGHTS_COMPARED_WITHIN: Duration = Duration::from_secs(180);
 
 const BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(300);
 /// How many of the newest blocks the test wallet scans.
@@ -586,4 +605,324 @@ fn how_fast_each_public_node_serves_blocks() {
         nodes.len()
     );
     assert_ne!(served, 0, "no public node served blocks through Tor");
+}
+
+/// The candidates `../check.sh nodes` measures: those in
+/// `tests/node-candidates.txt`, or in the file `VEIL_NODE_CANDIDATES`
+/// names, and the app's own, each once, with whether it is the app's.
+fn candidates_to_measure() -> Vec<(OnionNode, bool)> {
+    let file = std::env::var_os("VEIL_NODE_CANDIDATES")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/node-candidates.txt")
+        });
+    let text = std::fs::read_to_string(&file)
+        .unwrap_or_else(|error| panic!("{} cannot be read: {error}", file.display()));
+    let ours = veil_core::public_nodes(Network::Mainnet);
+    let mut list: Vec<(OnionNode, bool)> = ours.iter().map(|node| (node.clone(), true)).collect();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let node: OnionNode = line
+            .parse()
+            .unwrap_or_else(|_| panic!("{}: not host.onion:port: {line}", file.display()));
+        if !list.iter().any(|(listed, _)| *listed == node) {
+            list.push((node, false));
+        }
+    }
+    list
+}
+
+/// The list `../check.sh nodes` goes by can be read, names every node
+/// once, and begins with the app's own. Needs no network.
+#[test]
+fn the_list_of_candidates_is_read() {
+    let list = candidates_to_measure();
+    let ours = veil_core::public_nodes(Network::Mainnet);
+    assert!(list.len() > ours.len() + 50, "{} candidates", list.len());
+    for (position, (node, is_ours)) in list.iter().enumerate() {
+        assert_eq!(*is_ours, position < ours.len(), "{node}");
+        assert_eq!(
+            list.iter().filter(|(other, _)| other == node).count(),
+            1,
+            "{node} is listed twice"
+        );
+    }
+}
+
+/// A new, empty wallet on the main network in `wallet_dir`, joined to a Tor
+/// that keeps what it learns in `tor_root`, so that a Tor started there
+/// again is ready in seconds.
+fn core_on_shared_tor(
+    lib: &WalletLibrary,
+    tor_root: &std::path::Path,
+    wallet_dir: &std::path::Path,
+    nodes: Nodes,
+) -> Core {
+    let _ = std::fs::remove_dir_all(wallet_dir);
+    std::fs::create_dir_all(wallet_dir).unwrap();
+    let tor = TorService::start(TorConfig {
+        state_dir: tor_root.join("tor-state"),
+        cache_dir: tor_root.join("tor-cache"),
+        bridges: Bridges::none(),
+    })
+    .expect("Tor starts");
+    let (wallet, _) = Wallet::create(
+        lib,
+        &wallet_dir.join("wallet"),
+        "not a real wallet",
+        Network::Mainnet,
+    )
+    .unwrap();
+    let core = Core::new(tor, wallet, nodes).unwrap();
+    wait_until_ready(&core);
+    core
+}
+
+/// The two nodes a wallet is pointed at when it is to talk to `node`: it,
+/// and any other candidate on another onion service, which this never
+/// sends anything to.
+fn pointed_at(node: &OnionNode, list: &[(OnionNode, bool)]) -> Nodes {
+    let other = list
+        .iter()
+        .map(|(other, _)| other)
+        .find(|other| other.host() != node.host())
+        .expect("two onion services among the candidates");
+    Nodes::separate(node.clone(), other.clone()).unwrap()
+}
+
+/// What was found about one candidate.
+#[derive(Default)]
+struct Measured {
+    /// How long it took to take a connection, if it did.
+    there: Option<Duration>,
+    /// Where it said its chain ends, and when that was asked.
+    height: Option<(u64, Duration)>,
+    /// Blocks above or below the others asked about the same time.
+    apart: Option<i64>,
+    /// Kilobytes a second over [`BLOCKS_TO_MEASURE`] blocks, scanning
+    /// included, as a wallet gets them.
+    speed: Option<f64>,
+    /// Why it got no further, in the words of the error.
+    failure: Option<String>,
+}
+
+#[test]
+#[ignore = "no check: measures candidates for the public nodes; run it with ../check.sh nodes"]
+fn candidate_nodes_are_measured() {
+    veil_test_guard::refuse_in_hosted_ci("connecting to the Tor network");
+    let Some(lib) = library() else { return };
+    let list = candidates_to_measure();
+    let mut found: Vec<Measured> = list.iter().map(|_| Measured::default()).collect();
+    let root: PathBuf =
+        std::env::temp_dir().join(format!("veil-core-candidates-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let began = Instant::now();
+    println!(
+        "{} candidates, {} of them the app's own",
+        list.len(),
+        list.iter().filter(|(_, ours)| *ours).count()
+    );
+
+    // Whether each is there: a connection through Tor, closed again with
+    // nothing sent, a group at a time, and those that took none asked
+    // again once Tor has been at work for a while.
+    let tor = TorService::start(TorConfig {
+        state_dir: root.join("tor-state"),
+        cache_dir: root.join("tor-cache"),
+        bridges: Bridges::none(),
+    })
+    .expect("Tor starts");
+    let started = Instant::now();
+    while tor.status().state != State::Ready {
+        let status = tor.status();
+        assert!(
+            !matches!(status.state, State::Failed),
+            "Tor failed to start: {:?}",
+            status.message
+        );
+        assert!(
+            started.elapsed() < BOOTSTRAP_TIMEOUT,
+            "Tor did not bootstrap in {BOOTSTRAP_TIMEOUT:?}: {:?}",
+            status.message
+        );
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    println!("Tor is ready after {:.0?}", started.elapsed());
+    for round in 1..=ASKING_ROUNDS {
+        let left: Vec<usize> = (0..list.len())
+            .filter(|&i| found[i].there.is_none())
+            .collect();
+        if left.is_empty() {
+            break;
+        }
+        for group in left.chunks(ASK_IN_GROUPS_OF) {
+            let asked = Instant::now();
+            let answers = tor.ask_whether_there(
+                group
+                    .iter()
+                    .map(|&i| (list[i].0.host().to_owned(), list[i].0.port()))
+                    .collect(),
+            );
+            for _ in 0..group.len() {
+                match answers.recv_timeout(Duration::from_secs(60)) {
+                    Ok((position, true)) => found[group[position]].there = Some(asked.elapsed()),
+                    Ok((_, false)) => {}
+                    Err(_) => break,
+                }
+            }
+        }
+        println!(
+            "round {round} of asking whether they are there: {} of {} took a connection ({:.0?} since the start)",
+            found.iter().filter(|m| m.there.is_some()).count(),
+            list.len(),
+            began.elapsed()
+        );
+    }
+    tor.stop();
+
+    // Where each that is there says its chain ends, asked by a wallet as a
+    // wallet asks, one after the other.
+    let there: Vec<usize> = (0..list.len())
+        .filter(|&i| found[i].there.is_some())
+        .collect();
+    if !there.is_empty() {
+        let mut core = core_on_shared_tor(
+            &lib,
+            &root,
+            &root.join("heights"),
+            pointed_at(&list[there[0]].0, &list),
+        );
+        for &i in &there {
+            if let Err(error) = core.set_nodes(pointed_at(&list[i].0, &list)) {
+                found[i].failure = Some(format!("height: {error}"));
+                continue;
+            }
+            match core.node_height() {
+                Ok(height) => found[i].height = Some((height, began.elapsed())),
+                Err(error) => found[i].failure = Some(format!("height: {error}")),
+            }
+        }
+        drop(core.close());
+    }
+    // Each held against the middle of those asked about the same time: a
+    // node far above them shows a chain of its own, one far below is
+    // behind or still synchronising.
+    for i in 0..list.len() {
+        let Some((height, at)) = found[i].height else {
+            continue;
+        };
+        let mut near: Vec<u64> = found
+            .iter()
+            .filter_map(|m| m.height)
+            .filter(|(_, other)| other.abs_diff(at) <= HEIGHTS_COMPARED_WITHIN)
+            .map(|(other, _)| other)
+            .collect();
+        near.sort_unstable();
+        let middle = near[near.len() / 2];
+        found[i].apart = Some(height as i64 - middle as i64);
+    }
+    println!(
+        "asked where their chain ends: {} answered ({:.0?} since the start)",
+        found.iter().filter(|m| m.height.is_some()).count(),
+        began.elapsed()
+    );
+
+    // How fast each that agrees serves the newest blocks, each to a new
+    // wallet of its own on the Tor that has been at work all along.
+    for i in 0..list.len() {
+        if found[i]
+            .apart
+            .is_none_or(|apart| apart.unsigned_abs() > BLOCKS_APART)
+        {
+            continue;
+        }
+        let node = &list[i].0;
+        let mut core = core_on_shared_tor(
+            &lib,
+            &root,
+            &root.join(format!("speed-{i}")),
+            pointed_at(node, &list),
+        );
+        match core.node_height() {
+            Ok(height) => {
+                core.set_restore_height(height.saturating_sub(BLOCKS_TO_MEASURE));
+                let before = core.received_from_nodes();
+                let timed = Instant::now();
+                match core.sync() {
+                    Ok(_) => {
+                        let kilobytes = (core.received_from_nodes() - before) as f64 / 1024.0;
+                        found[i].speed = Some(kilobytes / timed.elapsed().as_secs_f64().max(0.001));
+                    }
+                    Err(error) => {
+                        found[i].failure =
+                            Some(format!("blocks: {error} after {:.0?}", timed.elapsed()))
+                    }
+                }
+            }
+            Err(error) => found[i].failure = Some(format!("height, asked again: {error}")),
+        }
+        println!("{node}: {}", describe(&found[i]));
+        drop(core.close());
+        let _ = std::fs::remove_dir_all(root.join(format!("speed-{i}")));
+    }
+
+    // The table, fastest first, then those that got less far.
+    let mut order: Vec<usize> = (0..list.len()).collect();
+    order.sort_by(|&a, &b| {
+        let key = |m: &Measured| {
+            (
+                m.speed.is_none(),
+                m.apart.is_none(),
+                m.there.is_none(),
+                -(m.speed.unwrap_or(0.0) as i64),
+            )
+        };
+        key(&found[a]).cmp(&key(&found[b]))
+    });
+    println!();
+    println!(
+        "candidates measured in {:.0?}, fastest first ('app' = on the app's list now):",
+        began.elapsed()
+    );
+    for i in order {
+        println!(
+            "{:<3} {} {}: {}",
+            i + 1,
+            if list[i].1 { "app" } else { "   " },
+            list[i].0,
+            describe(&found[i])
+        );
+    }
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(
+        found.iter().any(|m| m.there.is_some()),
+        "no candidate took a connection: is Tor reaching its network?"
+    );
+}
+
+/// One line about one candidate, for the table.
+fn describe(m: &Measured) -> String {
+    let there = match m.there {
+        Some(took) => format!("there in {:.1} s", took.as_secs_f64()),
+        None => "took no connection".to_owned(),
+    };
+    let height = match (m.height, m.apart) {
+        (Some((height, _)), Some(apart)) => {
+            format!("; height {height} ({apart:+} against the others)")
+        }
+        _ => String::new(),
+    };
+    let speed = match m.speed {
+        Some(speed) => format!("; {speed:.0} kB/s"),
+        None => String::new(),
+    };
+    let failure = match &m.failure {
+        Some(failure) => format!("; {failure}"),
+        None => String::new(),
+    };
+    format!("{there}{height}{speed}{failure}")
 }

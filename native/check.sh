@@ -10,6 +10,7 @@
 #   ./check.sh leaks-chain the same for the tests on a private chain (starts a Monero daemon)
 #   ./check.sh fuzz        the tests on made-up input again, for a minute each and from a seed of this run's own
 #   ./check.sh daemons     not a check: starts test daemons in pairs to see why one may not come up
+#   ./check.sh nodes       not a check: measures candidates for the public nodes through Tor, for the owner to choose from
 #   ./check.sh flutter     installs the pinned Flutter and nothing else (what hosted CI runs first)
 #   ./check.sh setup       once per machine: packages, Rust, the wallet library
 #   ./check.sh core        not a check: the core as an app carries it and nothing else (twice.sh builds it so)
@@ -177,7 +178,7 @@ dart_program() {
 }
 
 usage() {
-  sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,41p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 # cargo with the target of this run. An empty array needs this spelling in
@@ -636,7 +637,20 @@ level_tor() {
   step cargo_for_target test -p veil_tor --locked --lib -- --include-ignored &&
     step cargo_for_target test -p veil_tor --locked --test network -- --include-ignored --nocapture &&
     step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --test-threads=1 \
-      --skip through_bridges
+      --skip through_bridges --skip candidate_nodes
+}
+
+level_nodes() {
+  require_wallet_lib || return 1
+  # Not a check: every candidate in veil_core/tests/node-candidates.txt
+  # (or the file VEIL_NODE_CANDIDATES names), and every public node the
+  # app has now, asked through Tor whether it is there, where its chain
+  # ends and how fast it serves the newest hundred blocks. It prints a
+  # table, fastest first, and fails only when no candidate takes a
+  # connection at all. An empty wallet on the main network, no funds.
+  # With a hundred candidates it takes an hour or more.
+  step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --test-threads=1 \
+    candidate_nodes_are_measured
 }
 
 level_stagenet() {
@@ -1184,7 +1198,7 @@ for level in "$@"; do
         exit 2
       fi
       ;;
-    regtest | tor | stagenet | bridges | daemons | app | core | leaks | leaks-chain | fuzz)
+    regtest | tor | stagenet | bridges | daemons | nodes | app | core | leaks | leaks-chain | fuzz)
       if in_hosted_ci; then
         echo "refused: '$level' does not run in hosted CI." >&2
         echo "See docs/development.md, \"Hosted CI and the hosting account\"." >&2

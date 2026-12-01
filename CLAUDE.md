@@ -155,7 +155,9 @@ that cannot lose the user's funds.
     which runs the tests on made-up input for a minute each from a seed
     of the run's own) with a log;
     `setup` prepares a machine;
-    `daemons` is a diagnosis of the test daemon, not a check. `stagenet`
+    `daemons` is a diagnosis of the test daemon, not a check, and so is
+    `nodes`, which measures candidates for the public nodes through Tor
+    (`veil_core/tests/node-candidates.txt`). `stagenet`
     runs the command-line tool's two tests on stagenet; it is kept and
     no part of a run. With
     `--windows` in front, the levels are built for Windows on Linux and run
@@ -2155,6 +2157,27 @@ where one by one, on another Tor of the same run, plowsof answered in
 six; so the asking at once of `b79bbba` did nothing for that start, and
 why was not looked into. CoinGecko answered once with 429 and then with
 a price. The phone has not said anything of this commit yet.
+The owner then put the parallel download from several nodes off and
+asked for a larger pool of public nodes first. The way to it: the owner
+chooses from measurements. `./check.sh nodes`, a diagnosis like
+`daemons` and no check, runs `candidate_nodes_are_measured` in
+`veil_core/tests/network.rs`, which the `tor` level leaves out: every
+candidate in `veil_core/tests/node-candidates.txt` and every public node
+the app has now is asked through Tor whether it is there (ten at a time,
+three rounds, those that said nothing asked again), where its chain ends
+against those asked within three minutes of it, and, where it agrees,
+how fast it serves the newest hundred blocks to a new empty wallet on a
+Tor that keeps its directory between them; a table follows, fastest
+first. The candidates are the 129 onion services of the main network in
+monero.fail's `nodes.json`, downloaded on 1 December 2026 by this
+session, which has no status, height or operator for any of them;
+several names are plainly of one operator, and two of the app's five,
+Rucknium and HashVault, are not in it. An offline test reads the list.
+In a cloud session the `offline` level passed, the app's build for
+Linux included once GTK was installed there. Not run: the diagnosis,
+which needs Tor. Nothing of the app's list has changed; once the owner
+has chosen, the list grows, and a session is then to ask a random few
+of it and not all, since every node asked sees a wallet being opened.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
