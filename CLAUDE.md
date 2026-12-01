@@ -2135,8 +2135,26 @@ blocks apart where 38,275 were expected). The `tor` level fails when a
 wallet made that day begins more than two weeks back. In a cloud session
 the `offline` level passed with the wallet library, which came out the
 same file as before (`2815398e3e401946`); without Flutter, so the app's
-steps did not run, and the app did not change. Not run: anything on a
-private chain or at the `tor` level, and no package was built.
+steps did not run, and the app did not change. "Veil preview" was built
+from that commit by the owner's word, twice, the second time from a
+clean build of the app; the two packages hold the same files byte for
+byte but for the signature (`7693bd5e9f17bf72`, `5ebd2c69a7f5432d`).
+On that commit, `0475259`, the owner's run passed at the `offline`,
+`regtest` and `tor` levels as Linux programs: 84 tests of `veil_core` on
+a private chain, the new end of the scenario among them, and the week
+on the main network: a wallet made that day begins 4,964 blocks before
+the chain's end, a little under seven days. The new test of the nodes'
+speed, each over the same 600 blocks with the wallet scanning them,
+which is 32.6 MB of blocks as the library asks for them (about 54 kB a
+block, so a week is about 270 MB): HashVault 648 kB/s, the node
+beginning `xmrnodei` 240, SupportXMR 38; plowsof and Rucknium could not
+be reached then, plowsof answering in other tests of the same run
+minutes before and after. Asked all at once on a Tor that had just
+started, none of the five said it was there within twenty seconds,
+where one by one, on another Tor of the same run, plowsof answered in
+six; so the asking at once of `b79bbba` did nothing for that start, and
+why was not looked into. CoinGecko answered once with 429 and then with
+a price. The phone has not said anything of this commit yet.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
