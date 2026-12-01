@@ -89,8 +89,13 @@ Nothing depends on it, but a test cannot read what the wallet and a real
 node say to each other.
 
 A consequence of keeping the stored start height: a new wallet's first sync
-scans about a month of blocks, because the library starts a month before
-the creation date to be safe against clock drift.
+scans everything from its start. The library starts a new wallet a month
+before the creation date to be safe against clock drift, and writes that
+into the keys file, which it writes only once. On the main network
+`Wallet::create` moves the start to a week back and has the library write
+the keys file again, the way a new password does, under the same password;
+if that fails the wallet keeps its month. A device clock more than about a
+week ahead would start such a wallet after the chain's end.
 
 ## Tests
 

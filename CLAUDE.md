@@ -2118,6 +2118,21 @@ cloud session the `offline` level passed on these changes, 80 tests of
 `veil_core` and 217 of the app, and `./check.sh --android offline`
 passed. Not run: anything on a private chain or at the `tor` level, and
 no package was built.
+On 1 December 2026 the owner confirmed that reading of the fees, chose
+a week for where a new wallet begins, and said no, for now, to choosing
+a node or a Tor circuit by speed, to smaller batches and to
+synchronising a locked wallet (`docs/concept.md`, "A new wallet begins
+a week back"). The library starts a new wallet a month before where it
+reckons from the date that the chain ends and writes that into the keys
+file once; on the main network `Wallet::create` now moves it a week
+back and has the library write the keys file again under the same
+password, as a new password does, keeping the month if that fails.
+Restoring and stagenet are as they were. The offline test of the start
+height holds that the new wallet begins 22 to 55 days after a restore
+from its own phrase and keeps that on disk, and the `tor` level fails
+when a wallet made that day begins more than two weeks back. At the
+time of the commit the Rust tests had passed without the wallet
+library; the tests with it had not run.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

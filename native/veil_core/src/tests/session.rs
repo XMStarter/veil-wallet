@@ -679,7 +679,7 @@ fn how_far_there_is_to_go_is_said_before_the_first_blocks_have_come() {
     );
     let ahead = state.sync_ahead.unwrap();
     assert_eq!(ahead.node_height, 4_000_000);
-    // A wallet made today begins a month back, not at the first block.
+    // A wallet made today begins a week back, not at the first block.
     assert!(ahead.wallet_height > 1_000_000, "{ahead:?}");
     assert!(ahead.wallet_height <= ahead.node_height, "{ahead:?}");
     assert!(ahead.blocks_left() > 0);

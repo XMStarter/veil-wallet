@@ -205,8 +205,8 @@ fn a_new_wallet_synchronises_with_a_public_node_over_tor() {
         // reckons from the date and not from any node. It has to lie
         // behind the end of the chain: a wallet that began after it would
         // never look at a payment made today. And not much more than the
-        // month it is meant to lie behind, or a first synchronisation
-        // would take days.
+        // week it is meant to lie behind (`Wallet::create`), or a first
+        // synchronisation would take longer than it has to.
         if made_now.is_none() {
             let begins = core.restore_height();
             println!(
@@ -218,14 +218,14 @@ fn a_new_wallet_synchronises_with_a_public_node_over_tor() {
                 "a new wallet would begin at {begins}, after the chain's end at {height}"
             );
             assert!(
-                height - begins < 100 * BLOCKS_A_DAY,
+                height - begins < 14 * BLOCKS_A_DAY,
                 "a new wallet would begin {} blocks back",
                 height - begins
             );
             made_now = Some(begins);
         }
 
-        // A new wallet starts a month back, which takes hours over Tor. The
+        // A new wallet starts a week back, which takes long over Tor. The
         // last few blocks are enough to show that blocks arrive and are
         // scanned.
         core.set_restore_height(height.saturating_sub(BLOCKS_TO_SCAN));

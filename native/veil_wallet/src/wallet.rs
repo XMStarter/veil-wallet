@@ -29,6 +29,15 @@ const SEED_LANGUAGE: &str = "English";
 const RING_SIZE_AUTO: u32 = 0;
 const LIST_SEPARATOR: &str = ",";
 
+/// Blocks in a day on Monero's networks, one every two minutes.
+const BLOCKS_A_DAY: u64 = 720;
+/// How far before its reckoning of the chain's end the library starts a
+/// new wallet: thirty days (`wallet2::estimate_blockchain_height`).
+const LIBRARY_MARGIN: u64 = 30 * BLOCKS_A_DAY;
+/// How far before that reckoning Veil starts a new wallet on the main
+/// network, by the owner's decision: a week.
+const NEW_WALLET_MARGIN: u64 = 7 * BLOCKS_A_DAY;
+
 /// Which Monero network a wallet belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Network {
@@ -349,8 +358,39 @@ impl Wallet {
             ));
         }
         let phrase = SeedPhrase::parse(&words)?;
-        let wallet = Self::from_polyseed(lib, path, password, network, &phrase, true)?;
+        let mut wallet = Self::from_polyseed(lib, path, password, network, &phrase, true)?;
+        if network == Network::Mainnet {
+            wallet.begin_a_week_back();
+        }
         Ok((wallet, phrase))
+    }
+
+    /// Moves the start of a wallet that was just made from the library's
+    /// month back to a week back, and writes it into the keys file.
+    ///
+    /// The library reckons where the chain ends from the date, takes a
+    /// month off for a clock that is wrong and blocks that came slower or
+    /// faster than meant, and writes the result into the keys file, which
+    /// it writes only once. A month of blocks takes long over Tor, and a
+    /// wallet that did not exist cannot have been paid before it was made,
+    /// so the owner chose a week (`docs/concept.md`). What that gives up:
+    /// a device clock more than about a week ahead would start the wallet
+    /// after the chain's end, and payments made at first would not be
+    /// seen until the phrase is restored, which goes by the date inside
+    /// the phrase and a month before it.
+    ///
+    /// Only on the main network: the library's reckoning for stagenet and
+    /// testnet is known to be far off. The keys file is written again the
+    /// way a new password writes it, under the same password. If that
+    /// fails the wallet keeps the month it was made with, which costs time
+    /// and nothing else.
+    fn begin_a_week_back(&mut self) {
+        let made_with = self.restore_height();
+        self.set_restore_height(made_with + LIBRARY_MARGIN - NEW_WALLET_MARGIN);
+        let password = self.password.clone();
+        if self.change_password(&password).is_err() {
+            self.set_restore_height(made_with);
+        }
     }
 
     /// Restores a wallet from its recovery phrase.
@@ -930,8 +970,9 @@ impl Wallet {
         Ok(())
     }
 
-    /// The height scanning starts from. A new wallet starts about a month
-    /// before its creation, to be safe against clock and block-time drift.
+    /// The height scanning starts from. A new wallet on the main network
+    /// starts about a week before its creation, elsewhere about a month
+    /// ([`Wallet::create`]).
     pub fn restore_height(&self) -> u64 {
         // SAFETY: live wallet object.
         unsafe {

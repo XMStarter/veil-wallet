@@ -443,7 +443,7 @@ in them; step 7 is what holds since.
 
 ## Known limitations
 
-- **Sync over Tor is slow.** A new wallet's first sync covers about a month
+- **Sync over Tor is slow.** A new wallet's first sync covers about a week
   of blocks, as a safety margin around its creation date. Restoring an old
   wallet can take hours.
 - **A remote node cannot steal funds,** but it can delay transactions and try
@@ -643,7 +643,8 @@ after 0.1.0 began.
   with the same wallet open in another app. Its fee is taken off the
   balance all the same, and no entry of a list then accounts for it.
   That reading of the owner's word was the session's, made from the
-  code and not from what the owner saw on the phone.
+  code and not from what the owner saw on the phone; the owner
+  confirmed it on 1 December 2026.
   Nothing is done for restoring the journal from the chain, and nothing
   needs to be: the history is not kept apart from the wallet. A wallet
   restored from its phrase scans the chain from its creation date, and
@@ -659,6 +660,24 @@ after 0.1.0 began.
   payments is the same entry for entry is not, and that outgoing
   payments come back with the right amount and fee is known from how
   the wallet library works, not from a test of Veil's.
+- **A new wallet begins a week back.** Decided on 1 December 2026. The
+  wallet library starts a new wallet a month before where it reckons,
+  from the date, that the chain ends, as a margin for a clock that is
+  wrong and blocks that came slower or faster than meant; over Tor that
+  month is the most of a first synchronisation. A wallet that did not
+  exist cannot have been paid, so on the main network Veil starts it a
+  week back and writes that into the wallet's keys file
+  (`Wallet::create`). What is given up: a device clock more than about a
+  week ahead starts the wallet after the chain's end, and the first
+  payments to it are not seen until its phrase is restored, which
+  begins a month before the date inside the phrase. Nothing is lost
+  with it. Proposed with it and not taken: two days, which leaves a
+  clock less room; starting from the lower of the date's reckoning and
+  a node's word, which would have needed a node before the wallet is
+  made. Restoring is not changed, nor is stagenet, whose reckoning the
+  library itself says is far off. Also decided that day, and not taken
+  up: choosing a node or a Tor circuit by measured speed, smaller
+  batches of blocks, and synchronising a locked wallet.
 - **What does not change with any of this.** Which network an app is for
   has to be said when it is built: nothing makes an app for the main
   network by default, and the app's tests are built as they always were,

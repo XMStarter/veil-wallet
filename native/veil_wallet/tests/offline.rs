@@ -466,7 +466,8 @@ fn the_start_height_given_at_creation_or_restore_is_kept_on_disk() {
             .restore_height()
     };
 
-    // A new wallet: about a month before today.
+    // A new wallet on the main network: about a week before today, where
+    // the library on its own would begin a month back.
     let (new, phrase) = Wallet::create(&lib, &dir.file("new"), PASSWORD, Network::Mainnet).unwrap();
     let created_at = new.restore_height();
     assert!(created_at > 3_000_000, "{created_at}");
@@ -486,6 +487,16 @@ fn the_start_height_given_at_creation_or_restore_is_kept_on_disk() {
     .unwrap();
     let dated = from_date.restore_height();
     assert!(dated > 3_000_000 && dated <= created_at, "{dated}");
+    // The phrase's date lies up to about a month before today, and a
+    // restore begins a month before that date; the new wallet begins a
+    // week before today. So the new wallet begins twenty-three days after
+    // its restore, plus the age of the phrase's date, at most a month. A
+    // day either way for rounding.
+    let days_between = (created_at - dated) / 720;
+    assert!(
+        (22..=55).contains(&days_between),
+        "the new wallet begins {days_between} days after its restore"
+    );
     from_date.close().unwrap();
     assert_eq!(reopened_height("16"), dated);
 
