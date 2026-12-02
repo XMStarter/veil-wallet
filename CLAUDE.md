@@ -2245,7 +2245,13 @@ reckoned and not measured. The library for Linux was built again in a
 cloud session with the patch (`0d2f6f6e4ab1cdc7`); the owner has to run
 `./check.sh setup` once. At the time of the commit the `offline` level
 with that library had passed its format, lint and every Rust test, and
-the app's steps and the library for Android were still running.
+the app's steps and the library for Android were still running. Both
+ended well: the `offline` level passed whole, the library for Android
+was built again with the patch (`2fab3e11ea1bd5b5`, the new call
+exported), `./check.sh --android offline` passed, and "Veil preview"
+was built from `8025e74` by the owner's word (`b3ee280672fb10c9`). It
+has not been on a phone, and nothing of the change has run with a real
+node.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
