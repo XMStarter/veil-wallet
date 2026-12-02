@@ -2896,6 +2896,12 @@ installed it and reported from the phone that it works: a
 synchronisation's progress is no longer lost when the app is swiped
 away. So Android hands Kotlin the library Dart loaded, as read; what
 was swiped away and when, and how far the scan had come, was not said.
+All of this branch, from what a synchronisation says to the swipe, went
+to `main` as pull request 35. Hosted CI passed on it, its Linux job in
+twenty-five minutes, and it was merged on the owner's word, given
+beforehand for the case that CI passed: `main` is `b132cb7`. The
+owner's run at the `tor` level has not been made with the sixty-one
+nodes.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
