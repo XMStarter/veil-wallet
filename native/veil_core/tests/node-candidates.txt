@@ -1,8 +1,11 @@
 # Candidates for the public nodes of the main network: every Monero
 # main-network onion service in the public list at monero.fail
 # (https://monero.fail/nodes.json, read on 1 December 2026), as host:port,
-# in the order of that list. An address given there without a port is
-# taken with the port its scheme stands for.
+# in the order of that list, and after them those of the same list read on
+# 2 December 2026 that were not among them, in its order. That list names
+# the nodes it finds up when it is read: forty of the first day's were not
+# in it the next, and are kept here. An address given there without a
+# port is taken with the port its scheme stands for.
 #
 # Nobody of this project has vetted any of these, and several names are
 # plainly of one operator. The app does not read this file: its nodes are
@@ -137,3 +140,30 @@ w6aaaiix5e4tj5d5t2kyeog4xrqq4syittu7z3xxwxhxnmb5djvqgqid.onion:18089
 woknahuhkdag5yotwkw4shz2wrqwdwukvgpqxmsaixmc6fg3yssotjqd.onion:18089
 xmrnodeupj3otayfmsr5zcemu7g42ttpw5jgfgtyefgp3fflnfim4hyd.onion:18081
 ymghg4dnbpxmws7kxk5y6mxpibbarrlxhd2yupleylzcujho2crzneid.onion:18089
+ulmlrardljg3r6urejlm6c2tikp3krvkupmdnueahmj33vl5ztez7jqd.onion:18081
+libertytmtitynvmnto2k42liys5fenb3wabaozmmmksyrc7jvgmjiqd.onion:18089
+xmrxmrxmrjau5dcdxzqrqicpai57njom6h5sd4qjitekkemfk6weppyd.onion:18081
+5t4hp2ea6yi7v4yoexkansebpqvz2nwxw25rcsy6rlsr5rckn43h2aqd.onion:18081
+csxmritzk2qdgqmou2vwyrwu65xabimvmeniestaartks4fhlocfoeyd.onion:18081
+ytxu76rr3cn5ui2jdqjlpvxtaegebrnxyc3o6axvyrp2vkibpqn6agyd.onion:18081
+ngh3rm7ud3v5k6ljgbr5mqpvgjs4ixhiavj64s5x4kleg2wpjoyyirqd.onion:18089
+yg6k5yi4esryynvcb6nsy2x3oounjyw7p4wormmms23wqmeepg5t22qd.onion:18089
+zmbhchiqrhgujlo6yzhe3fa2xikez5bfu2aqbyjcueml7yzcpr2lybad.onion:18089
+r6ou6dckycorsauaelpej2k4z2e2jkk62pbkskco34anmnkgl2tlaiqd.onion:18089
+gpxe4sjiobho7xamlf275sdeapifkbqout5defhbmaqvhdj3vcyde2yd.onion:18089
+4iv75ceaj2xjqne6d5d35xxk7lkcj6zdtpsbp7sq6sobp44b7txqrcid.onion:18089
+24outdkavkxmwldmnn4lgzfh4uz2yvbcv3mubbpkubsuab435yaqwxqd.onion:18081
+jb2umd4rgncyfvbgyhrfrs7aoorjunm5fltzdmdzffzftq2anim53dqd.onion:18089
+sliq2mnq3neyvrr7pmehs4bp3jf6gh4ehwsebkuhp65px3ivodvbzhyd.onion:18089
+upo63y4zg6jkraxcyuh6pn7rtxv5zvjgv7m52nxws674lvkzo2w7u7qd.onion:18089
+biylkzwwfq4cjtpp2p4g24brnxqhymck3iypiyivls5tyq4ckbsk5qid.onion:18089
+kret5kqvfpqwk5gumt5xaiailf4avf32pbdol2inzktlpwtsddfzyvad.onion:18089
+efqu76pqb23srh2h2lb7dzqabcwdecc2wbcfmlriew5v56lmmu75tayd.onion:18081
+omd33xiipdx3srg5si33bblgy7blk3ftu4ydtprvg2xnqhlkej4wmtyd.onion:18089
+ncisonwxtjddocz7k75r4dmb2qdp3g7kumuaxmpqtvl6mkvwgnvnlzqd.onion:18089
+56rzvzf3kjiat6outt4lvart7gz2eigdvb7jrx7f6a6u3bwn4uzlrxyd.onion:18089
+46boqxvp2o6q6ahwribrgsfnn76fxdzo7fu67wl6i4lbvaaxsypam7id.onion:18081
+lzpusdy5z7r6l4t7z64bdqogfeb2xq5i4exunqbjmbrudeidyubiyoqd.onion:18081
+nij52urio7xdxnqnmtg3656t25moywoj2y6knj4iume5a3lusrxjbmyd.onion:18089
+ekrujaxei4fdcewwek4upyzn6v76h64vkd73jljueg4yddqjqsj534yd.onion:18089
+najws5d7tpmggnlnk5ixdpp2fxf6ihajvza7fvnapr7cxor4ryd5clad.onion:18089

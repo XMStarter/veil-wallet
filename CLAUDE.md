@@ -2513,6 +2513,38 @@ same thousand blocks took ten seconds less. Nineteen of the twenty
 public nodes said where their chain ends, the one beginning `monerof5`
 not; all three sources named a price, CoinGecko at its second try after
 answering 429.
+Then, by the owner's word, the start of a synchronisation set apart from
+its blocks in what the tests say, and a faster `./check.sh nodes`, in
+tests only. The tests that synchronise through Tor at the `tor` level
+now say, from the first report of progress and the sync listener's
+count (`Timing` in `veil_core/tests/network.rs`), how long the start
+took, to the first blocks scanned, and how fast the blocks came after
+it, in kB/s, in blocks a second, which blocks fetched twice do not
+inflate, and in kB a block. `how_fast_each_public_node_serves_blocks`
+is replaced by `how_much_helpers_add`, at the `nodes` level: the newest
+thousand blocks with seven helpers and then with the same node alone,
+on a Tor that keeps its first relay between the two, held against each
+other by blocks a second; the helpers go first, so that a node with the
+blocks still in memory can only help the node alone.
+`candidate_nodes_are_measured` asks twenty at a time whether they are
+there, where it asked ten, and then times each candidate that is from a
+copy of one empty wallet that already has the hashes of the blocks
+before the newest three or four hundred: so its start is its first
+answer of blocks, not the hashes from the checkpoint, which the
+measurement of 1 December had in every figure. Five are timed at a
+time, each worker on a Tor of its own (`VEIL_NODES_AT_ONCE` says how
+many), for ninety seconds at most, and where a chain ends comes from
+the same synchronisation. Besides the table it prints a line with tabs
+for each candidate, for putting runs side by side, and how much of the
+machine's line the candidates timed together used, since they share
+it. By reckoning the level takes some half an hour where it took two
+hours eleven minutes. The list of candidates has the 27 onion nodes of
+monero.fail's list read on 2 December 2026 that it did not have, 156 in
+all. That list names the nodes it finds up when it is read: forty of
+those of 1 December were not in it on 2 December and are kept, among
+them three of the app's twenty (`woknahuh`, `2cnrtupr` and `monerof5`),
+of which the first two said where their chain ends at the `tor` level
+that day; HashVault was never in it.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

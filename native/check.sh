@@ -731,30 +731,36 @@ level_tor() {
   # Lifecycle and fail-closed behaviour, a real bootstrap with a connection
   # to an onion service, then a new, empty wallet on the main network
   # synchronising with one of the public nodes an app is built with, and
-  # every one of those nodes asked where it is. One test at a time: each
+  # every one of those nodes asked where it is. The tests that synchronise
+  # say how long the start took, before the first blocks were scanned, and
+  # how fast the blocks came after it. One test at a time: each
   # starts a Tor of its own. The wallet's test through bridges lies in the
   # same file and belongs to the `bridges` level.
   step cargo_for_target test -p veil_tor --locked --lib -- --include-ignored &&
     step cargo_for_target test -p veil_tor --locked --test network -- --include-ignored --nocapture &&
     step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --test-threads=1 \
-      --skip through_bridges --skip candidate_nodes --skip how_fast_each_public_node
+      --skip through_bridges --skip candidate_nodes --skip helpers_add
 }
 
 level_nodes() {
   require_wallet_lib || return 1
   # Not a check: every candidate in veil_core/tests/node-candidates.txt
   # (or the file VEIL_NODE_CANDIDATES names), and every public node the
-  # app has now, asked through Tor whether it is there, where its chain
-  # ends and how fast it serves the newest hundred blocks. It prints a
-  # table, fastest first, and fails only when no candidate takes a
-  # connection at all. Then each of the app's public nodes over six
-  # hundred blocks, on a Tor of its own, which the `tor` level did while
-  # the list was five long. An empty wallet on the main network, no
-  # funds. With a hundred candidates it takes two hours or more.
+  # app has now, asked through Tor whether it is there, twenty at a time;
+  # then each that is, timed over the newest three or four hundred blocks
+  # by a copy of one wallet that already has the hashes before them, five
+  # at a time on a Tor each (VEIL_NODES_AT_ONCE says how many), for where
+  # its chain ends, how soon its first blocks come and how fast the rest
+  # do. It prints a table, fastest first, and the same as lines with tabs
+  # for putting runs side by side, and fails only when no candidate takes
+  # a connection. Then the newest thousand blocks with seven helpers and
+  # with one node alone, for what the helpers add. An empty wallet on the
+  # main network, no funds. Some half an hour with a hundred and thirty
+  # candidates, by reckoning.
   step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --test-threads=1 \
     candidate_nodes_are_measured &&
     step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --test-threads=1 \
-      how_fast_each_public_node_serves_blocks
+      how_much_helpers_add
 }
 
 level_stagenet() {
