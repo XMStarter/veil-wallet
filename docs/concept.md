@@ -758,7 +758,10 @@ after 0.1.0 began.
   first relay is the more likely limit. How many helpers is a constant of
   `veil_core` (`HELPERS_AT_ONCE`). With seven, the wallet may hold up to
   sixteen answers of a hundred blocks that it has not scanned yet, some
-  eighty megabytes on the main network.
+  eighty megabytes on the main network. On the phone the owner found the
+  first synchronisation several times faster with the package that has
+  seven helpers, answers of a hundred blocks and no TLS together; no
+  time was given, and which of the three did how much is not known.
 - **No bridges in the app, for now.** Decided on 2 December 2026. No
   screen of the app shows Tor bridges or leads to where they are set, and
   a wallet is opened without the bridges the settings file may hold,

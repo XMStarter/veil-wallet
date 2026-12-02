@@ -2471,6 +2471,15 @@ optimised build is untouched (`native/Cargo.toml`,
 on the cloud session's four processors. If the `tor` level's helpers
 then fetch faster, the limit was the unoptimised Tor client; if not, it
 is Tor's first relay or the machine's line.
+With "Veil preview" of `b54d2e5` the owner reported from the phone that
+the first synchronisation is several times faster, that no screen shows
+bridges, and that after a password there is almost no wait. Faster than
+which package, how long it took, and whether the wallet was new or
+restored was not said, so which of the changes in that package did how
+much cannot be told from it: blocks a hundred at a time, seven helpers,
+or no key of 4096 bits made for each connection. So the helpers have
+served blocks on a phone, on the main network, and nothing of them was
+reported as wrong there.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

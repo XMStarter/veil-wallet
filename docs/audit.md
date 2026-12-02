@@ -441,9 +441,13 @@ Each of these is known to the project and not put right.
   A17.
 - Blocks and transactions made up for the wallet library; anything made
   up for Arti.
-- Helpers through the real Tor, on the main network or on a phone. They
-  have run on a private chain only, where every node is a daemon on the
-  same machine.
+- Helpers that serve wrong blocks through the real Tor. Through it,
+  helpers have served the newest thousand blocks of the main network in
+  the owner's runs of the `tor` level, and on the phone the owner found
+  a first synchronisation several times faster with them, with nothing
+  reported as wrong; a helper on another chain, or one that sends what
+  does not fit, has been met on a private chain only, where every node
+  is a daemon on the same machine.
 - Fuzzing guided by coverage, a sanitizer, or Miri on the `unsafe` code.
 - The leak check on the real Tor client, on the app's window, on Windows
   or on Android.
