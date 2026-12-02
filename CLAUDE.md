@@ -2745,6 +2745,12 @@ session (a new wallet's history, the main network's first block); the
 test has not run. At the `tor` level what comes before a new wallet's
 start is now said with the number of blocks fetched again, which should
 be under 128.
+"Veil preview" was then built from `25af302` (`bbbb5e7832dcb42c`), by the
+owner's word, which also allowed such builds from then on without asking
+first: the wallet library for Android built again with `monero/0009`
+(`8e5fa345b21772a3`), all three builds with a test-only feature refused,
+the same identifier and the same cloud session's key as the package of
+`49d1002`, so it installs over it. It has not been on a phone.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
