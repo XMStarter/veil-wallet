@@ -190,7 +190,11 @@ fn core_and_flow_on_the_main_network(
 /// 127 blocks it has already, or does not scan, come again and are thrown
 /// away. The library reports both as it
 /// would blocks it scans, every thousandth height: reports at or below
-/// where the wallet began are of those. Then the node's first answer of
+/// where the wallet began are of those. Helpers begin after the node's
+/// first answer, which starts below the wallet's start, and fetch blocks
+/// above it while the wallet is still there, so with helpers what comes
+/// before the start has blocks of the way in it too, and what follows is
+/// the rest: compare such runs by the whole. Then the node's first answer of
 /// blocks above it comes, and with it, at the first synchronisation of a
 /// wallet, the node's pool of transactions that wait for a block, which a
 /// public node sends a hundred at a time and the library asks for to the
@@ -399,8 +403,9 @@ impl std::fmt::Display for Timing {
             let again_from = self.begins / FIRST_REFRESH_GRANULARITY * FIRST_REFRESH_GRANULARITY;
             write!(
                 f,
-                "before block {}, hashes where there were any and the {} blocks from \
-                 block {again_from} fetched again: {:.1} s, {:.1} MB; ",
+                "before block {}, hashes where there were any, the {} blocks from \
+                 block {again_from} fetched again and whatever helpers fetched ahead \
+                 meanwhile: {:.1} s, {:.1} MB; ",
                 self.begins,
                 self.begins - again_from,
                 hashes.at.as_secs_f64(),

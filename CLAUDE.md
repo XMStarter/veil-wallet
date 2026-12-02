@@ -2751,6 +2751,28 @@ first: the wallet library for Android built again with `monero/0009`
 (`8e5fa345b21772a3`), all three builds with a test-only feature refused,
 the same identifier and the same cloud session's key as the package of
 `49d1002`, so it installs over it. It has not been on a phone.
+On that commit, `25af302`, the owner's run passed at the `offline`,
+`regtest` and `tor` levels in 13 min 53 s, `accept.sh` having built the
+library again first (2 min 18 s), which came out the cloud session's
+file, `7cd7e18dbf0d240c`. On a private chain the new test passed: a
+wallet that stands at 1300, opened again, asked for blocks after 1279.
+At the `tor` level ten blocks of a new wallet took 4.7 seconds and
+2.0 MB in all, where they took 33.3 seconds and 21.6 MB on `49d1002`:
+16 blocks were fetched again where 761 were. The newest thousand blocks
+with twelve helpers took 31.1 seconds and 33.7 MB in all, where they
+took 60.2 seconds and 68.9 MB, with 50 blocks fetched again where 795
+were. One run each, hours apart. That test's split at the wallet's start
+says less than it seems: helpers begin after the node's first answer,
+which starts below the start, and fetch blocks above it while the
+wallet is still below, so 14.0 MB came before the start and the 52.9
+blocks a second after it are inflated by blocks that had come already;
+the tests now say so. The same holds for the 33.7 blocks a second of
+`49d1002`, so the reckoning of about 1.3 times for twelve helpers
+against one node, made from it, is not to be relied on. Sixteen of the
+twenty public nodes said where their chain ends; HashVault, which had
+served the two tests before minutes earlier, could not be reached then,
+nor could the nodes beginning `yzsivjqx`, `monerof5` and `2cnrtupr`.
+All three sources named a price, about 384 dollars.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
