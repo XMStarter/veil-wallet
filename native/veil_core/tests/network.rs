@@ -201,6 +201,10 @@ struct Timing {
     last: Option<Mark>,
     /// Where the wallet stood at the end, if it ended well.
     end: Option<u64>,
+    /// Every report at or below where the wallet began, for
+    /// [`Timing::before_the_start`]. Not handed from one process to
+    /// another.
+    before: Vec<Mark>,
 }
 
 #[derive(Clone, Copy)]
@@ -245,6 +249,7 @@ impl Timing {
         let mut hashes = None;
         let mut first = None;
         let mut last = None;
+        let mut reported_before = Vec::new();
         let outcome = {
             let mut report = |progress: SyncProgress| {
                 let mark = Mark {
@@ -254,6 +259,7 @@ impl Timing {
                 };
                 if mark.height <= begins {
                     hashes = Some(mark);
+                    reported_before.push(mark);
                 } else {
                     first.get_or_insert(mark);
                     last = Some(mark);
@@ -269,6 +275,7 @@ impl Timing {
             first,
             last,
             end: outcome.as_ref().ok().map(|progress| progress.wallet_height),
+            before: reported_before,
         };
         (outcome, timing)
     }
@@ -335,7 +342,36 @@ impl Timing {
                 "-" => None,
                 end => Some(end.parse().ok()?),
             },
+            before: Vec::new(),
         })
+    }
+
+    /// Each report before the wallet's start, as seconds, the height
+    /// reported and megabytes by then. The library reports every
+    /// thousandth height there, whether it is given hashes, ten thousand
+    /// to an answer, or blocks, which it does not scan below where the
+    /// wallet begins: by how far the height moves between two reports,
+    /// a second apart, and what came meanwhile, the two can be told
+    /// apart.
+    fn before_the_start(&self) -> String {
+        let marks: Vec<String> = self
+            .before
+            .iter()
+            .map(|mark| {
+                format!(
+                    "{:.1} s {} {:.1} MB",
+                    mark.at.as_secs_f64(),
+                    mark.height,
+                    mark.bytes as f64 / 1e6
+                )
+            })
+            .collect();
+        format!(
+            "{} reports before block {}: {}",
+            marks.len(),
+            self.begins,
+            marks.join(" | ")
+        )
     }
 }
 
@@ -509,6 +545,7 @@ fn a_new_wallet_synchronises_with_a_public_node_over_tor() {
                     "synchronised to height {}: {timing}",
                     progress.wallet_height
                 );
+                println!("{}", timing.before_the_start());
                 outcome = Some((height, progress));
                 break;
             }
@@ -564,6 +601,7 @@ fn helpers_serve_a_thousand_blocks_through_tor() {
         core.nodes().sync(),
         helper_names(&core),
     );
+    println!("{}", timing.before_the_start());
     assert_eq!(progress.blocks_left(), 0);
     assert_eq!(core.balance().total, Amount::ZERO);
     assert!(core.history().unwrap().is_empty());
@@ -961,6 +999,7 @@ fn a_timing_crosses_from_one_process_to_another() {
             first: mark(4_100, 1_200_000, 3_818_800),
             last: mark(60_900, 24_900_000, 3_819_190),
             end: Some(3_819_201),
+            before: Vec::new(),
         },
         Timing {
             took: Duration::from_millis(40_800),
@@ -970,6 +1009,7 @@ fn a_timing_crosses_from_one_process_to_another() {
             first: None,
             last: None,
             end: None,
+            before: Vec::new(),
         },
     ] {
         let line = timing.to_line();

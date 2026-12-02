@@ -2655,6 +2655,26 @@ journal, and then lists a payment made after the restore and only that
 one, which has not run. Seen on the way and not changed: the balance
 and the journal reach the screen only when a synchronisation ends, not
 during a long one.
+On `301f023` the owner's run passed at the `offline`, `regtest` and
+`tor` levels, in 12 min 23 s, the library found current. The `tor`
+level, with the start now told apart, said something new. Ten blocks of
+a new wallet: before its start, 62.3 seconds and 21.2 MB; after that,
+to the end, 0.4 seconds and 0.1 MB. A thousand blocks with twelve
+helpers: before the start 34.6 seconds and 42.0 MB, the first answer of
+blocks with the waiting transactions 1.0 second and 0.8 MB, then 819
+blocks, 5.0 MB in 11.7 seconds, 70 blocks a second and 6 kB a block.
+So the pool of waiting transactions was not what the 20 MB were: the
+reading of the day before was wrong. They come before a new wallet's
+start, where by the library's protocol only the hashes from its last
+checkpoint should, some 1.5 MB in five answers; and the blocks
+themselves are small, so the 44 to 62 MB measured for a thousand
+blocks, and the 54 kB a block of 1 December, were mostly that start.
+What it is was not found by reading. The tests of the `tor` level now
+print each report before the start, a second apart, with the height and
+what had come: the library reports every thousandth height there,
+whether it is given hashes, ten thousand to an answer, or blocks it does
+not scan, a hundred to an answer, so how far the height moves between
+reports and what comes with it tells the two apart. Not run yet.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
