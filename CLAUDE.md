@@ -2377,6 +2377,35 @@ tests with and without the feature, which give exactly the eight tests
 on a private chain, the `library` level and its refusals, and
 `accept.sh` against a stand-in for `check.sh`. How much time it saves
 the next run's log says.
+The owner then ran `./accept.sh offline regtest tor` on the branch with
+the faster run on top (`9257e83`), the library built from the helpers'
+patches. `offline` passed, the helpers' scheduler among it. At the
+`regtest` level the sync node on another chain was left as it should
+be (`a_sync_node_on_another_chain_is_left_when_two_helpers_say_so`
+passed), and two tests failed. `a_long_scan_is_saved_..._misses_nothing`
+had a second threshold made for answers of a thousand blocks, the wallet
+closed in the middle of its scan with 397 blocks where 500 were asked
+for, which the fix before had missed; it asks for one answer's worth now.
+`helpers_share_a_long_download_and_one_on_another_chain_is_left`
+synchronised and found every payment, but of the helpers only one had
+been asked, and the sync node's own second connection not at all. The
+cause, read in the library: a client of it set up for TLS first makes a
+key of its own, RSA of 4096 bits, which takes from a fraction of a
+second to seconds; on a busy machine with answers of loopback speed the
+helper that had its key first fetched every hundred blocks before the
+others had begun. On a phone that wait would be longer. The helpers'
+connections now carry no TLS, which inside an onion connection adds
+nothing, and the test lets the stand-in pass sixteen kilobytes a second
+on each connection, so that each source has work, and checks that the
+sync node had a second connection. The library does the same for the
+sync node's own connection each time the wallet is pointed at a node
+(every `MONERO_Wallet_init`), although Veil asks for no TLS: it leaves
+that unread (`WalletImpl::doInit`). That is reported to the owner and
+not changed. The `tor` level stopped at its second test, `veil_tor`'s
+`bootstraps_and_reaches_an_onion_service`: Tor was ready and gave no
+answer to a connection to an onion service within 120 seconds. No code
+of `veil_tor` had changed; the level's later tests, the helpers through
+Tor among them, did not run.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

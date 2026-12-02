@@ -1369,11 +1369,12 @@ mod on_a_private_chain {
         assert_eq!(state.phase, Phase::Closed, "{state:#?}");
         assert_eq!(state.syncs_ended, 0, "closing waited: {state:#?}");
 
-        // What it had scanned was saved on closing.
+        // What it had scanned was saved on closing, a node's answer of it at
+        // least.
         let locked = Wallet::open(&lib, &dir.file("again"), PASSWORD, Network::Mainnet).unwrap();
         let kept = locked.sync_progress().wallet_height;
         assert!(
-            kept >= 500 && kept < chain,
+            kept >= veil_wallet::BLOCKS_IN_ONE_ANSWER && kept < chain,
             "the locked wallet has {kept} of {chain} blocks"
         );
         drop(locked);

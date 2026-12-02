@@ -50,18 +50,17 @@
  
  extern "C"
  {
-@@ -1292,6 +1293,10 @@
+@@ -1292,6 +1293,9 @@
    m_has_ever_refreshed_from_node(false),
    m_allow_mismatched_daemon_version(false),
    m_max_block_count(0),
 +  m_helpers_at_once(0),
 +  m_helper_timeout_ms(0),
 +  m_helpers_disagree(false),
-+  m_daemon_ssl_options(epee::net_utils::ssl_support_t::e_ssl_support_autodetect),
    m_polyseed(false)
  {
    set_rpc_client_secret_key(rct::rct2sk(rct::skGen()));
-@@ -1429,10 +1434,12 @@
+@@ -1429,6 +1433,7 @@
      m_rpc_version = 0;
      m_node_rpc_proxy.invalidate();
      m_pool_info_query_time = 0;
@@ -69,12 +68,7 @@
    }
  
    const std::string address = get_daemon_address();
-   MINFO("setting daemon to " << address);
-+  m_daemon_ssl_options = ssl_options;
-   bool ret =  m_http_client->set_server(address, get_daemon_login(), std::move(ssl_options));
-   if (ret)
-   {
-@@ -3254,8 +3261,520 @@
+@@ -3254,8 +3259,525 @@
    update_pool_state_from_pool_data(res.pool_info_extent == COMMAND_RPC_GET_BLOCKS_FAST::INCREMENTAL, res.removed_pool_txids, added_pool_txs, process_txs, refreshed);
  }
  //----------------------------------------------------------------------------------------------------
@@ -446,7 +440,12 @@
 +  // outlive it: what they need is copied.
 +  const std::string proxy = m_proxy;
 +  const boost::optional<epee::net_utils::http::login> login = get_daemon_login();
-+  const epee::net_utils::ssl_options_t ssl = m_daemon_ssl_options;
++  // No TLS on the helpers' connections. Inside a connection to an onion
++  // service it adds nothing, and a client set up for it first makes a key
++  // of its own, RSA of 4096 bits, which takes from a fraction of a second
++  // to seconds, on a phone more: the helpers then began one by one, and the
++  // first to begin had the work to itself.
++  const epee::net_utils::ssl_options_t ssl{epee::net_utils::ssl_support_t::e_ssl_support_disabled};
 +  const std::chrono::milliseconds timeout(m_helper_timeout_ms > 0 ? m_helper_timeout_ms : 40000);
 +  helper_fetch::open_fn open = [plan, addresses, proxy, login, ssl, no_miner_tx, timeout](size_t which) -> std::unique_ptr<helper_fetch::source> {
 +    std::unique_ptr<helper_source> source(new helper_source(plan, no_miner_tx, timeout));
@@ -595,7 +594,7 @@
    cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::request req = AUTO_VAL_INIT(req);
    cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::response res = AUTO_VAL_INIT(res);
    req.block_ids = short_chain_history;
-@@ -3313,6 +3832,9 @@
+@@ -3313,6 +3835,9 @@
      }
    }
  
@@ -605,7 +604,7 @@
  }
  //----------------------------------------------------------------------------------------------------
  void wallet2::pull_hashes(uint64_t start_height, uint64_t &blocks_start_height, const std::list<crypto::hash> &short_chain_history, std::vector<crypto::hash> &hashes)
-@@ -4213,6 +4735,9 @@
+@@ -4213,6 +4738,9 @@
    // pull the first set of blocks
    get_short_chain_history(short_chain_history, (m_first_refresh_done || trusted_daemon) ? 1 : FIRST_REFRESH_GRANULARITY);
    m_run.store(true, std::memory_order_relaxed);
@@ -645,7 +644,7 @@
      bool fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height, std::list<crypto::hash> &short_chain_history, bool force = false, uint64_t max_pulls = 0);
      bool refresh_running() const { return m_run.load(std::memory_order_relaxed) && !m_stopped.load(std::memory_order_relaxed); }
      void pull_and_parse_next_blocks(bool first, bool try_incremental, uint64_t start_height, uint64_t &blocks_start_height, std::list<crypto::hash> &short_chain_history, const std::vector<cryptonote::block_complete_entry> &prev_blocks, const std::vector<parsed_block> &prev_parsed_blocks, std::vector<cryptonote::block_complete_entry> &blocks, std::vector<parsed_block> &parsed_blocks, bool &last, bool &error, std::exception_ptr &exception);
-@@ -2130,6 +2144,16 @@
+@@ -2130,6 +2144,15 @@
      bool m_enable_multisig;
      bool m_allow_mismatched_daemon_version;
      uint64_t m_max_block_count;
@@ -657,7 +656,6 @@
 +    // Helpers found another chain than the daemon's, until another daemon
 +    // is set.
 +    bool m_helpers_disagree;
-+    epee::net_utils::ssl_options_t m_daemon_ssl_options;
 +    std::shared_ptr<veil_helpers> m_helpers;
  
      // Aux transaction data from device

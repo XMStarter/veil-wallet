@@ -394,6 +394,12 @@ const HELPER_HOSTS: [&str; 4] = [
     "helperd.onion",
 ];
 const HELPER_PORT: u16 = 18089;
+/// What the stand-in lets through on each connection, in bytes a second,
+/// while helpers are tested: a hundred blocks of a private chain, a few
+/// tens of kilobytes, then take a second or more, as they take seconds
+/// over Tor. Without it a source that began a moment before the others
+/// fetched every answer before they had begun.
+const HELPERS_LINE: usize = 16 * 1024;
 
 /// The sync node, the broadcast node and the four helpers, in the order a
 /// session would have them: the sync node first, the helpers after the
@@ -478,9 +484,11 @@ fn helpers_share_a_long_download_and_one_on_another_chain_is_left() {
 
     let candidates = candidates_with_helpers();
     stand_in.clear_requests();
+    stand_in.limit_replies(Some(HELPERS_LINE));
     let progress = core
         .sync_with_any(&candidates, &mut |_| {})
         .expect("the sync node and its helpers carry the synchronisation");
+    stand_in.limit_replies(None);
     assert_eq!(progress.blocks_left(), 0);
     assert_eq!(core.nodes().sync(), &candidates[0]);
     assert_eq!(core.balance().total, paid);
@@ -493,9 +501,14 @@ fn helpers_share_a_long_download_and_one_on_another_chain_is_left() {
         .count();
     assert_eq!(incoming, 3);
 
-    // The three helpers were asked at once, through the sync listener;
+    // The three helpers were asked at once, through the sync listener, and
+    // so was the sync node on a connection of its own besides the wallet's;
     // nothing went through the broadcast listener.
     let requests = stand_in.requests();
+    assert!(
+        requests.iter().filter(|r| r.host == SYNC_HOST).count() >= 2,
+        "{requests:?}"
+    );
     for host in &HELPER_HOSTS[..3] {
         assert!(
             requests
