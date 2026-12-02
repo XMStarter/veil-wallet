@@ -178,7 +178,9 @@ that cannot lose the user's funds.
     long it took;
     `daemons` is a diagnosis of the test daemon, not a check, and so is
     `nodes`, which measures candidates for the public nodes through Tor
-    (`veil_core/tests/node-candidates.txt`). `stagenet`
+    (`veil_core/tests/node-candidates.txt`), and `speed`, which says what
+    holds a download through Tor back (`what_holds_a_download_back`).
+    `stagenet`
     runs the command-line tool's two tests on stagenet; it is kept and
     no part of a run. With
     `--windows` in front, the levels are built for Windows on Linux and run
@@ -2773,6 +2775,32 @@ twenty public nodes said where their chain ends; HashVault, which had
 served the two tests before minutes earlier, could not be reached then,
 nor could the nodes beginning `yzsivjqx`, `monerof5` and `2cnrtupr`.
 All three sources named a price, about 384 dollars.
+The owner then asked whether a second Tor for long synchronisations
+would make them faster, was told that it would only if what one Tor's
+connections share holds a download back, that a Tor started afresh each
+time would choose a new first relay each time, which is what a first
+relay kept for months is there to prevent, and that a second one has to
+keep its own, and chose to measure first. `./check.sh speed`, a
+diagnosis and no check, runs `what_holds_a_download_back` in
+`veil_core/tests/network.rs`, which replaces `how_much_helpers_add` (the
+`nodes` level now only measures candidates): a copy of one empty wallet
+that has everything before the newest thousand blocks or so scans them
+with the sync node alone and with twelve helpers spread over one, two
+and three Tors, each with a state of its own and so a first relay of its
+own, and then the same the other way round. The wallet reaches the
+nodes through a proxy of a few lines in front of the Tors' listeners
+(`Splitter`), which reads the SOCKS4a request the wallet library sends
+and hands each node to its Tor; the sync node and the helpers are dealt
+to the Tors in turn, and every Tor is asked whether its nodes are there
+before each run. Each run says blocks a second, what came through each
+Tor, and the processor time of the threads named `veil-tor` and of the
+others, the wallet's, with the busiest of each (`Cpu`, from
+`/proc/self/task`); at the end, each Tor's first relay as Arti wrote it
+down, where it did. Seen on the way: each Tor runs on two threads
+(`worker_threads(2)` in `veil_tor`), on a phone too. Two offline tests
+hold the parts: `the_splitter_hands_each_node_to_its_tor` and
+`processor_time_is_told_by_the_thread_it_was_spent_on`. Not run: the
+diagnosis, which needs Tor.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

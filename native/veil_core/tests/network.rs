@@ -17,13 +17,15 @@
 //! reached through obfs4 bridges, and needs a program for obfs4 installed.
 //! It belongs to `../check.sh bridges`, and the `tor` level leaves it out.
 //!
-//! Two tests are no check and belong to `../check.sh nodes`, which the
-//! `tor` level leaves out. The one with `candidate_nodes` in its name asks
-//! every node of a list of candidates for the public list whether it is
-//! there, where its chain ends and how fast it serves blocks, several at a
-//! time, and prints a table for the owner to choose from. The one with
-//! `helpers_add` in its name scans the same thousand blocks with seven
-//! helpers and with one node alone, and says what the helpers add.
+//! Two tests are no check, and the `tor` level leaves them out. The one
+//! with `candidate_nodes` in its name belongs to `../check.sh nodes`: it
+//! asks every node of a list of candidates for the public list whether it
+//! is there, where its chain ends and how fast it serves blocks, several
+//! at a time, and prints a table for the owner to choose from. The one
+//! with `holds_a_download_back` in its name belongs to `../check.sh
+//! speed`: it scans the same thousand blocks with the sync node alone and
+//! with twelve helpers spread over one, two and three Tors, and says how
+//! fast each was and how busy the processor.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -319,13 +321,6 @@ impl Timing {
     fn speed(&self) -> Option<f64> {
         self.after_the_start()
             .map(|(_, seconds, bytes)| bytes as f64 / 1e3 / seconds)
-    }
-
-    /// Blocks a second after the start, which bytes fetched twice do not
-    /// inflate.
-    fn blocks_a_second(&self) -> Option<f64> {
-        self.after_the_start()
-            .map(|(blocks, seconds, _)| blocks as f64 / seconds)
     }
 
     /// One line, for handing from one process to another.
@@ -924,79 +919,728 @@ fn the_public_nodes_of_the_main_network_answer_and_agree() {
     }
 }
 
-/// What helpers add. A new, empty wallet on the main network scans the
-/// newest thousand blocks with a public node and seven others serving
-/// blocks besides it (`veil_core::HELPERS_AT_ONCE`), then another wallet
-/// scans them with that node alone, on a Tor that keeps its first relay
-/// between the two. Each says how long its start took and how fast the
-/// blocks came after it ([`Timing`]), and the two are held against each
-/// other by blocks a second, which blocks fetched twice do not inflate.
-/// The helpers go first: the node may have the blocks in memory the
-/// second time, which can only help the node alone.
+/// Not a check: what holds a download back. A copy of one wallet that has
+/// everything before the newest thousand blocks or so scans them eight
+/// times: with the sync node alone, then with twelve helpers besides it
+/// through one Tor, through two and through three, each Tor with a first
+/// relay of its own, and then the same again the other way round, so that
+/// a node having the blocks in memory by then favours no spread. The wallet
+/// reaches the nodes through a proxy of a few lines in front of the Tors'
+/// listeners ([`Splitter`]), which hands each node to its Tor; the sync
+/// node and the helpers are dealt to the Tors in turn. Before each run
+/// every Tor is asked whether its nodes are there, so that each run begins
+/// with its ways through Tor found. Each run says how many blocks came a
+/// second, what came through each Tor, and the processor time it took:
+/// the wallet's threads and Tor's, and how busy the busiest of each was.
 ///
-/// Numbers, and a failure only when neither synchronisation ends. Nothing
-/// is sent.
+/// How to read it: if more Tors fetch clearly faster than one, what all
+/// the connections of one Tor share holds a download back, its first relay
+/// or the Tor client itself. If not, and a thread of the wallet was busy
+/// for most of a run, the wallet's own work does. If neither, the machine's
+/// line or the nodes. Nothing is sent; fails only when no run ends.
 #[test]
-#[ignore = "no check: measures what helpers add; run it with ../check.sh nodes"]
-fn how_much_helpers_add() {
+#[ignore = "no check: what holds a download back; run it with ../check.sh speed"]
+fn what_holds_a_download_back() {
     veil_test_guard::refuse_in_hosted_ci("connecting to the Tor network");
     let Some(lib) = library() else { return };
     let root: PathBuf =
-        std::env::temp_dir().join(format!("veil-core-helpers-add-{}", std::process::id()));
+        std::env::temp_dir().join(format!("veil-core-holds-back-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let nodes = candidates();
-    let first_two = || Nodes::separate(nodes[0].clone(), nodes[1].clone()).unwrap();
-
-    let (mut core, flow) = core_on_shared_tor(&lib, &root, &root.join("with-helpers"), first_two());
-    let height = core.settle_on_nodes(&nodes).expect("a public node answers");
-    let first = core.nodes().sync().clone();
-    println!("node {first} is at height {height}");
-    let mut order = nodes.clone();
-    let position = order.iter().position(|node| node == &first).unwrap();
-    order.rotate_left(position);
-    let begins = height.saturating_sub(BLOCKS_WITH_HELPERS);
-    core.set_restore_height(begins);
-    let (helped, with_helpers) =
-        Timing::of(&flow, begins, |report| core.sync_with_any(&order, report));
-    let sync_node = core.nodes().sync().clone();
-    match &helped {
-        Ok(progress) => println!(
-            "{} blocks from {sync_node} with helpers {}: {with_helpers}",
-            progress.wallet_height - begins,
-            helper_names(&core)
-        ),
-        Err(error) => println!("with helpers: {error}; {with_helpers}"),
-    }
-    core.close().unwrap();
-
-    let (mut core, flow) = core_on_shared_tor(&lib, &root, &root.join("alone"), first_two());
-    core.set_nodes(Nodes::single(sync_node.clone())).unwrap();
-    core.ask_helpers_at_once(0);
-    core.set_restore_height(begins);
-    let (unhelped, alone) = Timing::of(&flow, begins, |report| core.sync_with_progress(report));
-    match &unhelped {
-        Ok(progress) => println!(
-            "{} blocks from {sync_node} alone: {alone}",
-            progress.wallet_height - begins
-        ),
-        Err(error) => println!("{sync_node} alone: {error}; {alone}"),
-    }
-    core.close().unwrap();
-    let _ = std::fs::remove_dir_all(&root);
-
-    match (with_helpers.blocks_a_second(), alone.blocks_a_second()) {
-        (Some(helped), Some(unhelped)) => println!(
-            "after the start, with helpers {helped:.1} blocks/s, alone {unhelped:.1}: \
-             {:.1} times as fast",
-            helped / unhelped
-        ),
-        _ => println!("after the start: no speed to compare"),
-    }
-    assert!(
-        helped.is_ok() || unhelped.is_ok(),
-        "neither synchronisation ended"
+    let template = root.join("template");
+    let tor_roots: Vec<PathBuf> = (0..TORS_AT_MOST)
+        .map(|number| root.join(format!("tor-{number}")))
+        .collect();
+    // The first Tor makes the wallet every run continues, and then goes on
+    // with what it has learned, its first relay among it.
+    let (stands, chain_end) = make_template(&lib, &tor_roots[0], &template, BLOCKS_WITH_HELPERS);
+    println!(
+        "every run continues a wallet that stands at {stands}, {} blocks below the end of the \
+         chain at {chain_end}",
+        chain_end - stands
     );
+    let tors: Vec<TorService> = tor_roots
+        .iter()
+        .map(|tor_root| {
+            TorService::start(TorConfig {
+                state_dir: tor_root.join("tor-state"),
+                cache_dir: tor_root.join("tor-cache"),
+                bridges: Bridges::none(),
+            })
+            .expect("Tor starts")
+        })
+        .collect();
+    for (number, tor) in tors.iter().enumerate() {
+        let took = wait_for_tor_service(tor);
+        println!("Tor {} ready after {:.0} s", number + 1, took.as_secs_f64());
+    }
+
+    let nodes = candidates();
+    let there = whether_there(&tors[0], &nodes.iter().collect::<Vec<_>>());
+    let answering: Vec<OnionNode> = nodes
+        .iter()
+        .zip(&there)
+        .filter(|(_, there)| **there)
+        .map(|(node, _)| node.clone())
+        .collect();
+    println!(
+        "{} of {} public nodes are there",
+        answering.len(),
+        nodes.len()
+    );
+    assert!(
+        answering.len() >= 2,
+        "fewer than two public nodes are there"
+    );
+    let sync = answering[0].clone();
+    let helpers: Vec<OnionNode> = answering[1..]
+        .iter()
+        .take(veil_core::HELPERS_LISTED)
+        .cloned()
+        .collect();
+    println!(
+        "sync node {sync}; helpers {}, {} at a time",
+        helpers
+            .iter()
+            .map(short_name)
+            .collect::<Vec<_>>()
+            .join(", "),
+        veil_core::HELPERS_AT_ONCE
+    );
+
+    let splitter = Splitter::start(
+        tors.iter()
+            .map(|tor| tor.socks_port(veil_tor::Purpose::Sync))
+            .collect(),
+    );
+    let flows: Vec<Arc<Flow>> = tors.iter().map(TorService::sync_flow).collect();
+    let spreads: Vec<Spread> = SPREADS
+        .iter()
+        .chain(SPREADS.iter().rev())
+        .copied()
+        .collect();
+    let mut runs: Vec<(Spread, Download)> = Vec::new();
+    for (number, spread) in spreads.into_iter().enumerate() {
+        let download = Download::run(DownloadJob {
+            lib: &lib,
+            template: &template,
+            dir: &root.join(format!("run-{number}")),
+            tors: &tors,
+            flows: &flows,
+            splitter: &splitter,
+            sync: &sync,
+            helpers: &helpers,
+            spread,
+            stands,
+        });
+        println!("{}: {download}", spread.name());
+        runs.push((spread, download));
+    }
+
+    println!(
+        "what holds a download back, blocks a second, on {} processors:",
+        processors()
+    );
+    let alone = mean_speed(&runs, Spread::Alone);
+    for spread in SPREADS {
+        let speeds: Vec<String> = runs
+            .iter()
+            .filter(|(each, _)| *each == spread)
+            .map(|(_, download)| match download.blocks_a_second() {
+                Some(speed) => format!("{speed:.1}"),
+                None => "-".to_owned(),
+            })
+            .collect();
+        let against = match (mean_speed(&runs, spread), alone) {
+            (Some(speed), Some(alone)) if alone > 0.0 => {
+                format!(", {:.2} times the sync node alone", speed / alone)
+            }
+            _ => String::new(),
+        };
+        println!("  {}: {}{against}", spread.name(), speeds.join(" and "));
+    }
+    for tor in tors {
+        tor.stop();
+    }
+    for (number, tor_root) in tor_roots.iter().enumerate() {
+        println!("Tor {}: first relay {}", number + 1, first_relay(tor_root));
+    }
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(
+        runs.iter().any(|(_, download)| download.failure.is_none()),
+        "no run ended"
+    );
+}
+
+/// The most Tors [`what_holds_a_download_back`] spreads a download over.
+const TORS_AT_MOST: usize = 3;
+/// The spreads of [`what_holds_a_download_back`], in the order of its first
+/// four runs.
+const SPREADS: [Spread; 4] = [
+    Spread::Alone,
+    Spread::Tors(1),
+    Spread::Tors(2),
+    Spread::Tors(TORS_AT_MOST),
+];
+/// The longest a run of [`what_holds_a_download_back`] may take.
+const RUN_AT_MOST: Duration = Duration::from_secs(240);
+/// How long nodes are given to say through Tor that they are there.
+const THERE_WITHIN: Duration = Duration::from_secs(60);
+
+/// How a download of [`what_holds_a_download_back`] is spread.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Spread {
+    /// The sync node alone, through the first Tor.
+    Alone,
+    /// The sync node and the helpers, dealt in turn to so many Tors.
+    Tors(usize),
+}
+
+impl Spread {
+    fn name(self) -> String {
+        match self {
+            Spread::Alone => "the sync node alone".to_owned(),
+            Spread::Tors(1) => format!("with {} helpers, one Tor", veil_core::HELPERS_AT_ONCE),
+            Spread::Tors(tors) => {
+                format!("with {} helpers, {tors} Tors", veil_core::HELPERS_AT_ONCE)
+            }
+        }
+    }
+
+    fn tors(self) -> usize {
+        match self {
+            Spread::Alone => 1,
+            Spread::Tors(tors) => tors,
+        }
+    }
+}
+
+/// What one run of [`what_holds_a_download_back`] is given.
+struct DownloadJob<'a> {
+    lib: &'a WalletLibrary,
+    template: &'a Path,
+    dir: &'a Path,
+    tors: &'a [TorService],
+    flows: &'a [Arc<Flow>],
+    splitter: &'a Splitter,
+    sync: &'a OnionNode,
+    helpers: &'a [OnionNode],
+    spread: Spread,
+    stands: u64,
+}
+
+/// How one run of [`what_holds_a_download_back`] went.
+struct Download {
+    blocks: u64,
+    took: Duration,
+    /// What came back through each Tor.
+    bytes: Vec<u64>,
+    cpu: CpuUse,
+    failure: Option<String>,
+}
+
+impl Download {
+    fn run(job: DownloadJob<'_>) -> Download {
+        let tors = job.spread.tors();
+        let sources: Vec<&OnionNode> = std::iter::once(job.sync)
+            .chain(match job.spread {
+                Spread::Alone => [].iter(),
+                Spread::Tors(_) => job.helpers.iter(),
+            })
+            .collect();
+        job.splitter.route(
+            sources
+                .iter()
+                .enumerate()
+                .map(|(number, node)| (node.host().to_owned(), number % tors))
+                .collect(),
+        );
+        for (tor, service) in job.tors.iter().enumerate().take(tors) {
+            let its: Vec<&OnionNode> = sources
+                .iter()
+                .enumerate()
+                .filter(|(number, _)| number % tors == tor)
+                .map(|(_, node)| *node)
+                .collect();
+            whether_there(service, &its);
+        }
+        copy_template(job.template, job.dir);
+        let mut wallet =
+            Wallet::open(job.lib, &job.dir.join("wallet"), PASSWORD, Network::Mainnet).unwrap();
+        let as_node = |node: &OnionNode| veil_wallet::Node::Onion {
+            host: node.host().to_owned(),
+            port: node.port(),
+            socks_port: job.splitter.port,
+        };
+        wallet.connect(&as_node(job.sync)).unwrap();
+        if job.spread != Spread::Alone {
+            let helpers: Vec<veil_wallet::Node> = job.helpers.iter().map(as_node).collect();
+            wallet
+                .set_helpers(&helpers, veil_core::HELPERS_AT_ONCE, veil_core::SILENT_FOR)
+                .unwrap();
+        }
+        let bytes_before: Vec<u64> = job.flows.iter().map(|flow| flow.received()).collect();
+        let cpu_before = Cpu::now();
+        let started = Instant::now();
+        let outcome = wallet.refresh_until(&|| started.elapsed() >= RUN_AT_MOST, &mut |_| {});
+        let took = started.elapsed();
+        let cpu = Cpu::now().since(&cpu_before);
+        let bytes = job
+            .flows
+            .iter()
+            .zip(&bytes_before)
+            .map(|(flow, before)| flow.received() - before)
+            .collect();
+        let blocks = wallet
+            .sync_progress()
+            .wallet_height
+            .saturating_sub(job.stands);
+        drop(wallet.close());
+        let _ = std::fs::remove_dir_all(job.dir);
+        Download {
+            blocks,
+            took,
+            bytes,
+            cpu,
+            failure: outcome.err().map(|error| error.to_string()),
+        }
+    }
+
+    fn blocks_a_second(&self) -> Option<f64> {
+        (self.failure.is_none() && self.blocks > 0)
+            .then(|| self.blocks as f64 / self.took.as_secs_f64())
+    }
+}
+
+impl std::fmt::Display for Download {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let seconds = self.took.as_secs_f64();
+        let share = |of: Duration| 100.0 * of.as_secs_f64() / seconds;
+        let through: Vec<String> = self
+            .bytes
+            .iter()
+            .enumerate()
+            .filter(|(_, bytes)| **bytes > 0)
+            .map(|(tor, bytes)| format!("Tor {} {:.1} MB", tor + 1, *bytes as f64 / 1e6))
+            .collect();
+        write!(
+            f,
+            "{} blocks in {seconds:.1} s, {:.1} blocks/s, {:.1} MB ({}); processor: the wallet \
+             {:.1} s, its busiest thread {:.0}% of the run; Tor {:.1} s, its busiest thread \
+             {:.0}%; all {:.1} s",
+            self.blocks,
+            self.blocks as f64 / seconds,
+            self.bytes.iter().sum::<u64>() as f64 / 1e6,
+            through.join(", "),
+            self.cpu.wallet.as_secs_f64(),
+            share(self.cpu.wallet_busiest),
+            self.cpu.tor.as_secs_f64(),
+            share(self.cpu.tor_busiest),
+            self.cpu.all.as_secs_f64()
+        )?;
+        if let Some(failure) = &self.failure {
+            write!(f, "; ended with: {failure}")?;
+        }
+        Ok(())
+    }
+}
+
+/// The mean of the blocks a second of the runs of `spread` that ended.
+fn mean_speed(runs: &[(Spread, Download)], spread: Spread) -> Option<f64> {
+    let speeds: Vec<f64> = runs
+        .iter()
+        .filter(|(each, _)| *each == spread)
+        .filter_map(|(_, download)| download.blocks_a_second())
+        .collect();
+    (!speeds.is_empty()).then(|| speeds.iter().sum::<f64>() / speeds.len() as f64)
+}
+
+fn processors() -> usize {
+    std::thread::available_parallelism().map_or(1, usize::from)
+}
+
+/// The first label of a node's name, for lists.
+fn short_name(node: &OnionNode) -> String {
+    node.host().chars().take(8).collect()
+}
+
+/// Waits for `tor` to be ready and says how long that took.
+fn wait_for_tor_service(tor: &TorService) -> Duration {
+    let started = Instant::now();
+    loop {
+        let status = tor.status();
+        match status.state {
+            State::Ready => return started.elapsed(),
+            State::Failed => panic!("Tor failed to start: {:?}", status.message),
+            State::Lost | State::Bootstrapping => {}
+        }
+        assert!(
+            started.elapsed() < BOOTSTRAP_TIMEOUT,
+            "Tor did not bootstrap in {BOOTSTRAP_TIMEOUT:?}: {:?}",
+            status.message
+        );
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+/// Which of `nodes` say through `tor` that they are there within
+/// [`THERE_WITHIN`]. Leaves `tor` with a way to each that does, which it
+/// keeps for ten minutes.
+fn whether_there(tor: &TorService, nodes: &[&OnionNode]) -> Vec<bool> {
+    let answers = tor.ask_whether_there(
+        nodes
+            .iter()
+            .map(|node| (node.host().to_owned(), node.port()))
+            .collect(),
+    );
+    let mut there = vec![false; nodes.len()];
+    let until = Instant::now() + THERE_WITHIN;
+    for _ in 0..nodes.len() {
+        let Some(left) = until.checked_duration_since(Instant::now()) else {
+            break;
+        };
+        match answers.recv_timeout(left) {
+            Ok((position, yes)) => there[position] = yes,
+            Err(_) => break,
+        }
+    }
+    there
+}
+
+/// The first relay a Tor that kept its state in `tor_root` had confirmed,
+/// as Arti wrote it down, or why that is not known.
+fn first_relay(tor_root: &Path) -> String {
+    let Some(file) = find_file(&tor_root.join("tor-state"), "guards.json") else {
+        return "not known: no guards.json".to_owned();
+    };
+    let Ok(text) = std::fs::read_to_string(&file) else {
+        return "not known: guards.json cannot be read".to_owned();
+    };
+    let Ok(guards) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return "not known: guards.json is no JSON".to_owned();
+    };
+    match guards
+        .get("confirmed")
+        .and_then(|confirmed| confirmed.get(0))
+    {
+        Some(first) => first.to_string().chars().take(120).collect(),
+        None => "not known: none confirmed".to_owned(),
+    }
+}
+
+fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(found) = find_file(&path, name) {
+                return Some(found);
+            }
+        } else if entry.file_name() == name {
+            return Some(path);
+        }
+    }
+    None
+}
+
+/// Copies the files of the wallet in `template` into a new `dir`, without
+/// its lock.
+fn copy_template(template: &Path, dir: &Path) {
+    let _ = std::fs::remove_dir_all(dir);
+    std::fs::create_dir_all(dir).unwrap();
+    for entry in std::fs::read_dir(template).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name();
+        if entry.file_type().unwrap().is_file() && !name.to_string_lossy().ends_with(".lock") {
+            std::fs::copy(entry.path(), dir.join(&name)).unwrap();
+        }
+    }
+}
+
+/// A SOCKS proxy on loopback, in front of several Tors' sync listeners,
+/// that hands each connection to the Tor its node is routed to, the first
+/// where it is routed nowhere. It reads the request the wallet library
+/// sends, which is SOCKS4a with the node's name in it, and passes it on as
+/// it came; what follows passes both ways untouched.
+struct Splitter {
+    port: u16,
+    routes: Arc<Mutex<std::collections::HashMap<String, usize>>>,
+}
+
+impl Splitter {
+    fn start(listeners: Vec<u16>) -> Splitter {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let routes: Arc<Mutex<std::collections::HashMap<String, usize>>> = Arc::default();
+        let looked_up = Arc::clone(&routes);
+        let listeners = Arc::new(listeners);
+        std::thread::Builder::new()
+            .name("veil-splitter".into())
+            .spawn(move || {
+                for client in listener.incoming() {
+                    let Ok(client) = client else { return };
+                    let routes = Arc::clone(&looked_up);
+                    let listeners = Arc::clone(&listeners);
+                    let _ = std::thread::Builder::new()
+                        .name("veil-splitter".into())
+                        .spawn(move || drop(split(client, &routes, &listeners)));
+                }
+            })
+            .unwrap();
+        Splitter { port, routes }
+    }
+
+    /// Hands each node named from now on to the Tor its number says.
+    fn route(&self, routes: std::collections::HashMap<String, usize>) {
+        *self.routes.lock().unwrap() = routes;
+    }
+}
+
+fn split(
+    mut client: std::net::TcpStream,
+    routes: &Mutex<std::collections::HashMap<String, usize>>,
+    listeners: &[u16],
+) -> std::io::Result<()> {
+    use std::io::{Read, Write};
+    let mut request = vec![0u8; 8];
+    client.read_exact(&mut request)?;
+    if request[0] != 4 {
+        return Err(std::io::Error::other("not SOCKS4a"));
+    }
+    // A user's name ending in a zero byte, and, where the address is
+    // 0.0.0.x, a name of the host ending in another.
+    let ends = if request[4..7] == [0, 0, 0] && request[7] != 0 {
+        2
+    } else {
+        1
+    };
+    let mut zeros = 0;
+    let mut host = Vec::new();
+    while zeros < ends {
+        let mut byte = [0u8];
+        client.read_exact(&mut byte)?;
+        request.push(byte[0]);
+        if byte[0] == 0 {
+            zeros += 1;
+        } else if zeros == 1 {
+            host.push(byte[0]);
+        }
+    }
+    let host = String::from_utf8_lossy(&host).into_owned();
+    let tor = routes.lock().unwrap().get(&host).copied().unwrap_or(0);
+    let mut upstream = std::net::TcpStream::connect(("127.0.0.1", listeners[tor]))?;
+    upstream.write_all(&request)?;
+    let (mut from_client, mut to_upstream) = (client.try_clone()?, upstream.try_clone()?);
+    std::thread::Builder::new()
+        .name("veil-splitter".into())
+        .spawn(move || {
+            let _ = std::io::copy(&mut from_client, &mut to_upstream);
+            let _ = to_upstream.shutdown(std::net::Shutdown::Write);
+        })?;
+    let _ = std::io::copy(&mut upstream, &mut client);
+    let _ = client.shutdown(std::net::Shutdown::Write);
+    Ok(())
+}
+
+/// Processor time of this process: of each of its threads, by the name the
+/// thread has, and of all of them, those that have ended included.
+struct Cpu {
+    threads: std::collections::HashMap<String, (String, Duration)>,
+    all: Duration,
+}
+
+/// Processor time between two [`Cpu`]s: of the threads named `veil-tor`,
+/// which are the Tors', of the others but the proxy's, which are the
+/// wallet's and the wallet library's, and of the busiest of each.
+struct CpuUse {
+    wallet: Duration,
+    wallet_busiest: Duration,
+    tor: Duration,
+    tor_busiest: Duration,
+    all: Duration,
+}
+
+impl Cpu {
+    fn now() -> Cpu {
+        // SAFETY: sysconf reads a setting of the system and touches no
+        // memory of ours.
+        let ticks = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
+        let mut threads = std::collections::HashMap::new();
+        for entry in std::fs::read_dir("/proc/self/task")
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let id = entry.file_name().to_string_lossy().into_owned();
+            let (Ok(name), Ok(stat)) = (
+                std::fs::read_to_string(entry.path().join("comm")),
+                std::fs::read_to_string(entry.path().join("stat")),
+            ) else {
+                continue;
+            };
+            // After the name in brackets: the state, then twelve more
+            // fields, of which the last two are the time in user mode and
+            // in the kernel, in ticks.
+            let Some(rest) = stat.rsplit_once(')').map(|(_, rest)| rest) else {
+                continue;
+            };
+            let fields: Vec<&str> = rest.split_whitespace().collect();
+            let (Some(user), Some(kernel)) = (
+                fields.get(11).and_then(|value| value.parse::<u64>().ok()),
+                fields.get(12).and_then(|value| value.parse::<u64>().ok()),
+            ) else {
+                continue;
+            };
+            let time = Duration::from_secs_f64((user + kernel) as f64 / ticks);
+            threads.insert(id, (name.trim().to_owned(), time));
+        }
+        // SAFETY: an all-zero rusage is a valid value, and getrusage writes
+        // only into the one it is given.
+        let all = unsafe {
+            let mut usage: libc::rusage = std::mem::zeroed();
+            libc::getrusage(libc::RUSAGE_SELF, &mut usage);
+            let seconds = |time: libc::timeval| {
+                Duration::from_secs(time.tv_sec as u64) + Duration::from_micros(time.tv_usec as u64)
+            };
+            seconds(usage.ru_utime) + seconds(usage.ru_stime)
+        };
+        Cpu { threads, all }
+    }
+
+    fn since(&self, before: &Cpu) -> CpuUse {
+        let mut usage = CpuUse {
+            wallet: Duration::ZERO,
+            wallet_busiest: Duration::ZERO,
+            tor: Duration::ZERO,
+            tor_busiest: Duration::ZERO,
+            all: self.all.saturating_sub(before.all),
+        };
+        for (id, (name, time)) in &self.threads {
+            let earlier = before
+                .threads
+                .get(id)
+                .map_or(Duration::ZERO, |(_, time)| *time);
+            let spent = time.saturating_sub(earlier);
+            if name.starts_with("veil-tor") {
+                usage.tor += spent;
+                usage.tor_busiest = usage.tor_busiest.max(spent);
+            } else if !name.starts_with("veil-splitter") {
+                usage.wallet += spent;
+                usage.wallet_busiest = usage.wallet_busiest.max(spent);
+            }
+        }
+        usage
+    }
+}
+
+/// The proxy of [`what_holds_a_download_back`] hands each node to the
+/// listener it is routed to, the first where it is routed nowhere, passes
+/// the request on as it came, and then what follows both ways. Needs no
+/// network.
+#[test]
+fn the_splitter_hands_each_node_to_its_tor() {
+    use std::io::{Read, Write};
+    let listeners: Vec<std::net::TcpListener> = (0..2)
+        .map(|_| std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap())
+        .collect();
+    let splitter = Splitter::start(
+        listeners
+            .iter()
+            .map(|listener| listener.local_addr().unwrap().port())
+            .collect(),
+    );
+    splitter.route([("b.onion".to_owned(), 1)].into_iter().collect());
+    for (host, routed_to) in [("a.onion", 0), ("b.onion", 1), ("a.onion", 0)] {
+        let mut request = vec![4, 1, 0x46, 0x99, 0, 0, 0, 1];
+        request.extend_from_slice(b"veil\0");
+        request.extend_from_slice(host.as_bytes());
+        request.push(0);
+        let mut client = std::net::TcpStream::connect(("127.0.0.1", splitter.port)).unwrap();
+        client.write_all(&request).unwrap();
+        client.write_all(b"ping").unwrap();
+        let mut upstream = accept_within(&listeners[routed_to], Duration::from_secs(5))
+            .unwrap_or_else(|| panic!("{host} did not come to listener {routed_to}"));
+        let mut came = vec![0u8; request.len() + 4];
+        upstream.read_exact(&mut came).unwrap();
+        assert_eq!(came[..request.len()], request[..], "{host}");
+        assert_eq!(&came[request.len()..], b"ping");
+        upstream.write_all(&[0, 0x5a, 0, 0, 0, 0, 0, 0]).unwrap();
+        upstream.write_all(b"pong").unwrap();
+        let mut back = [0u8; 12];
+        client.read_exact(&mut back).unwrap();
+        assert_eq!(back[1], 0x5a);
+        assert_eq!(&back[8..], b"pong");
+        let other = &listeners[1 - routed_to];
+        assert!(
+            accept_within(other, Duration::from_millis(100)).is_none(),
+            "{host} came to listener {} too",
+            1 - routed_to
+        );
+    }
+}
+
+fn accept_within(
+    listener: &std::net::TcpListener,
+    within: Duration,
+) -> Option<std::net::TcpStream> {
+    listener.set_nonblocking(true).unwrap();
+    let until = Instant::now() + within;
+    loop {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                stream.set_nonblocking(false).unwrap();
+                return Some(stream);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                if Instant::now() >= until {
+                    return None;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(error) => panic!("accept: {error}"),
+        }
+    }
+}
+
+/// [`what_holds_a_download_back`] counts processor time by the thread it
+/// was spent on: a thread named as Tor's threads are is Tor's, another is
+/// the wallet's. Needs no network.
+#[test]
+fn processor_time_is_told_by_the_thread_it_was_spent_on() {
+    let stop = Arc::new(AtomicBool::new(false));
+    let busy = |name: &str| {
+        let stop = Arc::clone(&stop);
+        std::thread::Builder::new()
+            .name(name.into())
+            .spawn(move || {
+                let mut count = 0u64;
+                while !stop.load(Ordering::Relaxed) {
+                    count = std::hint::black_box(count.wrapping_add(1));
+                }
+            })
+            .unwrap()
+    };
+    let before = Cpu::now();
+    let threads = [busy("veil-tor"), busy("someone else")];
+    std::thread::sleep(Duration::from_millis(400));
+    // While they still run: a thread that has ended is gone from /proc.
+    let after = Cpu::now();
+    stop.store(true, Ordering::Relaxed);
+    for thread in threads {
+        thread.join().unwrap();
+    }
+    let usage = after.since(&before);
+    assert!(
+        usage.tor >= Duration::from_millis(40),
+        "Tor's: {:?}",
+        usage.tor
+    );
+    assert!(usage.tor_busiest >= Duration::from_millis(40));
+    assert!(
+        usage.wallet >= Duration::from_millis(40),
+        "the wallet's: {:?}",
+        usage.wallet
+    );
+    assert!(usage.all >= usage.tor_busiest + usage.wallet_busiest);
 }
 
 /// What a worker process of `../check.sh nodes` says of a timing is what
@@ -1227,7 +1871,12 @@ fn candidate_nodes_are_measured() {
     // 2 December 2026, and a process that ends takes only the candidate it
     // was timing along, and says where it was (`report_faults`).
     let template = root.join("template");
-    let (stands, chain_end) = make_template(&lib, &root.join("tor-template"), &template);
+    let (stands, chain_end) = make_template(
+        &lib,
+        &root.join("tor-template"),
+        &template,
+        TEMPLATE_BEGINS_BELOW,
+    );
     let at_once = std::env::var("VEIL_NODES_AT_ONCE")
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
@@ -1361,7 +2010,7 @@ fn candidate_nodes_are_measured() {
 /// one of the app's own nodes, and was stopped once its first blocks, not
 /// its first hashes, were scanned. Returns where it stands and where the
 /// chain ended.
-fn make_template(lib: &WalletLibrary, tor_root: &Path, dir: &Path) -> (u64, u64) {
+fn make_template(lib: &WalletLibrary, tor_root: &Path, dir: &Path, below: u64) -> (u64, u64) {
     let nodes = veil_core::public_nodes(Network::Mainnet);
     let (mut core, _) = core_on_shared_tor(
         lib,
@@ -1377,7 +2026,7 @@ fn make_template(lib: &WalletLibrary, tor_root: &Path, dir: &Path) -> (u64, u64)
     let first = core.nodes().sync().clone();
     let position = order.iter().position(|node| node == &first).unwrap();
     order.rotate_left(position);
-    let begins = height - TEMPLATE_BEGINS_BELOW;
+    let begins = height - below;
     core.set_restore_height(begins);
     let scanned = AtomicBool::new(false);
     let outcome = core.sync_with_any_until(
@@ -1396,7 +2045,7 @@ fn make_template(lib: &WalletLibrary, tor_root: &Path, dir: &Path) -> (u64, u64)
     let stands = core.sync_progress().wallet_height;
     core.close().unwrap();
     assert!(
-        stands > begins && height.saturating_sub(stands) >= TEMPLATE_BEGINS_BELOW / 4,
+        stands > begins && height.saturating_sub(stands) >= below / 4,
         "the wallet the candidates continue stands at {stands}, where it was to stand \
          a little above {begins} and well below {height}"
     );
@@ -1661,15 +2310,7 @@ fn time_candidate(
     begins: u64,
 ) -> Measured {
     let mut measured = Measured::default();
-    let _ = std::fs::remove_dir_all(dir);
-    std::fs::create_dir_all(dir).unwrap();
-    for entry in std::fs::read_dir(template).unwrap() {
-        let entry = entry.unwrap();
-        let name = entry.file_name();
-        if entry.file_type().unwrap().is_file() && !name.to_string_lossy().ends_with(".lock") {
-            std::fs::copy(entry.path(), dir.join(&name)).unwrap();
-        }
-    }
+    copy_template(template, dir);
     let wallet = match Wallet::open(lib, &dir.join("wallet"), PASSWORD, Network::Mainnet) {
         Ok(wallet) => wallet,
         Err(error) => {

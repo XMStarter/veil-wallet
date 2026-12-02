@@ -11,6 +11,7 @@
 #   ./check.sh fuzz        the tests on made-up input again, for a minute each and from a seed of this run's own
 #   ./check.sh daemons     not a check: starts test daemons in pairs to see why one may not come up
 #   ./check.sh nodes       not a check: measures candidates for the public nodes through Tor, for the owner to choose from
+#   ./check.sh speed       not a check: what holds a download through Tor back, the line, Tor or the wallet's own work
 #   ./check.sh flutter     installs the pinned Flutter and nothing else (what hosted CI runs first)
 #   ./check.sh setup       once per machine: packages, Rust, the wallet library
 #   ./check.sh library     not a check: the wallet library built again, where it is missing or not built from these patches
@@ -742,7 +743,7 @@ level_tor() {
   step cargo_for_target test -p veil_tor --locked --lib -- --include-ignored &&
     step cargo_for_target test -p veil_tor --locked --test network -- --include-ignored --nocapture &&
     step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --test-threads=1 \
-      --skip through_bridges --skip candidate_nodes --skip helpers_add
+      --skip through_bridges --skip candidate_nodes --skip holds_a_download_back
 }
 
 level_nodes() {
@@ -758,14 +759,25 @@ level_nodes() {
   # blocks. A worker that ends with a fault prints its frames and costs
   # only the candidate it was timing. It prints a table, fastest first,
   # and the same as lines with tabs for putting runs side by side, and
-  # fails only when no candidate takes a connection. Then the newest
-  # thousand blocks with twelve helpers and with one node alone, for what
-  # the helpers add. An empty wallet on the main network, no funds. Under
-  # an hour with a hundred and fifty candidates, by reckoning.
+  # fails only when no candidate takes a connection. An empty wallet on
+  # the main network, no funds. Under an hour with a hundred and fifty
+  # candidates, by reckoning.
   step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --test-threads=1 \
-    candidate_nodes_are_measured &&
-    step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --test-threads=1 \
-      how_much_helpers_add
+    candidate_nodes_are_measured
+}
+
+level_speed() {
+  require_wallet_lib || return 1
+  # Not a check: what holds a download through Tor back. A copy of one
+  # empty wallet on the main network that has everything before the newest
+  # thousand blocks or so scans them eight times: with the sync node alone,
+  # then with twelve helpers through one Tor, through two and through
+  # three, each Tor with a first relay of its own, and then the same the
+  # other way round. Each run says how many blocks came a second, what came
+  # through each Tor, and the processor time of the wallet's threads and of
+  # Tor's. No funds. Some ten to fifteen minutes, by reckoning.
+  step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --exact \
+    what_holds_a_download_back
 }
 
 level_stagenet() {
@@ -1321,7 +1333,7 @@ for level in "$@"; do
         exit 2
       fi
       ;;
-    regtest | tor | stagenet | bridges | daemons | nodes | app | core | leaks | leaks-chain | fuzz | library)
+    regtest | tor | stagenet | bridges | daemons | nodes | speed | app | core | leaks | leaks-chain | fuzz | library)
       if in_hosted_ci; then
         echo "refused: '$level' does not run in hosted CI." >&2
         echo "See docs/development.md, \"Hosted CI and the hosting account\"." >&2
