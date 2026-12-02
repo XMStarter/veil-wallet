@@ -2801,6 +2801,34 @@ down, where it did. Seen on the way: each Tor runs on two threads
 hold the parts: `the_splitter_hands_each_node_to_its_tor` and
 `processor_time_is_told_by_the_thread_it_was_spent_on`. Not run: the
 diagnosis, which needs Tor.
+The owner ran it on `707ad1a` (11 min 32 s). The wallet stood 969 blocks
+below the end of the chain, HashVault was the sync node, and 16 of the
+other public nodes were helpers or their replacements. Blocks a second,
+first run and second: the sync node alone 26.5 and 11.0; twelve helpers
+through one Tor 25.5 and 7.0; through two Tors 8.7 and 25.8; through
+three 17.9 and 13.9. So the same spread ran up to three and a half
+times faster or slower from one run to the next, more than any spread
+differed from another, and at its best none was faster than the sync
+node alone. The processor was no limit on that machine of eight: the
+wallet's busiest thread was busy at most 4% of a run and Tor's at most
+24%, Tor taking some half a second of processor for each megabyte
+received, in a build whose Tor is optimised and whose `veil_tor` is
+not. Spread over two or three Tors, the second and third carried 4 to
+5 MB each in every run and the first 32 to 36: so what one Tor's
+connections share, its first relay among it, did not hold the download
+back, and a second Tor for long synchronisations has nothing in these
+numbers for it. With helpers the same blocks were 39 to 41 MB, where
+the sync node alone brought 28: some 13 MB more, for no speed. The
+reading, not shown: HashVault, the fastest node of the measurement of 1
+December, fetched nearly every block itself, the helpers about one
+chunk each, and what they fetched was mostly fetched twice, since the
+scheduler has an answer that is twice as late as usual fetched again by
+a source with nothing else to do. A phone's sync node is any of the
+twenty, so what helpers do there may differ. Each Tor's first relay
+could not be read: Arti keeps the set it uses under `default` in
+`guards.json`, where the test did not look; it does now. And the proxy
+now counts what came from each node, which a run prints, so that the
+next run shows who fetched what.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

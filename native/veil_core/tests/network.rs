@@ -28,7 +28,7 @@
 //! fast each was and how busy the processor.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -1135,6 +1135,9 @@ struct Download {
     took: Duration,
     /// What came back through each Tor.
     bytes: Vec<u64>,
+    /// What came back from each node, by the first label of its name, the
+    /// most first.
+    by_node: Vec<(String, u64)>,
     cpu: CpuUse,
     failure: Option<String>,
 }
@@ -1180,11 +1183,23 @@ impl Download {
                 .unwrap();
         }
         let bytes_before: Vec<u64> = job.flows.iter().map(|flow| flow.received()).collect();
+        let by_node_before = job.splitter.received();
         let cpu_before = Cpu::now();
         let started = Instant::now();
         let outcome = wallet.refresh_until(&|| started.elapsed() >= RUN_AT_MOST, &mut |_| {});
         let took = started.elapsed();
         let cpu = Cpu::now().since(&cpu_before);
+        let mut by_node: Vec<(String, u64)> = job
+            .splitter
+            .received()
+            .into_iter()
+            .map(|(host, bytes)| {
+                let before = by_node_before.get(&host).copied().unwrap_or(0);
+                (host.chars().take(8).collect(), bytes - before)
+            })
+            .filter(|(_, bytes)| *bytes > 0)
+            .collect();
+        by_node.sort_by_key(|(_, bytes)| std::cmp::Reverse(*bytes));
         let bytes = job
             .flows
             .iter()
@@ -1201,6 +1216,7 @@ impl Download {
             blocks,
             took,
             bytes,
+            by_node,
             cpu,
             failure: outcome.err().map(|error| error.to_string()),
         }
@@ -1238,6 +1254,12 @@ impl std::fmt::Display for Download {
             share(self.cpu.tor_busiest),
             self.cpu.all.as_secs_f64()
         )?;
+        let by_node: Vec<String> = self
+            .by_node
+            .iter()
+            .map(|(node, bytes)| format!("{node} {:.1}", *bytes as f64 / 1e6))
+            .collect();
+        write!(f, "; MB by node: {}", by_node.join(", "))?;
         if let Some(failure) = &self.failure {
             write!(f, "; ended with: {failure}")?;
         }
@@ -1319,8 +1341,11 @@ fn first_relay(tor_root: &Path) -> String {
     let Ok(guards) = serde_json::from_str::<serde_json::Value>(&text) else {
         return "not known: guards.json is no JSON".to_owned();
     };
+    // Arti keeps several sets of guards; the one for circuits without
+    // bridges is `default`.
     match guards
-        .get("confirmed")
+        .get("default")
+        .and_then(|set| set.get("confirmed"))
         .and_then(|confirmed| confirmed.get(0))
     {
         Some(first) => first.to_string().chars().take(120).collect(),
@@ -1364,6 +1389,8 @@ fn copy_template(template: &Path, dir: &Path) {
 struct Splitter {
     port: u16,
     routes: Arc<Mutex<std::collections::HashMap<String, usize>>>,
+    /// What came back from each node, by its name, since the start.
+    from: Arc<Mutex<std::collections::HashMap<String, Arc<AtomicU64>>>>,
 }
 
 impl Splitter {
@@ -1371,7 +1398,9 @@ impl Splitter {
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
         let routes: Arc<Mutex<std::collections::HashMap<String, usize>>> = Arc::default();
+        let from: Arc<Mutex<std::collections::HashMap<String, Arc<AtomicU64>>>> = Arc::default();
         let looked_up = Arc::clone(&routes);
+        let counted = Arc::clone(&from);
         let listeners = Arc::new(listeners);
         std::thread::Builder::new()
             .name("veil-splitter".into())
@@ -1379,14 +1408,25 @@ impl Splitter {
                 for client in listener.incoming() {
                     let Ok(client) = client else { return };
                     let routes = Arc::clone(&looked_up);
+                    let from = Arc::clone(&counted);
                     let listeners = Arc::clone(&listeners);
                     let _ = std::thread::Builder::new()
                         .name("veil-splitter".into())
-                        .spawn(move || drop(split(client, &routes, &listeners)));
+                        .spawn(move || drop(split(client, &routes, &from, &listeners)));
                 }
             })
             .unwrap();
-        Splitter { port, routes }
+        Splitter { port, routes, from }
+    }
+
+    /// What has come back from each node so far, by its name.
+    fn received(&self) -> std::collections::HashMap<String, u64> {
+        self.from
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(host, bytes)| (host.clone(), bytes.load(Ordering::SeqCst)))
+            .collect()
     }
 
     /// Hands each node named from now on to the Tor its number says.
@@ -1398,6 +1438,7 @@ impl Splitter {
 fn split(
     mut client: std::net::TcpStream,
     routes: &Mutex<std::collections::HashMap<String, usize>>,
+    from: &Mutex<std::collections::HashMap<String, Arc<AtomicU64>>>,
     listeners: &[u16],
 ) -> std::io::Result<()> {
     use std::io::{Read, Write};
@@ -1436,7 +1477,14 @@ fn split(
             let _ = std::io::copy(&mut from_client, &mut to_upstream);
             let _ = to_upstream.shutdown(std::net::Shutdown::Write);
         })?;
-    let _ = std::io::copy(&mut upstream, &mut client);
+    let counter = Arc::clone(from.lock().unwrap().entry(host).or_default());
+    let mut chunk = [0u8; 16384];
+    while let Ok(read @ 1..) = upstream.read(&mut chunk) {
+        counter.fetch_add(read as u64, Ordering::SeqCst);
+        if client.write_all(&chunk[..read]).is_err() {
+            break;
+        }
+    }
     let _ = client.shutdown(std::net::Shutdown::Write);
     Ok(())
 }
@@ -1569,6 +1617,8 @@ fn the_splitter_hands_each_node_to_its_tor() {
         client.read_exact(&mut back).unwrap();
         assert_eq!(back[1], 0x5a);
         assert_eq!(&back[8..], b"pong");
+        let counted = splitter.received().get(host).copied().unwrap_or(0);
+        assert!(counted >= 12, "{host}: {counted} bytes counted");
         let other = &listeners[1 - routed_to];
         assert!(
             accept_within(other, Duration::from_millis(100)).is_none(),
