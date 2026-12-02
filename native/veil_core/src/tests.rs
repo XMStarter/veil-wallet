@@ -370,6 +370,53 @@ fn a_connection_lost_mid_sync_is_reported_and_leaves_the_wallet_as_it_was() {
     assert_eq!(core.sync_progress().wallet_height, scanned);
 }
 
+/// What a request for blocks asks as its most blocks in one answer, read
+/// from the body as Monero writes it: the name's length, the name, the
+/// mark of an unsigned 64-bit number, and the number, lowest byte first.
+fn max_block_count(body: &[u8]) -> Option<u64> {
+    let mut key = vec![15u8];
+    key.extend_from_slice(b"max_block_count");
+    key.push(5);
+    let at = body.windows(key.len()).position(|w| w == key.as_slice())? + key.len();
+    Some(u64::from_le_bytes(body.get(at..at + 8)?.try_into().ok()?))
+}
+
+/// A node is asked for a hundred blocks at a time. Left to itself it sends
+/// up to a thousand, and a synchronisation can be stopped only between two
+/// answers: whoever stops it, a command or the wallet's own saving, waits
+/// for the answer on its way, and that answer is thrown away.
+#[test]
+fn a_node_is_asked_for_a_hundred_blocks_at_a_time() {
+    let Some(lib) = wallet_library() else { return };
+    let dir = TempDir::new("hundred-blocks");
+    let stand_in = StandIn::start().unwrap();
+    let mut core = core_on(&lib, &dir, &stand_in);
+    let node = FakeNode::start(core.restore_height() + BLOCKS_AHEAD);
+    stand_in.route(SYNC_HOST, SYNC_PORT, node.port());
+
+    // From the first block, so that blocks are what the library asks for
+    // first: a wallet that begins later first asks for the hashes of the
+    // blocks before its start, which the fake node cannot give. Its answer
+    // to a request for blocks is no blocks either, so the synchronisation
+    // fails; what counts here is what it was asked.
+    core.set_restore_height(0);
+    let _ = core.sync();
+    let asked = node.blocks_asked();
+    assert!(
+        !asked.is_empty(),
+        "no blocks were asked for: {:?}",
+        node.asked()
+    );
+    for body in &asked {
+        assert_eq!(
+            max_block_count(body),
+            Some(veil_wallet::BLOCKS_IN_ONE_ANSWER),
+            "{body:?}"
+        );
+    }
+    assert_eq!(veil_wallet::BLOCKS_IN_ONE_ANSWER, 100);
+}
+
 #[test]
 fn a_transaction_would_go_to_the_first_node_that_answers() {
     let Some(lib) = wallet_library() else { return };

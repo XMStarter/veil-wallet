@@ -68,6 +68,7 @@ Found while testing against the real library. Each has a test.
 | Building or sending a transaction switches on a thread that synchronises the wallet every ten seconds through whichever node is set | Every wallet is opened with that thread switched off (a Veil patch to the library); the regtest scenario in `veil_core` checks that nothing is contacted |
 | When a wallet is opened, before its password is even checked, the library makes a "shared ring database" outside the wallet's folder: `~/.shared-ringdb` on Linux and, on Windows, in a folder that all users of the machine share (`C:\ProgramData\.shared-ringdb`). It stays when the wallet is removed and shows that a Monero wallet was used on the machine. If its file is cut short or damaged, opening any wallet ends the process. A wallet that is created or restored has no such database until it is opened again | No wallet has one: a Veil patch takes it out of the library. `tests/offline.rs` creates, restores, opens and uses wallets in a process whose home is an empty folder, and finds that folder empty afterwards. What is given up is said below |
 | Next to a wallet it creates or restores on any network but the main one, the library writes the wallet's primary address as plain text (`<wallet>.address.txt`): an address Veil never shows, readable without the password. When the password is changed it writes the file again, if it finds one | The file is removed as soon as a wallet is made or opened, so a wallet made before Veil did this loses it the first time it is opened, and the library, finding none, does not write it again. A test makes and restores wallets on all three networks, opens one that still has the file, and changes its password |
+| A node is asked for blocks without a limit and sends up to a thousand in one answer; a refresh is stopped only between two answers, and the answer on its way is thrown away when it is | Every wallet asks for a hundred at a time (`BLOCKS_IN_ONE_ANSWER`, a Veil patch to the library; "Blocks a hundred at a time" below); `a_node_is_asked_for_a_hundred_blocks_at_a_time` in `veil_core` reads the number in what the node is sent |
 | A node that does not list the protocol upgrades with its version, as old nodes do not, is asked a second question, and when that question fails the library decides from a variable nothing has set (`wallet2::check_hard_fork_version`) | Not guarded against. Every node kept up to date sends the list, and the library then never gets there. The fake node of `veil_core`'s tests did not send it, and one test began to call it incompatible after an unrelated change; it sends the list now. A wallet could meet this with an old node: it would be told, now and then, that the node is incompatible, and go on to the next |
 
 Without the ring database the library does not remember which decoys it
@@ -87,6 +88,23 @@ The library also encrypts its connection to a node with TLS whenever the
 node offers it, as `monerod` does by default, on top of what Tor provides.
 Nothing depends on it, but a test cannot read what the wallet and a real
 node say to each other.
+
+### Blocks a hundred at a time
+
+A node answers a request for blocks with as many as it likes, up to a
+thousand, unless the request says fewer. On the main network a block is
+about 54 kilobytes as the library asks for them, so a thousand is about 54
+megabytes, three minutes at 300 kilobytes a second over Tor. The library
+can stop a refresh only when an answer has arrived, and throws that answer
+away when it does; so whatever stopped a synchronisation (a command of the
+app, the wallet's own saving every ten minutes, closing) waited for the
+answer on its way and then lost it. Every wallet now asks for a hundred,
+about five megabytes: a few seconds to a minute over Tor, and that much
+lost at most. What it costs is a request more for each hundred blocks,
+about fifty for a week of them where there were five; each is a round trip
+through Tor, part of which the library hides by asking for the next answer
+while it reads the one before. That was reckoned, not measured. A node too
+old to know the field sends what it always did.
 
 A consequence of keeping the stored start height: a new wallet's first sync
 scans everything from its start. The library starts a new wallet a month

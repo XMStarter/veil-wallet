@@ -698,6 +698,17 @@ after 0.1.0 began.
   sees about three openings in ten where each of the five saw every
   one, and a group in which no node answers is rare. The next six are
   asked only then.
+- **Blocks a hundred at a time.** Decided on 2 December 2026, where on
+  1 December smaller batches had been put off. A node sends up to a
+  thousand blocks in one answer unless asked for fewer, and a
+  synchronisation can be stopped only between two answers: after a
+  password, to lock, to send or to save, the app waited for the answer on
+  its way, minutes over Tor, and the library then threw it away. A
+  wallet now asks for a hundred (`veil_wallet`'s README, "Blocks a
+  hundred at a time"). That takes a patch to the wallet library, and so a
+  library built again. It costs a round trip through Tor for every
+  hundred blocks, reckoned at a few per cent of a synchronisation and not
+  measured; if the phone shows more, two hundred is the next to try.
 - **What does not change with any of this.** Which network an app is for
   has to be said when it is built: nothing makes an app for the main
   network by default, and the app's tests are built as they always were,

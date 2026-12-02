@@ -2215,6 +2215,37 @@ nodes. "Veil preview" was then built from that commit, `091999a`, by the
 owner's word (`c00b83c5adf9da88`): the first package with the twenty
 nodes and the week, its native parts the same files as in the package
 of `0475259`. It has not been on a phone.
+On that commit, `091999a`, the owner's run passed at the `offline`,
+`regtest` and `tor` levels as Linux programs, 85 tests of `veil_core` on
+a private chain among them. At the `tor` level nineteen of the twenty
+nodes said where their chain ends, all within two blocks of each other,
+in three to ten seconds each; the node beginning `6ojekl3u` could not be
+reached within twenty. A wallet made that day begins 4,924 blocks before
+the chain's end, and its last ten blocks came from HashVault in 32
+seconds. The level took four minutes where it took twenty-two with the
+timing of each node in it.
+After that, by the owner's word, blocks a hundred at a time, where on
+1 December smaller batches had been put off (`docs/concept.md`). A
+node sends up to a thousand blocks in one answer unless the request says
+fewer, a synchronisation is stopped only between two answers, and the
+answer on its way is thrown away; so a command or the saving every ten
+minutes waited for minutes of download over Tor and lost it. A new pair
+of patches, `monero/0006` and `monero_c/0003`, sets `max_block_count` in
+the library's request for blocks, which the node's request already had
+and the library left at nothing, and exports a call for it
+(`MONERO_Wallet_setMaxBlockCount`; the bindings were generated again
+with bindgen 0.73.2, one function more). `veil_wallet` asks for a
+hundred (`BLOCKS_IN_ONE_ANSWER`) for every wallet it opens. The fake
+node now keeps the body of each request for blocks, and
+`a_node_is_asked_for_a_hundred_blocks_at_a_time` reads the number in
+it: a hundred with the change, and no such field at all without it,
+which fails. A node too old to know the field sends what it always did.
+What it costs, a round trip through Tor for every hundred blocks, was
+reckoned and not measured. The library for Linux was built again in a
+cloud session with the patch (`0d2f6f6e4ab1cdc7`); the owner has to run
+`./check.sh setup` once. At the time of the commit the `offline` level
+with that library had passed its format, lint and every Rust test, and
+the app's steps and the library for Android were still running.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

@@ -114,6 +114,8 @@ pub struct MoneroC {
         unsafe extern "C" fn(wallet_ptr: *mut ::std::os::raw::c_void, allow_mismatch: bool),
     pub MONERO_Wallet_setBackgroundRefresh:
         unsafe extern "C" fn(wallet_ptr: *mut ::std::os::raw::c_void, enabled: bool),
+    pub MONERO_Wallet_setMaxBlockCount:
+        unsafe extern "C" fn(wallet_ptr: *mut ::std::os::raw::c_void, count: u64),
     pub MONERO_Wallet_balance:
         unsafe extern "C" fn(wallet_ptr: *mut ::std::os::raw::c_void, accountIndex: u32) -> u64,
     pub MONERO_Wallet_unlockedBalance:
@@ -328,6 +330,9 @@ impl MoneroC {
         let MONERO_Wallet_setBackgroundRefresh = __library
             .get(b"MONERO_Wallet_setBackgroundRefresh\0")
             .map(|sym| *sym)?;
+        let MONERO_Wallet_setMaxBlockCount = __library
+            .get(b"MONERO_Wallet_setMaxBlockCount\0")
+            .map(|sym| *sym)?;
         let MONERO_Wallet_balance = __library.get(b"MONERO_Wallet_balance\0").map(|sym| *sym)?;
         let MONERO_Wallet_unlockedBalance = __library
             .get(b"MONERO_Wallet_unlockedBalance\0")
@@ -437,6 +442,7 @@ impl MoneroC {
             MONERO_Wallet_setTrustedDaemon,
             MONERO_Wallet_setAllowMismatchedDaemonVersion,
             MONERO_Wallet_setBackgroundRefresh,
+            MONERO_Wallet_setMaxBlockCount,
             MONERO_Wallet_balance,
             MONERO_Wallet_unlockedBalance,
             MONERO_Wallet_blockChainHeight,
@@ -715,6 +721,13 @@ impl MoneroC {
         enabled: bool,
     ) {
         (self.MONERO_Wallet_setBackgroundRefresh)(wallet_ptr, enabled)
+    }
+    pub unsafe fn MONERO_Wallet_setMaxBlockCount(
+        &self,
+        wallet_ptr: *mut ::std::os::raw::c_void,
+        count: u64,
+    ) {
+        (self.MONERO_Wallet_setMaxBlockCount)(wallet_ptr, count)
     }
     pub unsafe fn MONERO_Wallet_balance(
         &self,

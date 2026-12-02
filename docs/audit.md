@@ -67,7 +67,7 @@ Counted with `wc -l` over the source files of each part.
 
 | What | Version | Pinned by | Veil's changes |
 |---|---|---|---|
-| Monero wallet library (`wallet2` behind `monero_c`) | `monero_c` at `a59deb81`, tag `v0.18.5.3-RC1`; the Monero release is that repository's submodule | commit, in `native/wallet_lib/build.sh` | Five patches to Monero and two to `monero_c`, a few lines each, and one for the Android build only. `native/wallet_lib/README.md`, "Veil's patches", says what each does and why. |
+| Monero wallet library (`wallet2` behind `monero_c`) | `monero_c` at `a59deb81`, tag `v0.18.5.3-RC1`; the Monero release is that repository's submodule | commit, in `native/wallet_lib/build.sh` | Six patches to Monero and three to `monero_c`, a few lines each, and one for the Android build only. `native/wallet_lib/README.md`, "Veil's patches", says what each does and why. |
 | Arti, the Tor client | 0.48 | `native/Cargo.lock`, 512 packages in all | None. |
 | The certificate authorities a price source's certificate is checked against | `webpki-roots` 1.0.12: Mozilla's list as of that package | `native/Cargo.lock` | None. The device's own list is not read. A list this old stops matching the web's certificates in time; it is renewed by raising the version. |
 | lyrebird, the transport program in the Android package | 0.10.0, commit `59ac7e40` | commit; its Go packages by its `go.sum`; Go by checksum | None. `native/transports/README.md`. |

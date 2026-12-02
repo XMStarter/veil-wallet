@@ -29,6 +29,10 @@ const SEED_LANGUAGE: &str = "English";
 const RING_SIZE_AUTO: u32 = 0;
 const LIST_SEPARATOR: &str = ",";
 
+/// The most blocks a node is asked for in one answer: about five
+/// megabytes on the main network, a few seconds to a minute over Tor.
+pub const BLOCKS_IN_ONE_ANSWER: u64 = 100;
+
 /// Blocks in a day on Monero's networks, one every two minutes.
 const BLOCKS_A_DAY: u64 = 720;
 /// How far before its reckoning of the chain's end the library starts a
@@ -695,6 +699,18 @@ impl Wallet {
                 .lib
                 .api
                 .MONERO_Wallet_setBackgroundRefresh(wallet.wallet, false)
+        };
+        // A synchronisation is stopped only between two answers of a node,
+        // and the answer on its way when it is stopped is thrown away
+        // (README, "Blocks a hundred at a time"). Left to itself a node
+        // sends up to a thousand blocks in one, tens of megabytes on the
+        // main network and minutes over Tor.
+        // SAFETY: live wallet object.
+        unsafe {
+            wallet
+                .lib
+                .api
+                .MONERO_Wallet_setMaxBlockCount(wallet.wallet, BLOCKS_IN_ONE_ANSWER)
         };
         let mut wallet = wallet;
         // SAFETY: live wallet object. The library creates the listener and

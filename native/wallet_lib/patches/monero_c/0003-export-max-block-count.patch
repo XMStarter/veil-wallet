@@ -1,0 +1,36 @@
+--- a/monero_libwallet2_api_c/monero_libwallet2_api_c.exp
++++ b/monero_libwallet2_api_c/monero_libwallet2_api_c.exp
+@@ -162,6 +162,7 @@
+ _MONERO_Wallet_trustedDaemon
+ _MONERO_Wallet_setAllowMismatchedDaemonVersion
+ _MONERO_Wallet_setBackgroundRefresh
++_MONERO_Wallet_setMaxBlockCount
+ _MONERO_Wallet_setProxy
+ _MONERO_Wallet_balance
+ _MONERO_Wallet_unlockedBalance
+--- a/monero_libwallet2_api_c/src/main/cpp/monero_wallet2_api_c.cpp
++++ b/monero_libwallet2_api_c/src/main/cpp/monero_wallet2_api_c.cpp
+@@ -1252,6 +1252,12 @@
+     return wallet->setAllowMismatchedDaemonVersion(allow_mismatch);
+     DEBUG_END()
+ }
++void MONERO_Wallet_setMaxBlockCount(void* wallet_ptr, uint64_t count) {
++    DEBUG_START()
++    Monero::Wallet *wallet = reinterpret_cast<Monero::Wallet*>(wallet_ptr);
++    return wallet->setMaxBlockCount(count);
++    DEBUG_END()
++}
+ void MONERO_Wallet_setBackgroundRefresh(void* wallet_ptr, bool enabled) {
+     DEBUG_START()
+     Monero::Wallet *wallet = reinterpret_cast<Monero::Wallet*>(wallet_ptr);
+--- a/monero_libwallet2_api_c/src/main/cpp/monero_wallet2_api_c.h
++++ b/monero_libwallet2_api_c/src/main/cpp/monero_wallet2_api_c.h
+@@ -582,6 +582,8 @@
+ extern ADDAPI void MONERO_Wallet_setAllowMismatchedDaemonVersion(void* wallet_ptr, bool allow_mismatch);
+ //     virtual void setBackgroundRefresh(bool enabled) = 0;
+ extern ADDAPI void MONERO_Wallet_setBackgroundRefresh(void* wallet_ptr, bool enabled);
++//     virtual void setMaxBlockCount(uint64_t count) = 0;
++extern ADDAPI void MONERO_Wallet_setMaxBlockCount(void* wallet_ptr, uint64_t count);
+ //     virtual bool setProxy(const std::string &address) = 0;
+ extern ADDAPI bool MONERO_Wallet_setProxy(void* wallet_ptr, const char* address);
+ //     virtual uint64_t balance(uint32_t accountIndex = 0) const = 0;

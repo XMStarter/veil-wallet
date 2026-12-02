@@ -37,5 +37,5 @@ pub use seed::{SeedKind, SeedPhrase};
 pub use sys::WalletLibrary;
 pub use wallet::{
     is_onion_host, Balance, Direction, Network, Node, PendingSend, ReceiveAddress, SendAmount,
-    SyncProgress, Transfer, Wallet, MAX_UNUSED_ADDRESSES,
+    SyncProgress, Transfer, Wallet, BLOCKS_IN_ONE_ANSWER, MAX_UNUSED_ADDRESSES,
 };
