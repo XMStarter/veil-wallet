@@ -2429,6 +2429,13 @@ with a backend that offers them; `app/test/bridges_off_test.dart` holds
 the app as it is built, and a test on the real core shows that saved
 bridges that are no bridges keep nothing from starting. The app's 223
 tests pass in a cloud session.
+"Veil preview" was built from all of it together, the faster run
+included, on `b54d2e5`, by the owner's word (`6913ad9578f11584`): the
+wallet library for Android built again with `monero/0007` as changed and
+`monero/0008` (`38c0c3e310e6528c`), `./check.sh --android offline`
+passed. It is signed with the same cloud session's key as the package of
+`ab4abf0` and installs over it, not over earlier ones. The package of
+`ab4abf0` is to be left aside. Neither has been on a phone.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
