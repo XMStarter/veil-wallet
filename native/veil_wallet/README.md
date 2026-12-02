@@ -84,10 +84,10 @@ opened, never for one made in the same session. The database's other use,
 a list of outputs known to be spent that are not taken as decoys, is
 filled by a separate Monero tool and was always empty for Veil.
 
-The library also encrypts its connection to a node with TLS whenever the
-node offers it, as `monerod` does by default, on top of what Tor provides.
-Nothing depends on it, but a test cannot read what the wallet and a real
-node say to each other.
+The library encrypted its connection to a node with TLS whenever the node
+offered it, as `monerod` does by default, on top of what Tor provides,
+although Veil asked it for none; patch `monero/0008` makes it do as it is
+asked. See "Helpers" below for what that cost.
 
 ### Blocks a hundred at a time
 
@@ -116,9 +116,9 @@ refuses anything else. Their connections carry no TLS: inside a
 connection to an onion service it adds nothing, and a client of the
 library set up for it first makes a key of its own, RSA of 4096 bits,
 which took long enough that the helpers began one by one. The library
-does the same for the sync node's own connection whenever the wallet is
-pointed at a node, although Veil asks for no TLS there: the library
-leaves that wish unread (`WalletImpl::doInit`). That is not changed. The library holds every block a helper sends to
+did the same for the sync node's own connection whenever the wallet was
+pointed at a node, although Veil asks for no TLS there: it left that wish
+unread (`WalletImpl::doInit`), until patch `monero/0008`. The library holds every block a helper sends to
 the sync node's list of hashes and the numbers of its outputs to those
 before it, and leaves a helper that is slow, silent or wrong for the next
 one named. It cannot hold the bodies of the transactions to anything,

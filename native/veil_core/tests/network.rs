@@ -9,7 +9,7 @@
 //! exit relays: the one thing Veil asks of hosts outside the Tor network.
 //! It needs no wallet.
 //!
-//! One test scans a thousand blocks with a public node and three others
+//! One test scans a thousand blocks with a public node and seven others
 //! serving blocks besides it, and says how fast that was.
 //!
 //! One test times each public node over the same stretch of blocks, and
@@ -283,7 +283,7 @@ fn a_new_wallet_synchronises_with_a_public_node_over_tor() {
 
 /// Helpers through the real Tor: a new, empty wallet on the main network
 /// scans the newest thousand blocks with the first public node that
-/// answers, the next one kept for sending and the three after that
+/// answers, the next one kept for sending and the seven after that
 /// serving blocks besides it (`veil_core::HELPERS_AT_ONCE`), every block
 /// held to the first node's. It says how long that took and how much came
 /// back through Tor; it fails only when no synchronisation ends. Nothing
