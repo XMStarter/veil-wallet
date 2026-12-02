@@ -70,6 +70,12 @@ that cannot lose the user's funds.
   programs or for anything on stagenet.
   Ask for that run at the end of a step, not after every commit.
 - Run the tests before committing and report failures as they are.
+- A package for trying on the phone, "Veil preview"
+  (`VEIL_NETWORK=mainnet ./check.sh --android app`), may be built and
+  sent without asking first: the owner said so on 2 December 2026, in
+  place of the earlier rule that no app is built before the owner
+  approves it. A release package and its signature still follow
+  `docs/development.md`, "Making a release".
 - When behaviour changes, update the documents in `docs/` in the same change.
 - The project is licensed under MIT. Keep [DISCLAIMER.md](DISCLAIMER.md)
   linked from the README.
