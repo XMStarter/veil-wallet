@@ -1,0 +1,18 @@
+--- a/src/wallet/wallet2.cpp
++++ b/src/wallet/wallet2.cpp
+@@ -142,7 +142,14 @@
+ #define STAGENET_SEGREGATION_FORK_HEIGHT 99999999
+ #define SEGREGATION_FORK_VICINITY 1500 /* blocks */
+ 
+-#define FIRST_REFRESH_GRANULARITY     1024
++// Veil: the first refresh of a wallet through a node that is not trusted
++// begins at the last multiple of this at or below where the wallet stands,
++// so that the node is not told exactly where the wallet stood; the blocks
++// from there to where it stands come again and are thrown away. With 1024,
++// some 34 hours of the main network, every opening of a wallet fetched
++// some five hundred blocks it had, tens of megabytes over Tor; with 128,
++// some four hours, it fetches some sixty.
++#define FIRST_REFRESH_GRANULARITY     128
+ 
+ #define MAX_HASH_PULLS_PER_REFRESH    3 // hash pulls per bounded refresh call, so single-threaded callers stay responsive
+ 

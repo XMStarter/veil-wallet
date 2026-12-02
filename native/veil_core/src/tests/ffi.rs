@@ -13,14 +13,15 @@ use veil_wallet::{
 
 use super::{TempDir, BROADCAST_HOST, PASSWORD, SYNC_HOST};
 use crate::ffi::{
-    parse_command, parse_start, start_with, state_json, veil_check_bridges, veil_secret_free,
-    veil_session_change_password, veil_session_close, veil_session_command,
+    end_all, parse_command, parse_start, start_with, state_json, take_started, veil_check_bridges,
+    veil_secret_free, veil_session_change_password, veil_session_close, veil_session_command,
     veil_session_is_password, veil_session_recovery_phrase, veil_session_revision,
     veil_session_start, veil_session_state, veil_string_free, with_session, Request, VeilSession,
 };
 use crate::session::Hooks;
 use crate::{
-    OnionNode, Phase, Problem, ProblemKind, SendState, SessionState, SyncState, WalletSource,
+    OnionNode, Phase, Problem, ProblemKind, SendState, Session, SessionState, SyncState,
+    WalletSource,
 };
 
 const ADDRESS: &str = "73a4nWuvkYoYoksGurDjKZQcZkmaxLaKbbeiKzHnMmqKivrCzq5Q2JtJG1UZNZFqLPbQ3MiXCk2Q5bdwdUNSr7X9QrPubkn";
@@ -323,6 +324,7 @@ fn sample_states() -> [(&'static str, SessionState); 4] {
                 node_height: 2_256_644,
             }),
         },
+        sync_ahead: None,
         syncs_ended: 3,
         balance: Balance {
             total: amount("12.345678901234"),
@@ -387,6 +389,7 @@ fn sample_states() -> [(&'static str, SessionState); 4] {
             ProblemKind::TorNotReady,
             "Tor is not ready yet (45%)",
         )),
+        sync_ahead: None,
         syncs_ended: 1,
         balance: Balance {
             total: Amount::ZERO,
@@ -420,6 +423,7 @@ fn sample_states() -> [(&'static str, SessionState); 4] {
             ProblemKind::TorLost,
             "Tor cannot reach its network: error connecting to Tor",
         )),
+        sync_ahead: None,
         syncs_ended: 5,
         balance: Balance {
             total: amount("2"),
@@ -503,6 +507,40 @@ fn a_payment_on_its_way_still_says_what_is_being_paid() {
     ] {
         assert_eq!(other.clone().confirmed(), other);
     }
+}
+
+/// A synchronisation under way crosses the interface with heights as soon
+/// as a node has answered, and without them before.
+#[test]
+fn a_synchronisation_under_way_says_its_heights_once_a_node_has_answered() {
+    let (_, mut state) = sample_states().into_iter().next().unwrap();
+    state.sync = SyncState::Running { progress: None };
+    state.sync_ahead = None;
+    let sync = state_json(&state)["sync"].clone();
+    assert_eq!(sync, serde_json::json!({ "name": "running" }));
+
+    state.sync_ahead = Some(SyncProgress {
+        wallet_height: 3_478_519,
+        node_height: 3_500_000,
+    });
+    let sync = state_json(&state)["sync"].clone();
+    assert_eq!(
+        sync,
+        serde_json::json!({
+            "name": "running",
+            "wallet_height": 3_478_519u64,
+            "node_height": 3_500_000u64,
+        })
+    );
+
+    // Once blocks have been scanned, what was scanned is what is said.
+    state.sync = SyncState::Running {
+        progress: Some(SyncProgress {
+            wallet_height: 3_480_000,
+            node_height: 3_500_000,
+        }),
+    };
+    assert_eq!(state_json(&state)["sync"]["wallet_height"], 3_480_000u64);
 }
 
 /// The files in `tests/fixtures` are the state as it crosses the
@@ -642,6 +680,7 @@ fn a_session_is_driven_through_the_interface_from_start_to_close() {
         transport: Box::new(move |_| Ok(Box::new(transport) as Box<dyn Transport>)),
         wallet: Box::new(|_| {}),
         save_every: crate::session::SAVE_EVERY,
+        silent_for: crate::SILENT_FOR,
         send_settles_after: crate::session::SEND_SETTLES_AFTER,
         price_pace: crate::prices::PACE,
     };
@@ -759,6 +798,64 @@ fn a_session_is_driven_through_the_interface_from_start_to_close() {
     // SAFETY: a live handle, used by nobody else.
     let last = take_json(unsafe { veil_session_close(handle) }).unwrap();
     assert_eq!(last["phase"]["name"], "closed");
+}
+
+/// A session whose handle its caller can no longer reach is closed in
+/// order from outside it, as the app's Kotlin side has it done on Android
+/// when the app is taken off the list of recent apps
+/// (`veil_end_every_session`): its handle then says closed, the wallet is
+/// let go, and a new session opens it as it was left. Only this test's
+/// own session is closed: the tests run side by side in one process, and
+/// the others have sessions of their own.
+#[test]
+fn a_session_is_closed_in_order_from_outside_it() {
+    // Loaded here, before any wait with a limit begins; see the function.
+    if super::wallet_library().is_none() {
+        return;
+    }
+    let dir = TempDir::new("ffi-end-every");
+    let hooks = || {
+        let stand_in = StandIn::start().unwrap();
+        Hooks {
+            transport: Box::new(move |_| Ok(Box::new(stand_in) as Box<dyn Transport>)),
+            wallet: Box::new(|_| {}),
+            save_every: crate::session::SAVE_EVERY,
+            silent_for: crate::SILENT_FOR,
+            send_settles_after: crate::session::SEND_SETTLES_AFTER,
+            price_pace: crate::prices::PACE,
+        }
+    };
+    let handle = start_with(&config_json(&dir, "create"), PASSWORD, None, hooks()).unwrap();
+    let state = wait(handle, |state| state["phase"]["name"] != "opening");
+    assert_eq!(state["phase"]["name"], "ready", "{state:#}");
+    assert_eq!(
+        command(handle, serde_json::json!({"command": "new_address"})),
+        None
+    );
+    wait(handle, |state| state["receive_address"]["index"] == 2);
+
+    // SAFETY: a live handle.
+    let ours = unsafe { with_session(handle, 0, |session| ptr::from_ref(session) as usize) };
+    let is_ours = |session: &Session| ptr::from_ref(session) as usize == ours;
+    let taken = take_started(is_ours);
+    assert_eq!(taken.len(), 1, "the session was not on record");
+    assert_eq!(end_all(&taken), 1);
+    drop(taken);
+    assert!(take_started(is_ours).is_empty(), "taken once");
+    assert_eq!(state_of(handle)["phase"]["name"], "closed");
+    // The handle stays its caller's to close, and says the same.
+    // SAFETY: a live handle, used by nobody else.
+    let last = take_json(unsafe { veil_session_close(handle) }).unwrap();
+    assert_eq!(last["phase"]["name"], "closed");
+
+    // Let go, and as it was left: a wallet still held by a session that
+    // goes on would be refused as in use.
+    let again = start_with(&config_json(&dir, "open"), PASSWORD, None, hooks()).unwrap();
+    let state = wait(again, |state| state["phase"]["name"] != "opening");
+    assert_eq!(state["phase"]["name"], "ready", "{state:#}");
+    assert_eq!(state["receive_address"]["index"], 2);
+    // SAFETY: a live handle, used by nobody else.
+    take_json(unsafe { veil_session_close(again) });
 }
 
 #[test]

@@ -40,6 +40,7 @@ mod state;
 pub use bridges::{Bridges, TransportProgram};
 pub use outside::{answer_in, AskFailure, PriceAsker, PriceSource};
 pub use service::{Purpose, State, Status, TorConfig, TorError, TorService};
+pub use socks::Flow;
 #[cfg(feature = "stand-in")]
 pub use stand_in::{AfterCut, CutPoint, Request, StandIn};
 
@@ -61,6 +62,16 @@ pub trait Transport: sealed::Sealed + Send {
     /// A way to ask what XMR costs, for another thread to keep. See
     /// [`PriceAsker`].
     fn price_asker(&self) -> PriceAsker;
+    /// What passes through the sync listener, for another thread to
+    /// watch. See [`Flow`].
+    fn sync_flow(&self) -> std::sync::Arc<Flow>;
+    /// Asks each of these onion services whether it is there, all at
+    /// once, without a byte sent to any. See
+    /// [`TorService::ask_whether_there`].
+    fn ask_whether_there(
+        &self,
+        nodes: Vec<(String, u16)>,
+    ) -> std::sync::mpsc::Receiver<(usize, bool)>;
 }
 
 mod sealed {
@@ -85,6 +96,17 @@ impl Transport for TorService {
     fn price_asker(&self) -> PriceAsker {
         TorService::price_asker(self)
     }
+
+    fn sync_flow(&self) -> std::sync::Arc<Flow> {
+        TorService::sync_flow(self)
+    }
+
+    fn ask_whether_there(
+        &self,
+        nodes: Vec<(String, u16)>,
+    ) -> std::sync::mpsc::Receiver<(usize, bool)> {
+        TorService::ask_whether_there(self, nodes)
+    }
 }
 
 #[cfg(feature = "stand-in")]
@@ -107,5 +129,16 @@ impl Transport for StandIn {
 
     fn price_asker(&self) -> PriceAsker {
         StandIn::price_asker(self)
+    }
+
+    fn sync_flow(&self) -> std::sync::Arc<Flow> {
+        StandIn::sync_flow(self)
+    }
+
+    fn ask_whether_there(
+        &self,
+        nodes: Vec<(String, u16)>,
+    ) -> std::sync::mpsc::Receiver<(usize, bool)> {
+        StandIn::ask_whether_there(self, nodes)
     }
 }

@@ -9,9 +9,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * What the app shows while a wallet is open: the words of its notice, and
@@ -86,6 +89,11 @@ class WalletService : Service() {
         stayAwake(what.busy)
     }
 
+    /** Keeps the phone awake while the wallet is being closed. */
+    fun closing() {
+        stayAwake(true)
+    }
+
     /** The wallet is closed: the notice goes and the service ends. */
     fun stop() {
         stayAwake(false)
@@ -106,10 +114,9 @@ class WalletService : Service() {
 
     /**
      * The user has taken the app off the list of recent apps. Its screen
-     * is gone and with it the Dart side, the only one that can talk to
-     * the wallet, so the wallet cannot be kept and cannot be closed in
-     * order either. The process ends, as it would for any app without
-     * this service.
+     * is gone and with it the Dart side, which drives the wallet, so the
+     * wallet cannot be kept. It is closed in order and the process ends;
+     * see [endWithoutScreen].
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
         endWithoutScreen(this)
@@ -254,16 +261,48 @@ class WalletService : Service() {
          * wallet is in this process with nobody left to talk to it; it
          * would go on holding its files and running Tor unseen, and the
          * next start of the app would find the wallet "open elsewhere".
-         * Ending the process is what Android does to an app that is taken
-         * off the list of recent apps, and what the wallet is built to
-         * survive: it is as it was last saved, which is every two minutes
-         * of a scan, after every synchronisation, and at once for a
-         * payment whose outcome is unknown.
+         * So it is closed in order, which saves what a synchronisation
+         * under way has scanned, and then the process ends, which is
+         * what Android does to an app that is taken off the list of
+         * recent apps. Before this, the process ended at once, and a scan
+         * lost all it had done since its last save, up to ten minutes.
+         *
+         * The closing waits for the answer a node is sending, so it runs
+         * on a thread of its own, with the phone kept awake and this
+         * service still up, which keeps the process alive meanwhile. If
+         * it has not ended within [CLOSING_FOR], the process ends all the
+         * same: the wallet is then as it was last saved, which is every
+         * ten minutes of a scan, after every synchronisation, and at once
+         * for a payment whose outcome is unknown, and is built to survive
+         * that.
          */
         fun endWithoutScreen(context: Context) {
             if (wanted == null) return
-            running?.stop()
-            Process.killProcess(Process.myPid())
+            if (!ending.compareAndSet(false, true)) return
+            running?.closing()
+            val main = Handler(Looper.getMainLooper())
+            Thread({
+                val closer = Thread({
+                    try {
+                        Core.endEverySession()
+                    } catch (failed: Throwable) {
+                        // The library or the call could not be reached;
+                        // the process ends as it did before.
+                    }
+                }, "veil-closing")
+                closer.start()
+                closer.join(CLOSING_FOR)
+                main.post {
+                    running?.stop()
+                    Process.killProcess(Process.myPid())
+                }
+            }, "veil-ending").start()
         }
+
+        /** Whether the wallet is being closed for the process to end. */
+        private val ending = AtomicBoolean(false)
+
+        /** How long closing the wallet is waited for before the end. */
+        private const val CLOSING_FOR = 30 * 1000L
     }
 }

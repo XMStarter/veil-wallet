@@ -163,6 +163,7 @@ impl From<veil_wallet::Error> for Problem {
             Error::NodeUnreachable
             | Error::NodeIncompatible
             | Error::NodeSyncing { .. }
+            | Error::NodeDisagrees
             | Error::NoNodeToSendThrough { .. } => ProblemKind::NoNode,
             Error::InvalidAddress => ProblemKind::InvalidAddress,
             Error::ZeroAmount => ProblemKind::ZeroAmount,
@@ -311,6 +312,15 @@ pub struct SessionState {
     /// nobody else's business.
     pub own_nodes: Vec<OnionNode>,
     pub sync: SyncState,
+    /// While a synchronisation is under way and a node has answered:
+    /// where the wallet stood and where the node's chain ended when it
+    /// did. It is there before the first blocks are, which over Tor and
+    /// on the main network can be minutes, so that an interface can say
+    /// how far there is to go and not only that something is going on.
+    /// `None` until a node has answered and when no synchronisation is
+    /// under way. Unlike the progress in [`SyncState::Running`] it says
+    /// nothing about what this synchronisation has scanned.
+    pub sync_ahead: Option<SyncProgress>,
     /// How many synchronisations have ended since the session started,
     /// whatever their outcome.
     pub syncs_ended: u64,
@@ -430,6 +440,9 @@ pub(crate) struct Hooks {
     pub transport: StartTransport,
     pub wallet: Box<dyn FnOnce(&mut Wallet) + Send>,
     pub save_every: Duration,
+    /// How long a node may say nothing before it is left: see
+    /// [`crate::SILENT_FOR`]; tests wait less.
+    pub silent_for: Duration,
     /// See [`SEND_SETTLES_AFTER`]; tests wait less.
     pub send_settles_after: Duration,
     /// How often a price is asked; tests ask sooner.
@@ -445,8 +458,14 @@ const TICK: Duration = Duration::from_millis(250);
 
 /// How long a synchronisation scans before the session stops it to save
 /// what was scanned. A wallet killed in the middle of a long scan loses no
-/// more than this, plus the batch of blocks that was on its way.
-pub(crate) const SAVE_EVERY: Duration = Duration::from_secs(120);
+/// more than this, plus the batch of blocks that was on its way: time,
+/// and no funds, since the next session scans those blocks again.
+///
+/// It was two minutes, and that was dear. The wallet library stops only
+/// when the batch it is downloading has arrived, and then throws that
+/// batch away unread, so every stop costs a batch, which on the main
+/// network over Tor is the better part of a minute.
+pub(crate) const SAVE_EVERY: Duration = Duration::from_secs(600);
 
 /// How long after a send whose outcome is unknown a synchronisation has to
 /// begin for its silence to count. A transaction that reached a node shows
@@ -467,6 +486,7 @@ impl Session {
             }),
             wallet: Box::new(|_| {}),
             save_every: SAVE_EVERY,
+            silent_for: crate::SILENT_FOR,
             send_settles_after: SEND_SETTLES_AFTER,
             price_pace: PACE,
         };
@@ -491,6 +511,7 @@ impl Session {
                 node: None,
                 own_nodes: Vec::new(),
                 sync: SyncState::NotYet,
+                sync_ahead: None,
                 syncs_ended: 0,
                 balance: Balance {
                     total: Amount::ZERO,
@@ -951,6 +972,24 @@ fn run(
         }
         if interrupted.is_none() {
             sync_began = Instant::now();
+            if !level {
+                // Which node carried the last synchronisation is not
+                // known, or it failed: the nodes are asked all at once
+                // whether they are there, and the list begins with the
+                // first in it that is. After a synchronisation that
+                // ended level its node is at the head and is gone to
+                // without asking the others.
+                shared.update(|state| {
+                    state.sync = SyncState::Running { progress: None };
+                    state.sync_ahead = None;
+                });
+                if let Some(position) = core.first_to_answer(&nodes, &|| shared.is_waiting()) {
+                    nodes.rotate_left(position);
+                }
+                if shared.is_waiting() {
+                    continue;
+                }
+            }
         }
         let ended = sync(
             &mut core,
@@ -1075,6 +1114,7 @@ fn open(
     let path = &config.wallet_path;
     let nodes = nodes_for(&config.nodes)?;
     let start = hooks.transport;
+    let restored = matches!(source, WalletSource::Restore { .. });
     let transport;
     let mut wallet = match source {
         WalletSource::Open => {
@@ -1112,7 +1152,21 @@ fn open(
         }
     };
     (hooks.wallet)(&mut wallet);
-    Ok(Core::with_transport(transport, wallet, nodes)?)
+    let mut core = Core::with_transport(transport, wallet, nodes)?;
+    if restored {
+        // Kept at once, so that a session that ends before the first node
+        // has answered leaves no past on show either. A note that cannot
+        // be kept costs the journal its clean start and nobody any funds,
+        // so the restore goes on without it.
+        let _ = core
+            .set_note(JOURNAL_FROM_NOTE, JOURNAL_FROM_RESTORED)
+            .and_then(|()| core.save());
+    }
+    core.leave_a_node_silent_for(hooks.silent_for);
+    if !config.tor.bridges.is_empty() {
+        core.ask_helpers_at_once(crate::HELPERS_AT_ONCE_WITH_BRIDGES);
+    }
+    Ok(core)
 }
 
 /// Fails if a wallet, or anything else, is where a new wallet is to be
@@ -1200,10 +1254,11 @@ struct Seen {
 
 impl Seen {
     fn of(core: &mut Core) -> Seen {
+        let from = journal_from(core);
         Seen {
             balance: core.balance(),
             address: core.receive_address(),
-            history: core.history(),
+            history: core.history().map(|history| in_journal(history, from)),
         }
     }
 
@@ -1217,6 +1272,68 @@ impl Seen {
             Ok(history) => state.history = history,
             Err(error) => state.last_problem = Some(error.into()),
         }
+    }
+}
+
+/// Where a wallet restored on this device keeps the block its journal
+/// begins at: the height a node gave as the end of its chain when it was
+/// first asked after the restore, or [`JOURNAL_FROM_RESTORED`] until then.
+/// A wallet made here has none, and its journal holds everything. By the
+/// owner's decision of 2 December 2026 (`docs/concept.md`, "A restored
+/// wallet's journal begins with the restore"): what the wallet did before
+/// it was restored is in its balance and not in its list of payments.
+pub(crate) const JOURNAL_FROM_NOTE: &str = "veil.journal_from";
+/// What [`JOURNAL_FROM_NOTE`] holds from the restore until a node has
+/// said where its chain ends.
+pub(crate) const JOURNAL_FROM_RESTORED: &str = "restored";
+
+/// Where a wallet's journal begins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum JournalFrom {
+    /// The beginning: a wallet made on this device, or restored before
+    /// the journal began with the restore.
+    Everything,
+    /// Restored, and no node has said where its chain ends yet.
+    TheRestore,
+    /// With the block at this height: the first block that came after
+    /// the restore.
+    Block(u64),
+}
+
+fn journal_from(core: &Core) -> JournalFrom {
+    match core.note(JOURNAL_FROM_NOTE) {
+        Ok(note) if note == JOURNAL_FROM_RESTORED => JournalFrom::TheRestore,
+        Ok(note) => match note.parse() {
+            Ok(height) => JournalFrom::Block(height),
+            Err(_) => JournalFrom::Everything,
+        },
+        Err(_) => JournalFrom::Everything,
+    }
+}
+
+/// The payments of `history` that belong in the journal from `from` on.
+/// Those that are not in a block yet, waiting or failed, came after any
+/// restore that the wallet has heard of, and stay.
+pub(crate) fn in_journal(history: Vec<Transfer>, from: JournalFrom) -> Vec<Transfer> {
+    match from {
+        JournalFrom::Everything => history,
+        JournalFrom::TheRestore => history
+            .into_iter()
+            .filter(|transfer| transfer.block_height == 0)
+            .collect(),
+        JournalFrom::Block(first) => history
+            .into_iter()
+            .filter(|transfer| transfer.block_height == 0 || transfer.block_height >= first)
+            .collect(),
+    }
+}
+
+/// Once a node has said that its chain ends at `height`, a wallet that was
+/// restored and has not yet heard that begins its journal with the next
+/// block. It reaches the disk with the next save.
+fn begin_journal_after_the_restore(core: &mut Core, height: u64) {
+    if journal_from(core) == JournalFrom::TheRestore {
+        let _ = core.set_note(JOURNAL_FROM_NOTE, &height.to_string());
     }
 }
 
@@ -1275,7 +1392,10 @@ fn sync(
     send_waits: bool,
 ) -> Synced {
     let mut attempt = interrupted.unwrap_or_else(|| {
-        shared.update(|state| state.sync = SyncState::Running { progress: None });
+        shared.update(|state| {
+            state.sync = SyncState::Running { progress: None };
+            state.sync_ahead = None;
+        });
         SyncAttempt::through(candidates)
     });
     let outcome = loop {
@@ -1290,14 +1410,28 @@ fn sync(
                     .get()
                     .is_some_and(|since: &Instant| since.elapsed() >= save_every)
         };
-        let outcome = core.continue_sync(&mut attempt, &stop, &mut |progress| {
-            scanning_since.get_or_init(Instant::now);
-            shared.update(|state| {
-                state.sync = SyncState::Running {
-                    progress: Some(progress),
-                }
-            });
-        });
+        let mut told = None;
+        let outcome = core.continue_sync_told(
+            &mut attempt,
+            &stop,
+            // A node has answered: how far there is to go is known, and
+            // said, before the first blocks have come.
+            &mut |ahead| {
+                told = Some(ahead.node_height);
+                shared.update(|state| state.sync_ahead = Some(ahead))
+            },
+            &mut |progress| {
+                scanning_since.get_or_init(Instant::now);
+                shared.update(|state| {
+                    state.sync = SyncState::Running {
+                        progress: Some(progress),
+                    }
+                });
+            },
+        );
+        if let Some(height) = told {
+            begin_journal_after_the_restore(core, height);
+        }
         if !matches!(
             outcome,
             Err(CoreError::Wallet(veil_wallet::Error::SyncStopped))
@@ -1318,6 +1452,7 @@ fn sync(
     shared.update(|state| {
         seen.show(state);
         state.tor = tor;
+        state.sync_ahead = None;
         state.syncs_ended += 1;
         match outcome {
             Ok(progress) => {

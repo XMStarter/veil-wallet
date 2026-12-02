@@ -2,7 +2,7 @@
 # Runs Veil's checks and writes a log of the run.
 #
 #   ./check.sh offline     format, lint, and the tests that need no network
-#   ./check.sh regtest     the wallet on a private chain (starts a Monero daemon)
+#   ./check.sh regtest     the tests on a private chain, those the offline level has not run (starts a Monero daemon)
 #   ./check.sh tor         the tests that start the real Tor client
 #   ./check.sh bridges     Tor through obfs4 and Snowflake bridges, and a wallet synchronising through them
 #   ./check.sh stagenet    the command-line tool on stagenet, through Tor; no part of a run any more
@@ -10,10 +10,13 @@
 #   ./check.sh leaks-chain the same for the tests on a private chain (starts a Monero daemon)
 #   ./check.sh fuzz        the tests on made-up input again, for a minute each and from a seed of this run's own
 #   ./check.sh daemons     not a check: starts test daemons in pairs to see why one may not come up
+#   ./check.sh nodes       not a check: measures candidates for the public nodes through Tor, for the owner to choose from
+#   ./check.sh speed       not a check: what holds a download through Tor back, the line, Tor or the wallet's own work
 #   ./check.sh flutter     installs the pinned Flutter and nothing else (what hosted CI runs first)
 #   ./check.sh setup       once per machine: packages, Rust, the wallet library
+#   ./check.sh library     not a check: the wallet library built again, where it is missing or not built from these patches
 #   ./check.sh core        not a check: the core as an app carries it and nothing else (twice.sh builds it so)
-#   ./check.sh app         not a check: the app with its native parts, as `offline` builds it after its checks
+#   ./check.sh app         not a check: the app for the desktop with its native parts, which nobody starts any more
 #
 # Several levels can be given at once: ./check.sh offline regtest tor
 #
@@ -46,8 +49,11 @@
 # told apart). Nothing is built for Android for stagenet any more:
 # development for stagenet has stopped (docs/concept.md, "Decided after
 # the first release"), and a build that is told nothing is refused. The app for
-# Linux at the end of `offline`, which nobody starts, is still for
+# Linux, which `./check.sh app` builds and nobody starts, is still for
 # stagenet where nothing is said.
+#
+# Every step says how long it took, and the summary how long each level
+# did, so that a log shows where a run spends its time.
 #
 # A release is the one build under the app's plain name. It is for the
 # main network, and that is said as for any other build:
@@ -177,7 +183,9 @@ dart_program() {
 }
 
 usage() {
-  sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'
+  # The comment at the top of this file, up to where the wallet library
+  # is said to be looked for.
+  awk 'NR > 1 && /^# The wallet library is looked for/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"
 }
 
 # cargo with the target of this run. An empty array needs this spelling in
@@ -212,7 +220,20 @@ in_hosted_ci() {
 step() {
   echo
   echo "--- $*"
+  local began=$SECONDS status
   "$@"
+  status=$?
+  echo "    (took $(how_long $((SECONDS - began))))"
+  return "$status"
+}
+
+# A number of seconds as a person reads it.
+how_long() {
+  if [ "$1" -ge 60 ]; then
+    echo "$(($1 / 60)) min $(($1 % 60)) s"
+  else
+    echo "$1 s"
+  fi
 }
 
 # A path as the compiler writes it: on Windows itself that is the Windows
@@ -269,8 +290,9 @@ wallet_lib_state() {
   if [ "$android" = 1 ]; then
     patches+=(wallet_lib/patches/android/bc-ur/*.patch)
   fi
-  # And how the library is built at all, which is in the sum too.
-  wanted="$(cat "${patches[@]}" wallet_lib/built-how.txt | sha256sum | cut -d' ' -f1)"
+  # Then Veil's own source files the patches use, and how the library is
+  # built at all, which are in the sum too.
+  wanted="$(cat "${patches[@]}" wallet_lib/src/* wallet_lib/built-how.txt | sha256sum | cut -d' ' -f1)"
   if [ "$built" = "$wanted" ]; then echo current; else echo stale; fi
 }
 
@@ -343,10 +365,34 @@ level_offline() {
   step cargo fmt --check &&
     step cargo_for_target clippy --workspace --all-targets --all-features --locked -- -D warnings &&
     tests_of_the_workspace &&
+    parallel_fetch_side &&
     step "$here/signature-test.sh" &&
     notices_side &&
     dart_side &&
     app_side
+}
+
+# The part of Veil's changes to the wallet library that decides which node
+# fetches which blocks (wallet_lib/src/veil_parallel_fetch.h). It knows
+# nothing of Monero, so its tests need neither the library nor a node: they
+# make up sources that are slow, fail, lie or say nothing. Built twice, the
+# second time with ThreadSanitizer, which fails a run in which two threads
+# touch the same memory without a lock. That one runs with the program's
+# addresses laid out the same every time (setarch -R): with them laid out
+# at random, as some kernels do it, it may not start at all. As Linux
+# programs only: the C++ code is the same on every system.
+parallel_fetch_side() {
+  if [ "$windows" = 1 ] || on_windows; then
+    return 0
+  fi
+  local cxx="${CXX:-g++}" out="$here/target/parallel-fetch"
+  local source="$here/wallet_lib/tests/parallel_fetch_test.cpp"
+  local flags=(-std=c++17 -O1 -g -Wall -Wextra -Werror -pthread -I "$here/wallet_lib/src")
+  mkdir -p "$out" &&
+    step "$cxx" "${flags[@]}" "$source" -o "$out/test" &&
+    step "$out/test" &&
+    step "$cxx" "${flags[@]}" -fsanitize=thread "$source" -o "$out/test-with-tsan" &&
+    step setarch "$(uname -m)" -R "$out/test-with-tsan"
 }
 
 # What tells an app which commit it is built from, so that it can say
@@ -438,6 +484,17 @@ level_fuzz() {
   )
 }
 
+# The tests on a private chain, and only those: the ones that are there
+# only with the `regtest` feature. Every other test the offline level has
+# run already, in the build an app is made from, which never has that
+# feature. This level ran them all once more with the feature on, in a
+# build that reaches nobody, and that took minutes of every acceptance run.
+#
+# Which they are is asked of the test program itself, with the feature and
+# without, so that a test on a private chain added anywhere is run without
+# anybody naming it here. For the wallet alone they are its test file for
+# a private chain (`veil_wallet/tests/regtest.rs`), all of which needs the
+# feature; the crate's other regtest code is no test.
 level_regtest() {
   require_wallet_lib || return 1
   if [ ! -x "$monerod" ]; then
@@ -446,11 +503,56 @@ level_regtest() {
   fi
   export VEIL_MONEROD="$monerod"
   # The wallet alone, then the wallet behind the stand-in for Tor.
-  step cargo_for_target test -p veil_wallet --features regtest --locked || return
-  step cargo_for_target test -p veil_core --features regtest --locked
+  step cargo_for_target test -p veil_wallet --features regtest --locked --test regtest || return
+  local chain_tests
+  chain_tests="$(tests_only_with_regtest)" || return 1
+  if [ -z "$chain_tests" ]; then
+    echo "error: veil_core lists no test that is there only with the regtest feature" >&2
+    return 1
+  fi
+  local names=()
+  mapfile -t names <<<"$chain_tests"
+  echo
+  echo "veil_core: ${#names[@]} tests on a private chain"
+  printf '  %s\n' "${names[@]}"
+  step cargo_for_target test -p veil_core --features regtest --locked --lib -- --exact "${names[@]}"
   local status=$?
-  where_it_ended "$status" -p veil_core --features regtest --locked
+  where_it_ended "$status" -p veil_core --features regtest --locked --lib
   return "$status"
+}
+
+# The names of veil_core's own tests that the `regtest` feature brings,
+# one to a line: those listed with it and not without it. Builds both.
+tests_only_with_regtest() {
+  local with without
+  with="$(cargo_for_target test -p veil_core --features regtest --locked --lib -- --list |
+    sed -n 's/: test$//p' | sort)" || return 1
+  without="$(cargo_for_target test -p veil_core --locked --lib -- --list |
+    sed -n 's/: test$//p' | sort)" || return 1
+  comm -23 <(printf '%s\n' "$with") <(printf '%s\n' "$without")
+}
+
+# Not a check: the wallet library for Linux programs built again where it
+# is missing, or was built from other patches or in another way than this
+# checkout builds it, and left alone where it is current. accept.sh runs
+# it right after it has taken the latest commits; before, a library built
+# from the patches before them was found out only by the levels that need
+# it, which then did not run at all. Builds the test daemon with it, as
+# setup does, and starts nothing.
+level_library() {
+  if [ "$windows" = 1 ]; then
+    echo "error: 'library' is for Linux programs; ./check.sh --windows setup builds the library for Windows." >&2
+    return 1
+  fi
+  case "$(wallet_lib_state)" in
+    current)
+      echo "wallet library: built from these patches and in this way; nothing to do"
+      return 0
+      ;;
+    stale) echo "wallet library: built from other patches or in another way; building it again" ;;
+    *) echo "wallet library: not built; building it" ;;
+  esac
+  step "$here/wallet_lib/build.sh" "$lib_dir" --with-daemon
 }
 
 # The rule that nothing reaches the network except through Tor, checked
@@ -630,13 +732,52 @@ level_tor() {
   # Lifecycle and fail-closed behaviour, a real bootstrap with a connection
   # to an onion service, then a new, empty wallet on the main network
   # synchronising with one of the public nodes an app is built with, and
-  # every one of those nodes asked where it is. One test at a time: each
+  # every one of those nodes asked where it is. The tests that synchronise
+  # say how long what comes before a new wallet's start took (the hashes
+  # from the library's last checkpoint, and the blocks below the start
+  # that its first refresh fetches again), how long the first answer of
+  # blocks with the node's waiting transactions, and how fast the blocks
+  # came after it. One test at a time: each
   # starts a Tor of its own. The wallet's test through bridges lies in the
   # same file and belongs to the `bridges` level.
   step cargo_for_target test -p veil_tor --locked --lib -- --include-ignored &&
     step cargo_for_target test -p veil_tor --locked --test network -- --include-ignored --nocapture &&
     step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --test-threads=1 \
-      --skip through_bridges
+      --skip through_bridges --skip candidate_nodes --skip holds_a_download_back
+}
+
+level_nodes() {
+  require_wallet_lib || return 1
+  # Not a check: every candidate in veil_core/tests/node-candidates.txt
+  # (or the file VEIL_NODE_CANDIDATES names), and every public node the
+  # app has now, asked through Tor whether it is there, twenty at a time;
+  # then each that is, timed over the newest four or five hundred blocks
+  # by a copy of one wallet that already has everything before them, five
+  # at a time, each worker a process with a Tor of its own
+  # (VEIL_NODES_AT_ONCE says how many), for where its chain ends, how soon
+  # its first blocks come and how fast the rest do, for a minute of
+  # blocks. A worker that ends with a fault prints its frames and costs
+  # only the candidate it was timing. It prints a table, fastest first,
+  # and the same as lines with tabs for putting runs side by side, and
+  # fails only when no candidate takes a connection. An empty wallet on
+  # the main network, no funds. Under an hour with a hundred and fifty
+  # candidates, by reckoning.
+  step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --test-threads=1 \
+    candidate_nodes_are_measured
+}
+
+level_speed() {
+  require_wallet_lib || return 1
+  # Not a check: what holds a download through Tor back. A copy of one
+  # empty wallet on the main network that has everything before the newest
+  # thousand blocks or so scans them eight times: with the sync node alone,
+  # then with twelve helpers through one Tor, through two and through
+  # three, each Tor with a first relay of its own, and then the same the
+  # other way round. Each run says how many blocks came a second, what came
+  # through each Tor, and the processor time of the wallet's threads and of
+  # Tor's. No funds. Some ten to fifteen minutes, by reckoning.
+  step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --exact \
+    what_holds_a_download_back
 }
 
 level_stagenet() {
@@ -965,32 +1106,35 @@ level_setup() {
   fi
 }
 
-# The app: its format, analysis and tests, and a build for the system this
-# runs on. The tests draw the screens without a display; nothing in them
-# opens a wallet or starts Tor.
+# The app: its format, analysis and tests. The tests draw the screens
+# without a display; nothing in them opens a wallet or starts Tor.
 app_side() {
   if [ "$windows" = 1 ] || [ -z "$(dart_program)" ]; then
     # Said once already, by the Dart side.
     return 0
   fi
-  local flutter="$flutter_dir/flutter/bin/flutter" dart system=linux
+  local flutter="$flutter_dir/flutter/bin/flutter" dart
   dart="$(dart_program)"
-  if on_windows; then system=windows; fi
   local offline=()
   if [ "${CARGO_NET_OFFLINE:-}" = true ]; then offline=(--offline); fi
   # Packages are fetched once, by the first command, and exactly the
   # versions in the lock file. The tool is also kept from asking its
   # publisher whether a newer Flutter exists: the version is pinned.
+  #
+  # The app for the desktop is not built here any more: it is no longer
+  # developed, nobody starts it, and its build and the optimised build of
+  # the core that goes with it were the longest part of this level.
+  # `./check.sh app` builds it, and `accept.sh --app` asks for that. The
+  # check that a release refuses the test-only features runs with every
+  # build of the core for an app, so for Android in `--android offline`,
+  # which hosted CI runs on every pull request.
   (
     cd "$here/../app" &&
       step "$flutter" --no-version-check pub get --enforce-lockfile "${offline[@]}" &&
       step "$dart" format --output=none --set-exit-if-changed lib test &&
       step "$flutter" --no-version-check analyze --no-pub --fatal-infos &&
-      step "$flutter" --no-version-check test --no-pub &&
-      step "$flutter" --no-version-check build "$system" --release --no-pub "$(built_from)" \
-        "--dart-define=VEIL_NETWORK=$app_network"
-  ) || return 1
-  bundle_native_parts
+      step "$flutter" --no-version-check test --no-pub
+  )
 }
 
 # The two features that are for tests only, a wallet that goes straight to
@@ -1134,21 +1278,26 @@ run_levels() {
   if [ "$app_network" = mainnet ]; then
     echo "app:     built for the main network (VEIL_NETWORK=mainnet): real money"
   fi
+  local began=$SECONDS level_began
   for level in "$@"; do
     echo
     echo "=== $level"
+    level_began=$SECONDS
     ("level_${level//-/_}")
     status=$?
+    local took
+    took="$(how_long $((SECONDS - level_began)))"
     if [ "$status" = 0 ]; then
-      summary+="  PASS  $level"$'\n'
+      summary+="  PASS  $level ($took)"$'\n'
     else
-      summary+="  FAIL  $level (exit $status)"$'\n'
+      summary+="  FAIL  $level (exit $status, $took)"$'\n'
       failed=1
     fi
   done
   echo
   echo "=== summary"
   printf '%s' "$summary"
+  echo "  all of it: $(how_long $((SECONDS - began)))"
   return "$failed"
 }
 
@@ -1184,7 +1333,7 @@ for level in "$@"; do
         exit 2
       fi
       ;;
-    regtest | tor | stagenet | bridges | daemons | app | core | leaks | leaks-chain | fuzz)
+    regtest | tor | stagenet | bridges | daemons | nodes | speed | app | core | leaks | leaks-chain | fuzz | library)
       if in_hosted_ci; then
         echo "refused: '$level' does not run in hosted CI." >&2
         echo "See docs/development.md, \"Hosted CI and the hosting account\"." >&2

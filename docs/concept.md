@@ -45,22 +45,37 @@ if, at build time, Arti cannot run bridges on Android.
   running, the wallet does not work. It never falls back to a direct
   connection.
 - **Onion nodes only.** The app ships with a list of public `.onion`
-  Monero nodes, each run by somebody else, and picks one at random on
-  each start. Nobody of this project has looked at how they are run; the
-  owner chose the five for the main network (see "Decided for the
-  release"), and the owner's run asks every node on the list whether it
-  is there and whether it agrees with the others about where the chain
-  ends. If that node stops answering
-  in the middle of a synchronisation, another one from the list continues
-  it, and is the one asked first from then on: a node that is down is not
-  tried again every minute. The user can set their own node, which is the most private option.
+  Monero nodes, each run by somebody else. Nobody of this project has
+  looked at how they are run; the owner chose sixty-one for the main
+  network (see "Decided after the first release"), and the owner's run asks every
+  node on the list whether it is there and whether it agrees with the
+  others about where the chain ends. The app puts the list in an order
+  made anew, at random, each time a wallet is opened, so that no node is
+  everybody's first and a wallet goes to another operator most days.
+  Which node a wallet synchronised with is not kept from one opening to
+  the next: for one day, on 29 November 2026, a build for trying kept
+  it, and the owner took that out again, because one operator would
+  then have seen a wallet session after session. Before its first
+  synchronisation after
+  being opened, and after one that failed, it asks the first six of the
+  list at once whether they are there, by a connection through Tor that
+  is closed again with nothing sent, and begins with the first of them
+  that is: a node that is down costs it no waiting. Only when none of the
+  six is there are the next six asked, and so on. Those asked therefore
+  see, each on a circuit of its own, that somebody looked, and the rest
+  of the list sees nothing; only the one chosen is asked anything. If that node stops answering in the middle
+  of a synchronisation, or says nothing for forty seconds, another one
+  from the list continues it, and is the one asked first from then on.
+  The user can set their own node, which is the most private option.
 - **Local scanning.** Blocks are downloaded and scanned on the device. The
   view key never leaves it. Veil does not use light-wallet servers, because
   they require the view key.
 - **A long scan does not hold the wallet.** The first synchronisation of a
-  restored wallet can take an hour. Every two minutes of it the wallet
+  restored wallet can take an hour. Every ten minutes of it the wallet
   saves what it has scanned, so that a crash or a killed app costs
-  minutes and not the hour. Locking the wallet, showing an
+  minutes and not the hour. It was every two minutes at first; each save
+  stops the scan, and a stop costs the batch of blocks that was on its
+  way, which over Tor is the better part of a minute. Locking the wallet, showing an
   address or the recovery phrase do not wait for it either: the scan stops
   after the blocks it is working on, normally within seconds, and goes on
   afterwards or the next time the wallet is opened. A send asked for
@@ -78,8 +93,11 @@ if, at build time, Arti cannot run bridges on Android.
   sleeping only while the wallet connects, synchronises or sends. It all
   ends when the wallet is locked, which it does by itself as on a
   desktop. Going back from the first screen puts the app behind the
-  others. Taking it off the list of recent apps ends it the way Android
-  ends any app, at once; the wallet is then as it was last saved. From
+  others. Taking it off the list of recent apps closes the wallet in
+  order, which saves what a synchronisation under way had scanned, and
+  then ends the app the way Android ends any app; should closing take
+  more than half a minute, the app ends all the same and the wallet is
+  as it was last saved. From
   Android 15 on, Android gives such an app six hours a day outside the
   screen; after them the wallet waits until the app is opened. A phone
   that is set to stop the app outside the screen is not argued with: Home
@@ -429,12 +447,15 @@ in them; step 7 is what holds since.
 
 ## Known limitations
 
-- **Sync over Tor is slow.** A new wallet's first sync covers about a month
+- **Sync over Tor is slow.** A new wallet's first sync covers about a week
   of blocks, as a safety margin around its creation date. Restoring an old
   wallet can take hours.
 - **A remote node cannot steal funds,** but it can delay transactions and try
   to feed the wallet distorted data. Choosing randomly among several nodes
-  reduces this. Running your own node removes it.
+  reduces this. Running your own node removes it. Helpers, the nodes that
+  serve blocks besides the one synchronised with, are held to its blocks
+  but not to the bodies of its transactions ("Blocks from several nodes
+  at once").
 - **A hot wallet is not protected against a compromised device.**
 - **A payment that is built twice can show a node which coin it spends.**
   A transaction hides the coin it spends among decoys, which the wallet
@@ -476,7 +497,8 @@ The owner decided these when the release step began.
   and `io.github.xmstarter.veil`. The identifier can never change once
   people have the app. That "Veil" is also the name of an existing
   cryptocurrency stays a risk the owner has taken.
-- **The public nodes of the main network are five.** A wallet without a
+- **The public nodes of the main network are five.** (Twenty and then
+  sixty-one since 2 December 2026: see "Decided after the first release".) A wallet without a
   node of the user's own goes to public ones that are onion services,
   each run by somebody else: plowsof, Rucknium, HashVault, SupportXMR,
   and one whose operator we do not know. They are from the public list
@@ -589,8 +611,9 @@ after 0.1.0 began.
   see that somebody behind Tor asks for the price of XMR, and when; and
   a source can name a wrong price, which the app would show. Nothing is
   paid, refused or rounded by a price. Two of the three stand behind a
-  service that is known to turn Tor away at times; whether they answer
-  through Tor is seen at the `tor` level on the owner's machine.
+  service that is known to turn Tor away at times. In the first run of
+  the `tor` level with them, on the owner's machine, all three answered
+  through Tor at the first try.
 - **A journal of every payment, and amounts in lists with eight places
   at most.** Until then the wallet's page listed the latest twenty
   payments and nothing led to the ones before them. By the owner's
@@ -616,23 +639,231 @@ after 0.1.0 began.
   the core does not report it, and a wallet restored from its phrase
   does not know it. What the identifier costs: whoever is given it, a
   website that looks transactions up included, learns which transaction
-  the user is interested in, and the screen says so. A filter and a
-  search are not made.
-  Nothing is done for restoring the journal from the chain, and nothing
-  needs to be: the history is not kept apart from the wallet. A wallet
-  restored from its phrase scans the chain from its creation date, and
-  the same scan that finds its balance finds its payments, received and
-  sent, with their amounts, fees and times, so the journal fills by
-  itself. What does not come back, because it was only ever in the
-  wallet's data file: sends that failed, the note of a send whose
-  outcome is unknown, and the user's own nodes; and for a phrase of 25
-  words restored from a height later than its first payment, the
-  payments before that height, which the balance then lacks as well.
-  That the balance and the next address of a restored wallet are those
-  of the original is tested on a private chain; that its list of
-  payments is the same entry for entry is not, and that outgoing
-  payments come back with the right amount and fee is known from how
-  the wallet library works, not from a test of Veil's.
+  the user is interested in only when the user takes it there, and the
+  screen says both: that looking at a payment in the wallet tells
+  nobody anything, and what copying its identifier to a block explorer
+  tells that website. A filter and a search are not made.
+  One kind of entry is left out of the lists, by the owner's word of
+  the same day that fees are not to stand there as entries of their
+  own: a transaction that paid nobody but the wallet itself, which the
+  wallet library reports as having gone out with an amount of nothing
+  wherever the wallet looking at it did not make it, after a restore or
+  with the same wallet open in another app. Its fee is taken off the
+  balance all the same, and no entry of a list then accounts for it.
+  That reading of the owner's word was the session's, made from the
+  code and not from what the owner saw on the phone; the owner
+  confirmed it on 1 December 2026.
+  What a restored wallet lists is in the next point.
+- **A restored wallet's journal begins with the restore.** Decided on
+  2 December 2026. A wallet restored from its phrase scans the chain
+  from its creation date, and the same scan that finds its balance would
+  find its payments too, received and sent; the journal on the device
+  it is restored to starts clean all the same, and lists only what came
+  after the restore. The balance is whole, as before. Where the journal
+  begins: with the block after the last one the first node asked after
+  the restore named as the end of its chain, which the wallet keeps in
+  its data file as a note (`veil.journal_from`); until a node has
+  answered, nothing in a block is listed. A payment in no block yet,
+  waiting or failed, is listed. A wallet made on the device lists
+  everything, and so does one restored before this was decided. What
+  this gives: the device a wallet is restored to shows nothing of what
+  the wallet did before, and nothing that came back half, a payment
+  without its payee or one to the wallet itself. What it costs: the
+  journal says nothing of where the balance came from, and the screen
+  of one payment cannot be had for a payment before the restore. A first
+  node that names a height above the real end of the chain keeps the
+  payments of the blocks between out of the journal, though not out of
+  the balance. A data file that has to be rebuilt from the keys loses
+  the note, and the journal then lists everything again. What never
+  came back anyway, being only in the old device's data file: sends that
+  failed, the note of a send whose outcome is unknown, and the user's
+  own nodes; and for a phrase of 25 words restored from a height later
+  than its first payment, the payments before that height are missing
+  from the balance as well. That the balance and the next address of a
+  restored wallet are those of the original is tested on a private
+  chain, and so is that its journal lists a payment after the restore
+  and none before it.
+- **A new wallet begins a week back.** Decided on 1 December 2026. The
+  wallet library starts a new wallet a month before where it reckons,
+  from the date, that the chain ends, as a margin for a clock that is
+  wrong and blocks that came slower or faster than meant; over Tor that
+  month is the most of a first synchronisation. A wallet that did not
+  exist cannot have been paid, so on the main network Veil starts it a
+  week back and writes that into the wallet's keys file
+  (`Wallet::create`). What is given up: a device clock more than about a
+  week ahead starts the wallet after the chain's end, and the first
+  payments to it are not seen until its phrase is restored, which
+  begins a month before the date inside the phrase. Nothing is lost
+  with it. Proposed with it and not taken: two days, which leaves a
+  clock less room; starting from the lower of the date's reckoning and
+  a node's word, which would have needed a node before the wallet is
+  made. Restoring is not changed, nor is stagenet, whose reckoning the
+  library itself says is far off. Also decided that day, and not taken
+  up: choosing a node or a Tor circuit by measured speed, smaller
+  batches of blocks, and synchronising a locked wallet.
+- **The public nodes of the main network are twenty, and a wallet asks
+  six of them at a time.** (Sixty-one since the evening of that day: see
+  the next point.) Decided on 2 December 2026, after the owner's
+  run of `./check.sh nodes`, which asked every onion node of the main
+  network in monero.fail's list through Tor whether it is there, where
+  its chain ends and how fast it serves blocks. The twenty are the
+  fastest of that one measurement among those that took a connection,
+  agreed with the others and served blocks, one of each group of names
+  that plainly belong to one operator. HashVault stays; plowsof stays
+  under another of its names, which answered at once where the old one
+  often did not; Rucknium and SupportXMR took no connection in that run
+  and had come and gone before, and are taken off, as is the node
+  beginning `xmrnodei`, by the owner's word. Who runs the other
+  seventeen is not known: an onion name that is no word tells nothing,
+  and one operator can have several. What is gained: each session asks
+  the first six of a list in an order new each time, so a given operator
+  sees about three openings in ten where each of the five saw every
+  one, and a group in which no node answers is rare. The next six are
+  asked only then.
+- **The public nodes of the main network are fifty, and then sixty-one.**
+  Decided on the
+  evening of 2 December 2026, by the same rule as the twenty, from the
+  owner's next run of `./check.sh nodes`, in which 152 of 157 candidates
+  took a connection: the fifty fastest that agreed with the others on
+  where the chain ends and served blocks to the end of their minute, one
+  of each group of names that plainly belong to one operator, and only on
+  the ports of the main network (18081, 18089). They served the newest
+  blocks at 283 to 721 kB/s in that one measurement. Eleven of the
+  twenty are among them; nine are not: HashVault, which took a
+  connection and served no block in that run, the node beginning
+  `monerof5`, which took none, and seven that were slower than the
+  fiftieth. Every name beginning `xmrnode` stays off, by the owner's word
+  of 1 December. What it changes: a session still asks six at a time,
+  in an order new each time, and twelve of the list serve blocks besides
+  the sync node, so a given operator sees fewer openings than with
+  twenty; who runs most of the fifty is not known. The owner then kept
+  the nine as well, and let in nodes on port 80, which the list had been
+  held from by a check of Veil's own and nothing else: the port of an
+  onion service is whatever its operator chose, and whether a node is of
+  the main network is shown by its chain. That added the two of the
+  measurement that were only on port 80 and fast enough, `4el55cip` and
+  `gigachad`, at 405 and 301 kB/s, and the list is sixty-one.
+- **Blocks a hundred at a time.** Decided on 2 December 2026, where on
+  1 December smaller batches had been put off. A node sends up to a
+  thousand blocks in one answer unless asked for fewer, and a
+  synchronisation can be stopped only between two answers: after a
+  password, to lock, to send or to save, the app waited for the answer on
+  its way, minutes over Tor, and the library then threw it away. A
+  wallet now asks for a hundred (`veil_wallet`'s README, "Blocks a
+  hundred at a time"). That takes a patch to the wallet library, and so a
+  library built again. It costs a round trip through Tor for every
+  hundred blocks, reckoned at a few per cent of a synchronisation and not
+  measured; if the phone shows more, two hundred is the next to try.
+- **Blocks from several nodes at once.** Decided on 2 December 2026, where
+  on 1 December it had been put off, and without the measurement that was
+  offered first. While a synchronisation has a way to go, twelve other
+  nodes of the list ("helpers", three as first decided, seven by the
+  owner's word of the same day and twelve by a later one) serve blocks
+  at the same time as the node synchronised with, each on a connection
+  and a Tor circuit of its own; with bridges one, since everything then
+  goes through the one bridge. Each takes the next chunk of blocks
+  nobody is fetching as soon as it is done, so the faster fetch more, and
+  none runs further ahead of the wallet than two chunks for each node at
+  work, sixteen in all at most. A chunk is a hundred blocks where the
+  way is long, and fewer, twenty at the least, where it is short, so
+  that every node at work has two; and the first answer of the node
+  synchronised with is no larger than a chunk where helpers will come.
+  So a way of some hundred blocks or more, a wallet opened again after
+  three or four hours, is shared too, where at first only one of three
+  hundred or more was, and the node synchronised with alone fetched
+  whatever was shorter. As soon as that node has said that the way is
+  that long, the helpers that will be asked are asked whether they are
+  there, so that Tor has found its way to each when the wallet library
+  connects a moment later; they learn nothing by it that they would not
+  learn seconds later from serving. An answer the
+  wallet waits for that is twice as late as usual is fetched once more
+  by a node with nothing else to do. A helper that fetches at under a
+  third of the others' median speed after two answers, says nothing for
+  forty seconds, or sends anything wrong is left, and the next of the
+  list takes its place, six at most for one node synchronised with. The
+  list is the session's, in its random order; nothing of a node's speed
+  is kept. The node synchronised with is never left for being slow.
+  What is checked: every block a helper sends has to be the block of the
+  list of hashes the node synchronised with gives, and a block's hash
+  covers its header, its coinbase and the list of its transactions; the
+  numbers of the outputs, by which the wallet spends its own, have to go
+  on without a gap from those before them. What is not: the bodies of
+  the other transactions, which come pruned and without what would bind
+  them to their block, from every node, the one synchronised with
+  included. A helper could therefore hide a payment in the blocks it
+  serves, as that node can; it cannot take one or make one up, and a
+  restore or a synchronisation through other nodes finds what was
+  hidden. A check of samples of the helpers' answers against the node
+  synchronised with was offered and put off. Two helpers that find
+  another chain than the node synchronised with make that node the one
+  that is left, and the next candidate takes over; until a helper has
+  found that node's chain to be its own, the wallet takes nothing from
+  it beyond its first answer, for a minute at most, because the wallet
+  library undoes no more than a hundred blocks of another chain. The
+  last twenty blocks before the top of the chain come from the node
+  synchronised with alone. What it costs: up to thirteen operators of
+  the list, not one, see that somebody synchronises and from about where,
+  and with the short ways shared that is nearly every opening of a
+  wallet after a few hours, not only the long ones. A
+  payment goes through a node that served none of the blocks wherever
+  one answers. How much faster it is was not measured before it was
+  written; by the speeds measured on 1 December, half the nodes at
+  323 kB/s or more, a week of blocks takes a few minutes with four nodes
+  where it took six to fifteen with one, if Tor's first relay, which all
+  the circuits share, carries that much; with eight nodes at a time that
+  first relay is the more likely limit. How many helpers is a constant of
+  `veil_core` (`HELPERS_AT_ONCE`). The wallet holds up to sixteen chunks
+  that it has not scanned yet, with chunks of a hundred blocks some forty
+  megabytes at the 26 kB a block the `tor` level measured on 2 December
+  2026, and more on days of larger blocks (the eighty first written here
+  were reckoned from 54 kB a block, which turned out to be mostly what
+  comes before a wallet's start), however many helpers there are; with
+  twelve that is one or two for each node at work. On the phone the
+  owner found the first synchronisation several times faster with the
+  package that has
+  seven helpers, answers of a hundred blocks and no TLS together: about
+  two minutes for a new wallet, so for a week of blocks, some 210 to
+  270 MB by the sizes the `tor` level measured, which is about two
+  megabytes a second, reckoned and not measured. Which of the three did
+  how much is not known.
+- **No bridges in the app, for now.** Decided on 2 December 2026. No
+  screen of the app shows Tor bridges or leads to where they are set, and
+  a wallet is opened without the bridges the settings file may hold,
+  which stay in it as they are; settings that cannot be read are then no
+  reason to stop before a wallet is opened. Everything else about
+  bridges stays as it is: the core and the Tor component take them, the
+  package carries the transport program, and the app's screens for them
+  are kept behind one switch (`WalletBackend.bridgesOffered`) and tested
+  with it on. What is given up meanwhile: a user on a network that blocks
+  Tor cannot reach it from the app.
+- **No TLS on a node's connection.** Decided on 2 December 2026. The
+  wallet library tried TLS on every connection to a node, although Veil
+  asked it for none, and for that made a key of its own each time the
+  wallet was pointed at a node, RSA of 4096 bits, which takes up to
+  seconds and on a phone more; a patch makes it do as it is asked
+  (`monero/0008`), and the helpers' connections carry none either. Veil
+  reaches nodes only as onion services, which encrypt the connection end
+  to end and are authenticated by their name. A node that would take
+  nothing but TLS can no longer be used.
+- **A wallet opened again asks for few blocks it has.** Decided on 2
+  December 2026. The first refresh of a wallet opened in a process,
+  through a node that is not trusted, which for Veil is every node,
+  asked for blocks from the last multiple of 1024 at or below where the
+  wallet stood, so that the node is not told exactly where that is; the
+  blocks from there to where it stood came again and were thrown away.
+  That was some five hundred blocks at every opening, 13 MB on average
+  and up to 27 at the size of the blocks measured that day, and up to
+  1023 more for a new wallet, which at the `tor` level was most of what
+  came before a new wallet's first blocks. A patch makes it 128
+  (`monero/0009`), some four hours of the main network: some sixty
+  blocks, under two megabytes. What is given up: the node a wallet
+  synchronises with learns at the start of a session where the wallet
+  stood, and so roughly when it last synchronised, to within some four
+  hours where it was some thirty-four, which makes it easier for a node
+  that served the session before to tie the two together. Also
+  considered: leaving it, taking the rounding out altogether, and
+  leaving it with the helpers sharing those blocks, which costs the same
+  bytes in less time.
 - **What does not change with any of this.** Which network an app is for
   has to be said when it is built: nothing makes an app for the main
   network by default, and the app's tests are built as they always were,

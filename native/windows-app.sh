@@ -104,7 +104,7 @@ Run ./check.sh --windows setup first."
   local built wanted
   built="$(cat "$(dirname "$wallet_lib")/veil-patches.sha256" 2>/dev/null || true)"
   wanted="$(cat "$here"/wallet_lib/patches/monero/*.patch "$here"/wallet_lib/patches/monero_c/*.patch \
-    "$here"/wallet_lib/built-how.txt | sha256sum | cut -d' ' -f1)"
+    "$here"/wallet_lib/src/* "$here"/wallet_lib/built-how.txt | sha256sum | cut -d' ' -f1)"
   [ "$built" = "$wanted" ] || fail "the wallet library for Windows was built from older patches, or in an older way: $wallet_lib
 Run ./check.sh --windows setup again."
 

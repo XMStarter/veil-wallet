@@ -59,10 +59,17 @@ impl fmt::Display for OnionNode {
 /// wallet was created and when it is online. A node that receives a
 /// transaction first learns that its sender is one hop away. Using two
 /// nodes keeps one party from learning both.
+///
+/// Besides them, helpers: other nodes that serve blocks at the same time
+/// as the sync node while a synchronisation has a long way to go
+/// ([`veil_wallet::Wallet::set_helpers`]). They are other services than
+/// the two, and a transaction goes through one of them only when no other
+/// node takes it ([`crate::Core::broadcast_route`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Nodes {
     sync: OnionNode,
     broadcast: OnionNode,
+    helpers: Vec<OnionNode>,
 }
 
 impl Nodes {
@@ -72,7 +79,11 @@ impl Nodes {
         if sync.host == broadcast.host {
             return Err(CoreError::SameNode);
         }
-        Ok(Nodes { sync, broadcast })
+        Ok(Nodes {
+            sync,
+            broadcast,
+            helpers: Vec::new(),
+        })
     }
 
     /// Use one node for everything. This is for a user's own node, which
@@ -82,7 +93,27 @@ impl Nodes {
         Nodes {
             sync: node.clone(),
             broadcast: node,
+            helpers: Vec::new(),
         }
+    }
+
+    /// The same, with `helpers` in the order to ask them: the first
+    /// [`crate::HELPERS_LISTED`] of them that are other services than the
+    /// sync node, the broadcast node and each other.
+    pub fn with_helpers(mut self, helpers: impl IntoIterator<Item = OnionNode>) -> Nodes {
+        self.helpers.clear();
+        for helper in helpers {
+            if self.helpers.len() == crate::HELPERS_LISTED {
+                break;
+            }
+            let taken = helper.host == self.sync.host
+                || helper.host == self.broadcast.host
+                || self.helpers.iter().any(|other| other.host == helper.host);
+            if !taken {
+                self.helpers.push(helper);
+            }
+        }
+        self
     }
 
     pub fn sync(&self) -> &OnionNode {
@@ -91,6 +122,10 @@ impl Nodes {
 
     pub fn broadcast(&self) -> &OnionNode {
         &self.broadcast
+    }
+
+    pub fn helpers(&self) -> &[OnionNode] {
+        &self.helpers
     }
 }
 
@@ -130,6 +165,34 @@ mod tests {
                 "{text:?} must be refused"
             );
         }
+    }
+
+    #[test]
+    fn helpers_are_other_services_than_the_two_and_than_each_other() {
+        let node = |name: &str, port: u16| OnionNode::new(&format!("{name}.onion"), port).unwrap();
+        let nodes = Nodes::separate(node("sync", 18081), node("broadcast", 18081))
+            .unwrap()
+            .with_helpers([
+                node("first", 18081),
+                node("sync", 18089),
+                node("broadcast", 18089),
+                node("first", 18089),
+                node("second", 18081),
+            ]);
+        assert_eq!(
+            nodes.helpers(),
+            [node("first", 18081), node("second", 18081)]
+        );
+        assert_eq!(nodes.sync(), &node("sync", 18081));
+        assert_eq!(nodes.broadcast(), &node("broadcast", 18081));
+
+        // So many and no more, in the order given.
+        let many: Vec<OnionNode> = (0..30)
+            .map(|i| node(&format!("helper{i}"), 18081))
+            .collect();
+        let nodes = Nodes::single(node("sync", 18081)).with_helpers(many.clone());
+        assert_eq!(nodes.helpers(), &many[..crate::HELPERS_LISTED]);
+        assert_eq!(crate::HELPERS_LISTED, 18);
     }
 
     #[test]

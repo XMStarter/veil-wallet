@@ -29,6 +29,19 @@ const SEED_LANGUAGE: &str = "English";
 const RING_SIZE_AUTO: u32 = 0;
 const LIST_SEPARATOR: &str = ",";
 
+/// The most blocks a node is asked for in one answer: about five
+/// megabytes on the main network, a few seconds to a minute over Tor.
+pub const BLOCKS_IN_ONE_ANSWER: u64 = 100;
+
+/// Blocks in a day on Monero's networks, one every two minutes.
+const BLOCKS_A_DAY: u64 = 720;
+/// How far before its reckoning of the chain's end the library starts a
+/// new wallet: thirty days (`wallet2::estimate_blockchain_height`).
+const LIBRARY_MARGIN: u64 = 30 * BLOCKS_A_DAY;
+/// How far before that reckoning Veil starts a new wallet on the main
+/// network, by the owner's decision: a week.
+const NEW_WALLET_MARGIN: u64 = 7 * BLOCKS_A_DAY;
+
 /// Which Monero network a wallet belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Network {
@@ -349,8 +362,39 @@ impl Wallet {
             ));
         }
         let phrase = SeedPhrase::parse(&words)?;
-        let wallet = Self::from_polyseed(lib, path, password, network, &phrase, true)?;
+        let mut wallet = Self::from_polyseed(lib, path, password, network, &phrase, true)?;
+        if network == Network::Mainnet {
+            wallet.begin_a_week_back();
+        }
         Ok((wallet, phrase))
+    }
+
+    /// Moves the start of a wallet that was just made from the library's
+    /// month back to a week back, and writes it into the keys file.
+    ///
+    /// The library reckons where the chain ends from the date, takes a
+    /// month off for a clock that is wrong and blocks that came slower or
+    /// faster than meant, and writes the result into the keys file, which
+    /// it writes only once. A month of blocks takes long over Tor, and a
+    /// wallet that did not exist cannot have been paid before it was made,
+    /// so the owner chose a week (`docs/concept.md`). What that gives up:
+    /// a device clock more than about a week ahead would start the wallet
+    /// after the chain's end, and payments made at first would not be
+    /// seen until the phrase is restored, which goes by the date inside
+    /// the phrase and a month before it.
+    ///
+    /// Only on the main network: the library's reckoning for stagenet and
+    /// testnet is known to be far off. The keys file is written again the
+    /// way a new password writes it, under the same password. If that
+    /// fails the wallet keeps the month it was made with, which costs time
+    /// and nothing else.
+    fn begin_a_week_back(&mut self) {
+        let made_with = self.restore_height();
+        self.set_restore_height(made_with + LIBRARY_MARGIN - NEW_WALLET_MARGIN);
+        let password = self.password.clone();
+        if self.change_password(&password).is_err() {
+            self.set_restore_height(made_with);
+        }
     }
 
     /// Restores a wallet from its recovery phrase.
@@ -656,6 +700,18 @@ impl Wallet {
                 .api
                 .MONERO_Wallet_setBackgroundRefresh(wallet.wallet, false)
         };
+        // A synchronisation is stopped only between two answers of a node,
+        // and the answer on its way when it is stopped is thrown away
+        // (README, "Blocks a hundred at a time"). Left to itself a node
+        // sends up to a thousand blocks in one, tens of megabytes on the
+        // main network and minutes over Tor.
+        // SAFETY: live wallet object.
+        unsafe {
+            wallet
+                .lib
+                .api
+                .MONERO_Wallet_setMaxBlockCount(wallet.wallet, BLOCKS_IN_ONE_ANSWER)
+        };
         let mut wallet = wallet;
         // SAFETY: live wallet object. The library creates the listener and
         // attaches it to the wallet; it only records what happens.
@@ -677,6 +733,9 @@ impl Wallet {
         };
         if lost_connection(&message) {
             return Err(Error::NodeUnreachable);
+        }
+        if message.contains(HELPERS_DISAGREE) {
+            return Err(Error::NodeDisagrees);
         }
         Err(Error::Wallet(non_empty(
             message,
@@ -852,6 +911,68 @@ impl Wallet {
         Ok(())
     }
 
+    /// Other nodes that serve blocks at the same time as the sync node
+    /// while a synchronisation has a long way to go, each on a connection
+    /// of its own. The wallet library's part of it is Veil's patch
+    /// `monero/0007` with `wallet_lib/src/veil_parallel_fetch.h`.
+    ///
+    /// Every block a helper sends is held against the sync node's list of
+    /// block hashes, and the numbers of its outputs against those of the
+    /// blocks before it; the bodies of its transactions cannot be checked,
+    /// as they cannot be when the sync node sends them. A helper that
+    /// sends anything else is never asked again while the wallet is open.
+    /// When two helpers find another chain than the sync node's at one
+    /// height, the synchronisation fails with [`Error::NodeDisagrees`].
+    ///
+    /// `at_once` of them are asked at a time. One that is slow, says
+    /// nothing for `silent_for`, or is wrong is replaced by the next of
+    /// `helpers`; none beyond the list is ever asked. The last blocks
+    /// before the top of the chain come from the sync node alone. Helpers
+    /// are reached through the sync node's proxy: one behind another proxy
+    /// is refused, and so is one that is not an onion service. No helpers,
+    /// or `at_once` of zero, synchronises with the sync node alone.
+    ///
+    /// Contacts nothing. Needs [`Wallet::connect`] first.
+    pub fn set_helpers(
+        &mut self,
+        helpers: &[Node],
+        at_once: usize,
+        silent_for: Duration,
+    ) -> Result<(), Error> {
+        let mut addresses = Vec::with_capacity(helpers.len());
+        if !helpers.is_empty() {
+            let sync = self.sync_node.as_ref().ok_or(Error::InvalidArgument {
+                what: "helpers before a sync node",
+            })?;
+            let (_, proxy) = node_addresses(sync)?;
+            for helper in helpers {
+                let (address, behind) = node_addresses(helper)?;
+                if behind != proxy {
+                    return Err(Error::InvalidArgument {
+                        what: "helper behind another proxy than the sync node",
+                    });
+                }
+                addresses.push(address);
+            }
+        }
+        let list = c_string(&addresses.join(LIST_SEPARATOR), "helper addresses")?;
+        let separator = c_string(LIST_SEPARATOR, "separator")?;
+        let at_once = u64::try_from(at_once).unwrap_or(u64::MAX);
+        let timeout = u64::try_from(silent_for.as_millis()).unwrap_or(u64::MAX);
+        // SAFETY: live wallet object and valid strings, which the library
+        // copies before it returns.
+        unsafe {
+            self.lib.api.MONERO_Wallet_setHelperDaemons(
+                self.wallet,
+                list.as_ptr(),
+                separator.as_ptr(),
+                at_once,
+                timeout,
+            )
+        };
+        Ok(())
+    }
+
     /// Makes the wallet accept a private test chain, whichever way its node
     /// is reached. [`Node::LocalRegtest`] does this by itself; a test that
     /// reaches a regtest daemon through a stand-in proxy calls this.
@@ -930,8 +1051,9 @@ impl Wallet {
         Ok(())
     }
 
-    /// The height scanning starts from. A new wallet starts about a month
-    /// before its creation, to be safe against clock and block-time drift.
+    /// The height scanning starts from. A new wallet on the main network
+    /// starts about a week before its creation, elsewhere about a month
+    /// ([`Wallet::create`]).
     pub fn restore_height(&self) -> u64 {
         // SAFETY: live wallet object.
         unsafe {
@@ -1005,6 +1127,23 @@ impl Wallet {
         stop: &(dyn Fn() -> bool + Sync),
         report: &mut (dyn FnMut(SyncProgress) + Send),
     ) -> Result<SyncProgress, Error> {
+        self.refresh_told(stop, &mut |_| {}, report)
+    }
+
+    /// Like [`Wallet::refresh_until`], and calls `answered` once, as soon
+    /// as the node has said where its chain ends and before anything is
+    /// asked for: with where the wallet stands, which is what it has
+    /// scanned so far or, for a wallet that has scanned nothing, where it
+    /// begins to scan. So an interface can say how far there is to go
+    /// while the first blocks are still on their way, which over Tor and
+    /// on the main network takes minutes. It is not a report: nothing of
+    /// this refresh has been scanned when it is made.
+    pub fn refresh_told(
+        &mut self,
+        stop: &(dyn Fn() -> bool + Sync),
+        answered: &mut dyn FnMut(SyncProgress),
+        report: &mut (dyn FnMut(SyncProgress) + Send),
+    ) -> Result<SyncProgress, Error> {
         const REPORT_EVERY: Duration = Duration::from_secs(1);
         const CHECK_EVERY: Duration = Duration::from_millis(50);
 
@@ -1014,6 +1153,10 @@ impl Wallet {
         let node_height = self.node_height()?;
 
         let before = self.sync_progress().wallet_height;
+        answered(SyncProgress {
+            wallet_height: before.max(self.restore_height()).min(node_height),
+            node_height,
+        });
         let finished = AtomicBool::new(false);
         let stopped = AtomicBool::new(false);
         let listener = ListenerPtr(self.listener);
@@ -1647,6 +1790,10 @@ fn path_text(path: &Path) -> Result<&str, Error> {
 /// Whether the library's error text says that a request to the node got no
 /// usable answer: the connection could not be made, broke on the way, or
 /// carried something that is not a node's reply.
+/// What the wallet library says when helpers found another chain than the
+/// sync node's (`monero/0007`).
+const HELPERS_DISAGREE: &str = "the daemon's chain differs from that of other nodes";
+
 fn lost_connection(message: &str) -> bool {
     message.contains("no connection to daemon")
 }

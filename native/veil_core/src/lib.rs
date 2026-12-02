@@ -18,6 +18,10 @@
 //!   and sends transactions through the other, which uses a new Tor circuit
 //!   for every connection, and by default through a different node
 //!   ([`Nodes::separate`]).
+//! * **Helpers are held to the sync node.** While a synchronisation has a
+//!   long way to go, other nodes serve blocks at the same time as the sync
+//!   node ([`HELPERS_AT_ONCE`]), through the same listener, and every block
+//!   they send has to be the sync node's.
 
 pub mod ffi;
 mod node;
@@ -25,6 +29,9 @@ mod prices;
 mod public_nodes;
 mod session;
 pub mod transports;
+
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use veil_tor::{Purpose, State, Status, TorService, Transport};
 use veil_wallet::{
@@ -94,7 +101,83 @@ pub struct Core {
     wallet: Wallet,
     transport: Box<dyn Transport>,
     nodes: Nodes,
+    /// See [`SILENT_FOR`]; tests wait less.
+    silent_for: Duration,
+    /// See [`HELPERS_AT_ONCE`].
+    helpers_at_once: usize,
 }
+
+/// How long a node may say nothing in the middle of a synchronisation,
+/// while the wallet scans nothing either, before its connection is closed
+/// and the next node takes over. The wallet library would wait three and
+/// a half minutes. It gives a node twenty seconds to take a connection,
+/// so this has to be longer than that; and a node that sends slowly is
+/// not silent, however slowly.
+pub const SILENT_FOR: Duration = Duration::from_secs(40);
+
+/// How often the watch for a silent node looks.
+const LOOK_EVERY: Duration = Duration::from_millis(50);
+
+/// How long a synchronisation that was stopped may wait to be continued
+/// with the wallet library left as it is: on the connection it has, with
+/// what it remembers of its node. The library remembers a node's height
+/// for half a minute, and a connection nobody uses for longer may have
+/// been closed at the other end; after this the wallet is pointed at the
+/// node anew, as at the start of a synchronisation.
+const STAYS_POINTED: Duration = Duration::from_secs(30);
+
+/// How long a node earlier in the list is waited for once a later one has
+/// said that it is there ([`Core::first_to_answer`]). The order of the
+/// list is a preference, and the node at its head is the one the wallet
+/// synchronised with last: it is worth two seconds, not twenty.
+const WAIT_FOR_AN_EARLIER_NODE: Duration = Duration::from_secs(2);
+
+/// How long the nodes of one group are given to say that they are there,
+/// all told.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(25);
+
+/// How many nodes are asked at once whether they are there
+/// ([`Core::first_to_answer`]). Every node asked learns that a wallet is
+/// being opened, so the public list is not asked whole: the first group
+/// of its order, which is new and random each session, and the next group
+/// only if nobody in that one answered. Six, so that a group in which no
+/// node answers is rare where most public nodes do.
+pub const ASK_AT_ONCE: usize = 6;
+
+/// How many other nodes serve blocks at the same time as the sync node
+/// while a synchronisation has a long way to go, by the owner's decisions
+/// of 2 December 2026: three at first, seven the same day, and twelve
+/// after that (`docs/concept.md`, "Decided after the first release").
+/// Each of them learns what the sync node learns from a synchronisation:
+/// that somebody synchronises, from about where. See
+/// [`veil_wallet::Wallet::set_helpers`] for what is checked of them.
+pub const HELPERS_AT_ONCE: usize = 12;
+
+/// With bridges every connection goes through the one bridge Tor uses,
+/// whose own speed is the limit: one helper is as much as is worth asking.
+pub const HELPERS_AT_ONCE_WITH_BRIDGES: usize = 1;
+
+/// How many helpers may take the place of ones that were slow, silent or
+/// wrong in one synchronisation with one sync node. No node beyond them is
+/// asked, so that a bad network does not show the synchronisation to the
+/// whole list.
+pub const HELPER_REPLACEMENTS: usize = 6;
+
+/// The helpers named to the wallet: those that work and those that may
+/// take their place.
+pub const HELPERS_LISTED: usize = HELPERS_AT_ONCE + HELPER_REPLACEMENTS;
+
+/// How many blocks a synchronisation has to have to go before the wallet
+/// library shares them with helpers, by its own reckoning with the twelve
+/// helpers and the sync node: a first answer of its smallest chunk, twenty
+/// blocks, three more such chunks, and the twenty at the top it leaves to
+/// the sync node (patch `monero/0007`, `helper_chunk_blocks`). From there
+/// on the helpers that will be asked are asked whether they are there as
+/// soon as the sync node has said where its chain ends, so that Tor has
+/// found its way to each when the library connects a moment later; Tor
+/// keeps such a way for ten minutes after its last use. Below it nobody
+/// is asked: those helpers would not be either.
+const HELPERS_FROM_BLOCKS: u64 = 100;
 
 /// One synchronisation through a list of nodes, which can be stopped on the
 /// way and continued: see [`Core::continue_sync`].
@@ -105,6 +188,10 @@ pub struct SyncAttempt {
     position: usize,
     /// What the last candidate that failed, failed with.
     last: veil_wallet::Error,
+    /// When the attempt was last stopped on the way, with the wallet
+    /// pointed at the candidate at `position`; `None` before the first
+    /// node was asked and after a candidate has failed.
+    left: Option<Instant>,
 }
 
 impl SyncAttempt {
@@ -115,6 +202,7 @@ impl SyncAttempt {
             candidates: candidates.to_vec(),
             position: 0,
             last: veil_wallet::Error::NodeUnreachable,
+            left: None,
         }
     }
 }
@@ -137,6 +225,8 @@ impl Core {
             wallet,
             transport,
             nodes,
+            silent_for: SILENT_FOR,
+            helpers_at_once: HELPERS_AT_ONCE,
         };
         core.point_wallet_at_nodes()?;
         Ok(core)
@@ -148,6 +238,25 @@ impl Core {
         let broadcast = self.node_behind(Purpose::Broadcast);
         self.wallet.connect(&sync)?;
         self.wallet.set_broadcast_node(Some(broadcast))?;
+        self.point_wallet_at_helpers()
+    }
+
+    /// Tells the wallet which nodes may serve blocks besides the sync node,
+    /// behind the same listener.
+    fn point_wallet_at_helpers(&mut self) -> Result<(), CoreError> {
+        let socks_port = self.transport.socks_port(Purpose::Sync);
+        let helpers: Vec<Node> = self
+            .nodes
+            .helpers()
+            .iter()
+            .map(|helper| Node::Onion {
+                host: helper.host().to_owned(),
+                port: helper.port(),
+                socks_port,
+            })
+            .collect();
+        self.wallet
+            .set_helpers(&helpers, self.helpers_at_once, self.silent_for)?;
         Ok(())
     }
 
@@ -198,19 +307,24 @@ impl Core {
 
     /// The nodes to use when the candidate at `position` synchronises: the
     /// candidate after it, wrapping around, broadcasts. With no second onion
-    /// service among the candidates that one node does both.
+    /// service among the candidates that one node does both. The
+    /// candidates after those, in the same order, are the helpers
+    /// ([`Nodes::with_helpers`]).
     fn nodes_from(candidates: &[OnionNode], position: usize) -> Result<Nodes, CoreError> {
         let sync = &candidates[position];
-        let broadcast = candidates
-            .iter()
-            .cycle()
-            .skip(position + 1)
-            .take(candidates.len())
-            .find(|other| other.host() != sync.host());
-        match broadcast {
-            Some(broadcast) => Nodes::separate(sync.clone(), broadcast.clone()),
-            None => Ok(Nodes::single(sync.clone())),
-        }
+        let after = || {
+            candidates
+                .iter()
+                .cycle()
+                .skip(position + 1)
+                .take(candidates.len() - 1)
+        };
+        let broadcast = after().find(|other| other.host() != sync.host());
+        let nodes = match broadcast {
+            Some(broadcast) => Nodes::separate(sync.clone(), broadcast.clone())?,
+            None => Nodes::single(sync.clone()),
+        };
+        Ok(nodes.with_helpers(after().cloned()))
     }
 
     /// Goes through `candidates` in order and settles on the first node
@@ -325,14 +439,45 @@ impl Core {
         stop: &(dyn Fn() -> bool + Sync),
         report: &mut (dyn FnMut(SyncProgress) + Send),
     ) -> Result<SyncProgress, CoreError> {
+        self.continue_sync_told(attempt, stop, &mut |_| {}, report)
+    }
+
+    /// Like [`Core::continue_sync`], and calls `answered` each time a node
+    /// has said where its chain ends, before any block is asked of it,
+    /// with where the wallet stands; see [`Wallet::refresh_told`].
+    pub fn continue_sync_told(
+        &mut self,
+        attempt: &mut SyncAttempt,
+        stop: &(dyn Fn() -> bool + Sync),
+        answered: &mut dyn FnMut(SyncProgress),
+        report: &mut (dyn FnMut(SyncProgress) + Send),
+    ) -> Result<SyncProgress, CoreError> {
         while attempt.position < attempt.candidates.len() {
             self.require_tor()?;
-            self.set_nodes(Self::nodes_from(&attempt.candidates, attempt.position)?)?;
-            match self.wallet.refresh_until(stop, report) {
+            let nodes = Self::nodes_from(&attempt.candidates, attempt.position)?;
+            // An attempt that was stopped a moment ago goes on where it
+            // was: pointing the wallet at its node again would close the
+            // connection it has and ask the node everything a
+            // synchronisation begins with once more, which over Tor is
+            // many seconds each time, and a long scan is stopped every
+            // few minutes to be saved.
+            let goes_on = attempt
+                .left
+                .take()
+                .is_some_and(|left| left.elapsed() < STAYS_POINTED)
+                && self.nodes == nodes;
+            if !goes_on {
+                self.set_nodes(nodes)?;
+            }
+            match self.refresh_watched(stop, answered, report) {
                 Ok(progress) => return Ok(progress),
                 Err(error) if is_the_nodes_fault(&error) => {
                     attempt.last = error;
                     attempt.position += 1;
+                }
+                Err(veil_wallet::Error::SyncStopped) => {
+                    attempt.left = Some(Instant::now());
+                    return Err(veil_wallet::Error::SyncStopped.into());
                 }
                 Err(other) => return Err(other.into()),
             }
@@ -342,6 +487,187 @@ impl Core {
             attempt.candidates.len(),
             std::mem::replace(&mut attempt.last, veil_wallet::Error::NodeUnreachable),
         ))
+    }
+
+    /// [`Wallet::refresh_told`], with a watch for a node that has stopped
+    /// talking: when nothing has come back from any node for
+    /// [`SILENT_FOR`] and the wallet has scanned nothing in that time
+    /// either, the sync listener's connections are closed. The library,
+    /// which would have waited minutes for the rest of an answer, fails
+    /// at once with the node being unreachable, and the caller goes on to
+    /// the next node.
+    ///
+    /// A wallet that is busy scanning a batch it has already downloaded
+    /// is not waiting for anybody: the block it stands at moves, and the
+    /// watch counts that like an answer.
+    fn refresh_watched(
+        &mut self,
+        stop: &(dyn Fn() -> bool + Sync),
+        answered: &mut dyn FnMut(SyncProgress),
+        report: &mut (dyn FnMut(SyncProgress) + Send),
+    ) -> Result<SyncProgress, veil_wallet::Error> {
+        let flow = self.transport.sync_flow();
+        let silent_for = self.silent_for;
+        let began = Instant::now();
+        let transport = self.transport.as_ref();
+        let to_warm: Vec<(String, u16)> = self
+            .nodes
+            .helpers()
+            .iter()
+            .take(self.helpers_at_once)
+            .map(|helper| (helper.host().to_owned(), helper.port()))
+            .collect();
+        let mut answered = |progress: SyncProgress| {
+            if !to_warm.is_empty() && progress.blocks_left() >= HELPERS_FROM_BLOCKS {
+                // Nobody waits for the answers: the asking is what counts.
+                drop(transport.ask_whether_there(to_warm.clone()));
+            }
+            answered(progress);
+        };
+        let done = AtomicBool::new(false);
+        // The block the wallet stood at when it last moved, and when that
+        // was, in milliseconds since `began`.
+        let stands_at = AtomicU64::new(0);
+        let moved_at = AtomicU64::new(0);
+        let wallet = &mut self.wallet;
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let mut heard = flow.received();
+                let mut heard_at = Instant::now();
+                while !done.load(Ordering::SeqCst) {
+                    std::thread::sleep(LOOK_EVERY);
+                    let now = flow.received();
+                    if now != heard {
+                        heard = now;
+                        heard_at = Instant::now();
+                    }
+                    let moved = began + Duration::from_millis(moved_at.load(Ordering::SeqCst));
+                    if heard_at.max(moved).elapsed() >= silent_for {
+                        flow.hang_up();
+                        // The next node gets as long as this one had.
+                        heard_at = Instant::now();
+                    }
+                }
+            });
+            let refreshed = wallet.refresh_told(stop, &mut answered, &mut |progress| {
+                if stands_at.swap(progress.wallet_height, Ordering::SeqCst)
+                    != progress.wallet_height
+                {
+                    moved_at.store(began.elapsed().as_millis() as u64, Ordering::SeqCst);
+                }
+                report(progress);
+            });
+            done.store(true, Ordering::SeqCst);
+            refreshed
+        })
+    }
+
+    /// How long a node may say nothing before it is left; see
+    /// [`SILENT_FOR`], which is what a core starts with.
+    pub fn leave_a_node_silent_for(&mut self, silent_for: Duration) {
+        self.silent_for = silent_for;
+        // Cannot fail: the helpers were taken by the wallet before, behind
+        // the same listener, and only the time changes.
+        let _ = self.point_wallet_at_helpers();
+    }
+
+    /// How many helpers serve blocks at a time; see [`HELPERS_AT_ONCE`],
+    /// which is what a core starts with, and
+    /// [`HELPERS_AT_ONCE_WITH_BRIDGES`]. Zero synchronises with the sync
+    /// node alone.
+    pub fn ask_helpers_at_once(&mut self, at_once: usize) {
+        self.helpers_at_once = at_once;
+        // Cannot fail, as above.
+        let _ = self.point_wallet_at_helpers();
+    }
+
+    /// How many bytes nodes have sent back to the wallet through Tor
+    /// since Tor was started: for telling how fast a node serves.
+    pub fn received_from_nodes(&self) -> u64 {
+        self.transport.sync_flow().received()
+    }
+
+    /// Asks `candidates` whether they are there, [`ASK_AT_ONCE`] at a
+    /// time in the order of the list, and returns the position of the one
+    /// to synchronise with first: the earliest in the list among those of
+    /// the first group in which any said yes. The next group is asked only
+    /// when nobody of the one before said yes. `None` if none did, if there
+    /// are fewer than two to choose between, if Tor may not be asked now,
+    /// or if `stop` said to stop.
+    ///
+    /// A connection is opened to each through Tor and closed again;
+    /// nothing is sent, so a node learns no more than that somebody
+    /// looked. What it saves: the wallet library gives a node twenty
+    /// seconds to take a connection, and asked one after the other, each
+    /// node that is down costs those twenty seconds before the next is
+    /// tried.
+    ///
+    /// The first in the list is the node the wallet prefers, so when it
+    /// says yes nothing else is waited for. When a later node of the same
+    /// group says yes first, those before it get
+    /// [`WAIT_FOR_AN_EARLIER_NODE`] more to say so too.
+    pub fn first_to_answer(
+        &self,
+        candidates: &[OnionNode],
+        stop: &dyn Fn() -> bool,
+    ) -> Option<usize> {
+        if candidates.len() < 2 || self.require_tor().is_err() {
+            return None;
+        }
+        for (number, group) in candidates.chunks(ASK_AT_ONCE).enumerate() {
+            if let Some(position) = self.first_of_group_to_answer(group, stop) {
+                return Some(number * ASK_AT_ONCE + position);
+            }
+            if stop() {
+                return None;
+            }
+        }
+        None
+    }
+
+    /// [`Core::first_to_answer`] for one group, all of it asked at once.
+    fn first_of_group_to_answer(
+        &self,
+        group: &[OnionNode],
+        stop: &dyn Fn() -> bool,
+    ) -> Option<usize> {
+        let answers = self.transport.ask_whether_there(
+            group
+                .iter()
+                .map(|node| (node.host().to_owned(), node.port()))
+                .collect(),
+        );
+        let asked = Instant::now();
+        let mut there: Vec<Option<bool>> = vec![None; group.len()];
+        let mut first_yes: Option<Instant> = None;
+        loop {
+            let waited = first_yes.is_some_and(|at| at.elapsed() >= WAIT_FOR_AN_EARLIER_NODE);
+            match begin_with(&there, waited) {
+                Begin::With(position) => return Some(position),
+                Begin::WithNone => return None,
+                Begin::NotKnownYet => {}
+            }
+            if stop() {
+                return None;
+            }
+            // Whoever has said yes by now is taken; nobody else is
+            // waited for any longer.
+            let out_of_time = asked.elapsed() >= ANSWERS_WITHIN;
+            match answers.recv_timeout(LOOK_EVERY) {
+                Ok((position, yes)) => {
+                    if let Some(answer) = there.get_mut(position) {
+                        *answer = Some(yes);
+                    }
+                    if yes {
+                        first_yes.get_or_insert_with(Instant::now);
+                    }
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) if !out_of_time => {}
+                // Out of time, or nobody is left to answer because Tor
+                // was stopped.
+                Err(_) => return there.iter().position(|answer| *answer == Some(true)),
+            }
+        }
     }
 
     /// How far the last synchronisation got. Contacts nothing.
@@ -404,22 +730,28 @@ impl Core {
     /// `preferred` comes first, if there is one: the node the last send
     /// of the session went through. Then the broadcast node in place,
     /// then every other candidate that is another service than the sync
-    /// node. The sync node itself comes last: if nothing else answers,
-    /// the transaction goes through it, on a circuit of its own, rather
-    /// than not at all. A node synchronised with can tell that somebody
-    /// spends, which is what the separate node is there to prevent, but
-    /// a payment that cannot be sent is the worse failure.
+    /// node and the helpers, then the helpers. The sync node itself comes
+    /// last: if nothing else answers, the transaction goes through it, on
+    /// a circuit of its own, rather than not at all. A node synchronised
+    /// with can tell that somebody spends, which is what the separate node
+    /// is there to prevent, and a helper has served the same
+    /// synchronisation; but a payment that cannot be sent is the worse
+    /// failure.
     pub fn broadcast_route(
         &self,
         candidates: &[OnionNode],
         preferred: Option<&OnionNode>,
     ) -> Vec<(OnionNode, Node)> {
         let sync = self.nodes.sync();
+        let helpers = self.nodes.helpers();
+        let is_helper =
+            |node: &OnionNode| helpers.iter().any(|helper| helper.host() == node.host());
         let mut route: Vec<OnionNode> = Vec::new();
         let others = preferred
             .into_iter()
             .chain(std::iter::once(self.nodes.broadcast()))
-            .chain(candidates)
+            .chain(candidates.iter().filter(|node| !is_helper(node)))
+            .chain(helpers)
             .filter(|node| node.host() != sync.host());
         for node in others.chain(std::iter::once(sync)) {
             if !route.contains(node) {
@@ -546,6 +878,37 @@ impl Core {
     }
 }
 
+/// What the answers so far say about the node to begin with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Begin {
+    /// With the node at this position.
+    With(usize),
+    /// Every node has answered, and none is there.
+    WithNone,
+    /// An answer that would change the choice may still come.
+    NotKnownYet,
+}
+
+/// Which node to begin with, given what each has answered so far to the
+/// question whether it is there (`None` for no answer yet): the earliest
+/// in the list that said yes, once every node before it has said no, or
+/// once `waited_for_an_earlier`, the time those before it are given after
+/// the first yes, is up.
+fn begin_with(there: &[Option<bool>], waited_for_an_earlier: bool) -> Begin {
+    match there.iter().position(|answer| *answer == Some(true)) {
+        Some(position) => {
+            let all_before_said_no = there[..position].iter().all(Option::is_some);
+            if all_before_said_no || waited_for_an_earlier {
+                Begin::With(position)
+            } else {
+                Begin::NotKnownYet
+            }
+        }
+        None if there.iter().all(Option::is_some) => Begin::WithNone,
+        None => Begin::NotKnownYet,
+    }
+}
+
 /// What is wrong with Tor right now, if anything is.
 fn tor_trouble(transport: &dyn Transport) -> Option<CoreError> {
     let status = transport.status();
@@ -604,6 +967,7 @@ fn is_the_nodes_fault(error: &veil_wallet::Error) -> bool {
         veil_wallet::Error::NodeUnreachable
             | veil_wallet::Error::NodeIncompatible
             | veil_wallet::Error::NodeSyncing { .. }
+            | veil_wallet::Error::NodeDisagrees
     )
 }
 

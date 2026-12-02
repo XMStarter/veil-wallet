@@ -66,13 +66,15 @@ class StartScreen extends StatelessWidget {
               primary: false,
               onPressed: () => open(context, RestoreScreen(backend: backend)),
             ),
-            ValueListenableBuilder(
-              valueListenable: backend.settings,
-              builder: (context, settings, _) => VeilQuietButton(
-                label: bridgesBefore(text, settings),
-                onPressed: () => open(context, BridgesScreen(backend: backend)),
+            if (backend.bridgesOffered)
+              ValueListenableBuilder(
+                valueListenable: backend.settings,
+                builder: (context, settings, _) => VeilQuietButton(
+                  label: bridgesBefore(text, settings),
+                  onPressed: () =>
+                      open(context, BridgesScreen(backend: backend)),
+                ),
               ),
-            ),
           ],
         ),
       ),

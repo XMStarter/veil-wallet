@@ -13,3 +13,14 @@ publish = false
 # error.
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "warn"
+
+# Builds for tests and for checking (the dev profile) optimise every
+# dependency, Veil's own crates excepted, which stay as they are, debug
+# assertions and all. Unoptimised, the Tor client and its cryptography in
+# the tests were a speed of their own: through real Tor, seven helpers
+# fetched blocks no faster than three, nor than one node alone, at some
+# 660 kB/s, while an app builds the core optimised. The first build after
+# this takes some minutes longer; release builds, which an app is made
+# from, do not change.
+[profile.dev.package."*"]
+opt-level = 3

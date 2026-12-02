@@ -1,0 +1,77 @@
+--- a/src/wallet/api/wallet.cpp
++++ b/src/wallet/api/wallet.cpp
+@@ -2958,6 +2958,11 @@
+     m_wallet->allow_mismatched_daemon_version(allow_mismatch);
+ }
+ 
++void WalletImpl::setMaxBlockCount(uint64_t count)
++{
++    m_wallet->set_max_block_count(count);
++}
++
+ void WalletImpl::setBackgroundRefresh(bool enabled)
+ {
+     m_backgroundRefresh = enabled;
+--- a/src/wallet/api/wallet.h
++++ b/src/wallet/api/wallet.h
+@@ -126,6 +126,7 @@
+     bool trustedDaemon() const override;
+     void setAllowMismatchedDaemonVersion(bool allow_mismatch) override;
+     void setBackgroundRefresh(bool enabled) override;
++    void setMaxBlockCount(uint64_t count) override;
+     bool setProxy(const std::string &address) override;
+     uint64_t balance(uint32_t accountIndex = 0) const override;
+     uint64_t unlockedBalance(uint32_t accountIndex = 0) const override;
+--- a/src/wallet/api/wallet2_api.h
++++ b/src/wallet/api/wallet2_api.h
+@@ -680,6 +680,11 @@
+      *        contacts the daemon; only a direct call to refresh() does. Enabled by default.
+      */
+     virtual void setBackgroundRefresh(bool enabled) = 0;
++    /**
++     * @brief setMaxBlockCount - the most blocks one request of a refresh asks the
++     *        daemon for; zero, the default, leaves it to the daemon.
++     */
++    virtual void setMaxBlockCount(uint64_t count) = 0;
+     virtual bool setProxy(const std::string &address) = 0;
+     virtual uint64_t balance(uint32_t accountIndex = 0) const = 0;
+     uint64_t balanceAll() const {
+--- a/src/wallet/wallet2.cpp
++++ b/src/wallet/wallet2.cpp
+@@ -1291,6 +1291,7 @@
+   m_pool_info_query_time(0),
+   m_has_ever_refreshed_from_node(false),
+   m_allow_mismatched_daemon_version(false),
++  m_max_block_count(0),
+   m_polyseed(false)
+ {
+   set_rpc_client_secret_key(rct::rct2sk(rct::skGen()));
+@@ -3264,6 +3265,10 @@
+   req.prune = true;
+   req.start_height = start_height;
+   req.no_miner_tx = m_refresh_type == RefreshNoCoinbase;
++  // At most this many blocks in one answer; zero leaves it to the daemon,
++  // which sends up to a thousand. A refresh is stopped only between two
++  // answers, so a smaller answer is a shorter wait for whoever stops it.
++  req.max_block_count = m_max_block_count;
+ 
+   req.requested_info = (first && !m_background_syncing) ? COMMAND_RPC_GET_BLOCKS_FAST::BLOCKS_AND_POOL : COMMAND_RPC_GET_BLOCKS_FAST::BLOCKS_ONLY;
+   if (try_incremental && !m_background_syncing)
+--- a/src/wallet/wallet2.h
++++ b/src/wallet/wallet2.h
+@@ -1545,6 +1545,7 @@
+     void enable_multisig(bool enable) { m_enable_multisig = enable; }
+     bool is_mismatched_daemon_version_allowed() const { return m_allow_mismatched_daemon_version; }
+     void allow_mismatched_daemon_version(bool allow_mismatch) { m_allow_mismatched_daemon_version = allow_mismatch; }
++    void set_max_block_count(uint64_t count) { m_max_block_count = count; }
+ 
+     bool get_tx_key_cached(const crypto::hash &txid, crypto::secret_key &tx_key, std::vector<crypto::secret_key> &additional_tx_keys) const;
+     void set_tx_key(const crypto::hash &txid, const crypto::secret_key &tx_key, const std::vector<crypto::secret_key> &additional_tx_keys, const boost::optional<cryptonote::account_public_address> &single_destination_subaddress = boost::none);
+@@ -2128,6 +2129,7 @@
+     uint64_t m_credits_target;
+     bool m_enable_multisig;
+     bool m_allow_mismatched_daemon_version;
++    uint64_t m_max_block_count;
+ 
+     // Aux transaction data from device
+     serializable_unordered_map<crypto::hash, std::string> m_tx_device;

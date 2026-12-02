@@ -41,6 +41,12 @@ pub enum Error {
     #[error("the node is still synchronising ({height} of {target})")]
     NodeSyncing { height: u64, target: u64 },
 
+    /// Helpers ([`crate::Wallet::set_helpers`]) found other blocks than
+    /// the node's at one height: the node's chain is another than the one
+    /// other nodes serve, and the node is not to be synchronised with.
+    #[error("the node's chain differs from that of other nodes")]
+    NodeDisagrees,
+
     /// The password does not open this wallet.
     #[error("wrong password")]
     WrongPassword,

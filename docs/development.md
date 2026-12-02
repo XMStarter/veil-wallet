@@ -82,14 +82,28 @@ machine. The log of that run is the evidence that the step is done.
 
 | Level | What it runs | Where |
 |---|---|---|
-| `offline` | Format, lint, and every test that needs no network, the reliability tests against stand-ins among them. Uses the wallet library when it has been built. With Flutter installed it also runs the tests of the Dart side and of the app, and builds the app. | Anywhere, hosted CI included |
-| `regtest` | The wallet on a private chain, alone and behind a stand-in for Tor, with and without lost connections. Starts a Monero daemon. | The owner's machine |
-| `tor` | The tests that start the real Tor client, a connection to an onion service, and, on the main network with an empty wallet and no funds: a new wallet synchronising with one of the public nodes an app is built with, where such a wallet begins to scan, and every one of those nodes asked where it is and whether it agrees with the others. And the three sources of a price asked, through exit relays, what XMR costs: it fails when none names one. | The owner's machine |
+| `offline` | Format, lint, and every test that needs no network, the reliability tests against stand-ins among them. Uses the wallet library when it has been built. The tests of the part of Veil's changes to the wallet library that decides which node fetches which blocks (`native/wallet_lib/tests/parallel_fetch_test.cpp`), compiled with the system's C++ compiler twice, the second time with ThreadSanitizer. With Flutter installed it also runs the tests of the Dart side and of the app. It no longer builds the app for the desktop, which nobody starts: `app` does. | Anywhere, hosted CI included |
+| `regtest` | The wallet on a private chain, alone and behind a stand-in for Tor, with and without lost connections: the tests that are there only with the `regtest` feature, found by listing the tests with it and without it. Every other test has run in `offline`, in the build an app is made from. Starts a Monero daemon. | The owner's machine |
+| `library` | Not a check: builds the wallet library for Linux programs again where it is missing or was not built from the patches of this checkout, and does nothing otherwise. `accept.sh` runs it after taking the latest commits. | The owner's machine, or anywhere the library is built |
+| `app` | Not a check: the app for the desktop with its native parts, for stagenet where nothing is said. Nobody starts it any more; `accept.sh --app` builds it and starts it. | Where Flutter and the wallet library are |
+| `tor` | The tests that start the real Tor client, a connection to an onion service, and, on the main network with an empty wallet and no funds: a new wallet synchronising with one of the public nodes an app is built with, where such a wallet begins to scan, and every one of those nodes asked where it is and whether it agrees with the others, five at a time: it fails when fewer than half answer. A new wallet scanning the newest thousand blocks with one of those nodes and twelve others serving blocks besides it, which says how long each part took: the hash of every block from the wallet library's last checkpoint to where a new wallet begins, which the library reports as it reports blocks; the first answer of blocks, with which a node sends its pool of transactions that wait for a block; and the blocks after it, whose speed is that of a download. And the three sources of a price asked, through exit relays, what XMR costs: it fails when none names one. | The owner's machine |
 | `bridges` | Tor through obfs4 and Snowflake bridges, through obfs4 again on the same files after Snowflake, a bridge that does not exist, and a new, empty wallet on the main network synchronising through obfs4 bridges with one of the public nodes an app is built with. | The owner's machine |
 | `stagenet` | The command-line tool: a new wallet synchronises with a public stagenet node through Tor, and again through obfs4 bridges. Kept, and no part of a run: nothing is developed for stagenet any more. | The owner's machine |
+| `nodes` | Not a check: every candidate for the public nodes of the main network in `native/veil_core/tests/node-candidates.txt` (from monero.fail's list) and every public node the app has now, asked through Tor whether it is there, twenty at a time; then each that is, timed by a copy of one empty wallet that already has everything before the newest four or five hundred blocks, five at a time, each worker a process of its own with a Tor of its own (`VEIL_NODES_AT_ONCE` says how many): where its chain ends against the others asked at about the same time, how soon its first answer of blocks comes, which brings the node's pool of waiting transactions with it, and how fast the rest come, for a minute of blocks and three minutes in all at most. A worker that ends with a fault of memory prints its frames, and only the candidate it was timing is lost; the first run of this with workers in one process ended that way after twenty-seven minutes. Prints a table, fastest first, and the same as lines with tabs for putting runs side by side, for the owner to choose the public nodes from; fails only when no candidate takes a connection. The candidates timed together share the machine's line, and the log says how much of it they used. Under an hour, by reckoning. | The owner's machine |
+| `speed` | Not a check: what holds a download through Tor back. A copy of one empty wallet on the main network that has everything before the newest thousand blocks or so scans them eight times: with the sync node alone, with twelve helpers through one Tor, through two and through three, each Tor with a first relay of its own, and then the same the other way round, so that a node that has the blocks in memory by then favours no spread. The wallet reaches the nodes through a proxy of a few lines in front of the Tors' listeners, which hands each node to its Tor; every Tor is asked whether its nodes are there before each run. Each run says how many blocks came a second, what came through each Tor and from each node, and the processor time of the wallet's threads and of Tor's, with how busy the busiest of each was; then a summary by spread, against the sync node alone, and each Tor's first relay. If more Tors fetch clearly faster, what one Tor's connections share holds a download back; if not, and a thread of the wallet was busy most of a run, the wallet's own work; if neither, the line or the nodes. No funds; some ten to fifteen minutes, by reckoning; fails only when no run ends. | The owner's machine |
 | `leaks` | The Rust tests of `offline` once more, with every network call of theirs recorded: none may name an address outside the machine. Needs the wallet library and `strace`; Linux only. | Any Linux machine with the wallet library |
 | `leaks-chain` | The same for the tests of `regtest`. Starts a Monero daemon, whose own calls are left out. | The owner's machine |
 | `fuzz` | The tests on made-up input once more, each for a minute and from a seed of this run's own. Uses the wallet library when it has been built. | Any machine; not hosted CI |
+
+Tests are built with every dependency optimised and Veil's own crates
+as they were, with debug assertions (`native/Cargo.toml`,
+`[profile.dev.package."*"]`): unoptimised, the Tor client in the tests
+of the `tor` level had a speed limit of its own, which an app, whose
+core is an optimised build, does not have. The first build after the
+setting takes some minutes more.
+
+Every step in a log says how long it took, and the summary at its end
+how long each level did and the whole run.
 
 The two `leaks` levels check the rule that nothing reaches the network
 except through Tor, from outside the programs. In the tests Tor is a
@@ -210,8 +224,10 @@ For each acceptance run, on the branch being accepted:
 ```
 
 It does a whole run in one command, each step only when the one before
-it has passed: it takes the branch's latest commits, runs the checks as
-Linux programs, and names the logs to send. Without arguments the levels
+it has passed: it takes the branch's latest commits, builds the wallet
+library again if those commits changed its patches (`./check.sh
+library`), runs the checks as Linux programs, and names the logs to send
+and how long the run took. Without arguments the levels
 are `offline` and `regtest`; others are named as for `check.sh`
 (`./accept.sh offline regtest tor` before a release, `bridges` when
 something about bridges changed). `--no-pull` leaves the commits as they
@@ -223,8 +239,8 @@ Android for the main network ("For Android" below), not by this run.
 
 Two steps the run took every time while the app for the desktop was
 developed are taken only when asked for now: `--windows` runs the same checks as
-Windows programs afterwards (next section), and `--app` starts the app
-for Linux that the `offline` level has built.
+Windows programs afterwards (next section), and `--app` builds the app
+for Linux after the checks (`./check.sh app`) and starts it.
 
 ### On Windows itself
 
@@ -374,6 +390,9 @@ private chain.
 | The connection is lost in the middle of a synchronisation | The failure is reported; the balance is the last one that was complete; the wallet stays usable | `veil_core` against a fake node, in `offline`; on a private chain in `regtest` |
 | The device loses its network while the wallet is open | Tor says that it has lost its network once a connection it is asked for cannot get to the first relay, and the failure is reported as Tor's, not the nodes'. Nodes go on being asked for, through Tor, and the first connection that gets through ends it; nobody has to press anything. A send that no node took is reported as not sent. A loss that shows only as timeouts looks like nodes that do not answer | `veil_tor`: how each kind of failure is read, in `offline`. `veil_core` with the stand-in's network taken away, in `offline`; a confirmed send with it taken away, in `regtest`. With a real network: by hand on the owner's machine, once, in the app under WSL: Home said that Tor had lost its connection and, with the network back, that it was connected and synchronised, with nothing pressed. Not tried in the app for Windows |
 | The node stops answering for good | Another node continues the synchronisation and finds what the first did not deliver | `veil_core`: that the next node is asked, in `offline`; that it finishes, in `regtest` |
+| The node goes silent in the middle of an answer, with the connection still open | After forty seconds in which nothing came and nothing was scanned the connection is closed from this side and the next node continues; the wallet library alone would wait three and a half minutes. A node that only sends slowly is left alone | `veil_tor`: that a connection hung up on ends, in `offline`; `veil_core`: that the next node is asked and a slow one is not hung up on, against fake nodes, in `offline`. Not shown with a real node |
+| The first nodes of the list are down | Six at a time are asked at once whether they are there, the next six only when none of those is, and the wallet begins with the first that is, without waiting twenty seconds for each that is not | `veil_core`, in `offline`; on the main network the `nodes` level prints which node it would begin with and how soon |
+| A helper, a node that serves blocks besides the one synchronised with, is slow, silent, fails or sends other blocks | It is left, the next of the list takes its place, and what it was fetching is fetched by another; the wallet ends up as with the node synchronised with alone, its outputs spendable. Two helpers on another chain than the node synchronised with: that node is left and the next candidate synchronises, from the wallet's chain | Who fetches what, against made-up sources, in `offline` (`parallel_fetch_test.cpp`); which nodes are helpers, in `offline`; with real blocks, a helper on another chain, a payment spent, a short way of three hundred blocks shared with helpers too, and a sync node on another chain, in `regtest`. Not with a real network |
 | The connection is lost while a transaction is handed to the node | The send is reported as neither done nor failed, and no other send is built; the next synchronisation finds it among the node's waiting transactions and shows it as sent; the payee is paid once | `veil_core`, in `regtest` |
 | The app is closed, or killed, while the outcome of a send is unknown | The next session knows of the same send, still builds no other, and settles it as the first would have. The record is on disk as soon as the send has ended that way, not only when the app is closed | `veil_core`: that a record in the wallet is taken up, in `offline`; that a session writes it at once (a copy of the data file taken while the session is still open has it) and the next one reads it, in `regtest` |
 | The wallet cannot be written to disk | The state says so until a save works again; closing reports it | `veil_core`, in `offline`: something is put in the way of the file the library writes |
@@ -383,6 +402,8 @@ private chain.
 | A transaction is cut off on its way to a node that had answered | It is reported the same way, as unknown; a synchronisation that does not show it settles it without calling it failed, and a new send goes out once | `veil_core`, in `regtest` |
 | The node a transaction would go to is down | It is asked first whether it is there and given nothing; the transaction goes to the next node that answers, the node synchronised with if no other does. If none answers, the send fails as not sent | `veil_core`: which node would be asked and chosen, against fake nodes in `offline`; a payment that goes out that way, in `regtest` |
 | Payments went to addresses far apart | A wallet restored from the phrase finds all of them and continues after the last | `veil_wallet/tests/regtest.rs`, in `regtest` |
+| A wallet is restored on a device | Its balance is whole and its journal begins with the restore: no payment from before it is listed, one after it is; where the journal begins is kept in the wallet across sessions | Which payments are listed, without the library, and the note kept against fake nodes, in `offline` (`the_journal_of_a_restored_wallet_begins_with_its_restore`, `a_restored_wallet_keeps_where_its_journal_begins`); with a payment before the restore and one after it, at the end of `a_long_scan_is_saved_on_the_way_gives_way_and_misses_nothing`, in `regtest` |
+| The app is taken off the list of recent apps while a wallet is open | The wallet is closed in order before the process ends, which saves what a synchronisation under way had scanned; if that takes more than half a minute, the process ends all the same and the wallet is as below | `veil_core`: a session closed from outside it through the call the app's Kotlin side makes, let go and opened again as it was left, in `offline` (`a_session_is_closed_in_order_from_outside_it`). The Kotlin side was tried on the owner's phone: the progress of a synchronisation was kept |
 | The app is killed, or the wallet locked, in the middle of a long scan | What was scanned up to the last save is on disk, at most minutes old; locking does not wait for the scan; the next session scans the rest and misses nothing | `veil_core`: that a command and closing stop a synchronisation and that it goes on afterwards, against fake nodes in `offline`; with blocks and a payment over a slowed line, in `regtest` |
 
 Connections are lost on purpose by `veil_tor`'s stand-in for Tor, which
@@ -395,6 +416,10 @@ A scan that is stopped in the middle with blocks behind it needs real
 blocks, so that part runs only on a private chain. Its timing rests on an
 estimate of how large a thousand blocks of such a chain are; if a run
 shows the estimate wrong, the line's speed in the test is what to change.
+A node is asked for a hundred blocks at a time, and the wallet keeps every
+answer it has scanned, also when the connection is lost in the next one;
+a test that has a payment found or not found before a cut places the
+payment where the cut cannot come before it.
 
 Not covered: a power cut. The wallet library replaces the data file by
 writing a new one and renaming it, which a killed process cannot break,

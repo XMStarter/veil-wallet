@@ -258,7 +258,9 @@ patches=("$here"/patches/monero/*.patch "$here"/patches/monero_c/*.patch)
 if [ -n "$android" ]; then
   patches+=("$here"/patches/android/bc-ur/*.patch)
 fi
-patch_set="$(cat "${patches[@]}" "$here/built-how.txt" | sha256sum | cut -d' ' -f1)"
+# Veil's own source files, which the patches use (src/), are part of the
+# set: they are copied in beside the code that includes them.
+patch_set="$(cat "${patches[@]}" "$here"/src/* "$here/built-how.txt" | sha256sum | cut -d' ' -f1)"
 if [ "$(cat .veil-patched 2>/dev/null)" != "$patch_set" ]; then
   if [ -f .veil-patched ]; then
     echo "Veil's patches changed; applying them again"
@@ -274,6 +276,7 @@ if [ "$(cat .veil-patched 2>/dev/null)" != "$patch_set" ]; then
   for patch in "$here"/patches/monero_c/*.patch; do
     git apply --whitespace=nowarn "$patch"
   done
+  cp "$here"/src/* monero/src/wallet/
   if [ -n "$android" ]; then
     for patch in "$here"/patches/android/bc-ur/*.patch; do
       git -C monero/external/bc-ur apply --whitespace=nowarn "$patch"

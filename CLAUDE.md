@@ -70,6 +70,12 @@ that cannot lose the user's funds.
   programs or for anything on stagenet.
   Ask for that run at the end of a step, not after every commit.
 - Run the tests before committing and report failures as they are.
+- A package for trying on the phone, "Veil preview"
+  (`VEIL_NETWORK=mainnet ./check.sh --android app`), may be built and
+  sent without asking first: the owner said so on 2 December 2026, in
+  place of the earlier rule that no app is built before the owner
+  approves it. A release package and its signature still follow
+  `docs/development.md`, "Making a release".
 - When behaviour changes, update the documents in `docs/` in the same change.
 - The project is licensed under MIT. Keep [DISCLAIMER.md](DISCLAIMER.md)
   linked from the README.
@@ -87,7 +93,11 @@ that cannot lose the user's funds.
     through the listeners, is the question for the price of XMR
     (`outside.rs`): three hosts and their requests written there, TLS
     checked against a compiled-in list of authorities, and nothing asked
-    unless `PriceAsker::ask` is called.
+    unless `PriceAsker::ask` is called. For the core it also counts what
+    comes back through the sync listener and can close that listener's
+    connections (`Flow`), and asks several onion services at once
+    whether they are there, by a connection closed again with nothing
+    sent (`ask_whether_there`).
   - `veil_wallet`: wallet operations over the Monero wallet library. Its
     README lists library behaviours the crate guards against; read it
     before changing `wallet.rs`.
@@ -103,7 +113,17 @@ that cannot lose the user's funds.
     own while a session has prices on, reads each source's answer for
     its one field, and puts the price into the state (`usd_price`); its
     tests need no wallet library and stand a few lines of test code on
-    loopback in each source's place.
+    loopback in each source's place. A synchronisation: the session
+    asks six nodes at a time whether they are there before the first one
+    and after one that failed (`Core::first_to_answer`), leaves a node
+    that has said nothing for forty seconds (`SILENT_FOR`, `refresh_watched`), saves every ten minutes
+    of a scan, and goes on after a stop without pointing the wallet at
+    its node anew. While it has some hundred blocks or more to go,
+    twelve other nodes of the list (one with bridges) serve blocks
+    besides the sync node, held to its blocks by the wallet library
+    (`HELPERS_AT_ONCE`, `Nodes::with_helpers`,
+    `veil_wallet::Wallet::set_helpers`), and are asked whether they are
+    there as soon as the sync node has said so (`HELPERS_FROM_BLOCKS`).
   - `veil_cli`: `veil`, the command-line wallet on stagenet. Stagenet
     only; do not add another network to it. Nothing is developed for
     stagenet any more, so nothing is tried with it: it is kept, compiled
@@ -120,7 +140,12 @@ that cannot lose the user's funds.
     built in; when the way it builds changes, say so in `built-how.txt`,
     and every work folder is built again from nothing. `--android` builds it
     for Android on 64-bit ARM from a source tree of its own, with a patch
-    only that build has (`patches/android`); the README says why.
+    only that build has (`patches/android`); the README says why. `src/`
+    holds a file of Veil's own that a patch uses, which `build.sh` copies
+    in and counts with the patches: `veil_parallel_fetch.h`, which decides
+    which node fetches which blocks and knows nothing of Monero. Its
+    tests, `tests/parallel_fetch_test.cpp`, are plain C++ and run in the
+    `offline` level, once with ThreadSanitizer.
   - `transports`: pinned build script for the transport program the app
     for Android brings along for bridges (the Tor Project's lyrebird,
     for obfs4, Snowflake and WebTunnel), and why it is built the way it
@@ -145,8 +170,17 @@ that cannot lose the user's funds.
     tests of the first two with every network call recorded, and `fuzz`,
     which runs the tests on made-up input for a minute each from a seed
     of the run's own) with a log;
-    `setup` prepares a machine;
-    `daemons` is a diagnosis of the test daemon, not a check. `stagenet`
+    `setup` prepares a machine, and `library` builds the wallet library
+    again only where it is not built from the patches of the checkout;
+    `regtest` runs only the tests that the `regtest` feature brings,
+    since `offline` has run the others; `offline` no longer builds the
+    app for the desktop, which `app` does; every step in a log says how
+    long it took;
+    `daemons` is a diagnosis of the test daemon, not a check, and so is
+    `nodes`, which measures candidates for the public nodes through Tor
+    (`veil_core/tests/node-candidates.txt`), and `speed`, which says what
+    holds a download through Tor back (`what_holds_a_download_back`).
+    `stagenet`
     runs the command-line tool's two tests on stagenet; it is kept and
     no part of a run. With
     `--windows` in front, the levels are built for Windows on Linux and run
@@ -181,11 +215,13 @@ that cannot lose the user's funds.
     machine's folders out of it; build the core for an app no other way.
     `docs/development.md`, "The same build twice".
   - `accept.sh`: the owner's acceptance run in one command, step after
-    step: the latest commits, `check.sh` as Linux programs, the logs to
-    send. `--windows` adds the checks as Windows programs and `--app`
-    the app for Linux, both kept and no part of a run. It starts a
-    daemon, so it is not for a cloud session, where only `--no-pull
-    offline` may be tried.
+    step: the latest commits, the wallet library built again if they
+    changed its patches (`check.sh library`), `check.sh` as Linux
+    programs, the logs to send and how long it took. `--windows` adds
+    the checks as Windows programs and `--app` builds and starts the app
+    for Linux, both kept and no part of a run. It starts a daemon, so it
+    is not for a cloud session, where only `--no-pull offline` may be
+    tried.
   - `windows-app.sh`: kept, and of no use while the app for the desktop
     is not developed; hosted CI no longer builds the file it takes. For the owner's machine, inside WSL. Takes the app
     hosted CI built for Windows (`veil-windows.zip`, downloaded from the
@@ -205,7 +241,10 @@ that cannot lose the user's funds.
   a phrase, Share, a code read with the camera, the clipboard emptied,
   the app kept running while a wallet is open, which is
   `WalletService`, and the password kept by Android for a fingerprint or
-  a face, which is `Biometrics`).
+  a face, which is `Biometrics`). When the screen is gone with a wallet
+  open, the Kotlin side has the core close the wallet in order before
+  the process ends (`Core`, the one call it makes into the core, the
+  core's `veil_end_every_session` through JNI).
   So
   far the way to an open wallet (create, recovery phrase, restore, unlock),
   Home, the journal of every payment that Home leads to, the screen of
@@ -1872,8 +1911,132 @@ few lines on loopback in each source's place and need no wallet
 library: the order, a source passed over, nobody asked while prices are
 off or Tor is not ready, a price that is not renewed taken back, and
 both readers on made-up input.
-After that, by the owner's word of the same day, the journal, on a
-branch of its own (`claude/happy-noether-acsop3`). The wallet's page
+Those three were merged on the owner's word, each after hosted CI had
+passed on it: `main` is `b572f5f`. In a cloud session the offline level
+passed on that tree with the wallet library built there, which was once
+more the same file as on the owner's machine (`2815398e3e401946`), and
+with Flutter; `./check.sh --android offline` passed; and "Veil preview"
+was built from it and sent. The owner's run and the phone were asked
+for after the merge, by the owner's word; nothing of them has been
+reported but one thing from the phone: Home said "Synchronising" for a
+long time and no number of blocks appeared. How long, whether the
+wallet was new or restored, and whether prices were on was not said.
+Read in the code: Home says "Synchronising" and no number while a
+synchronisation is under way and nothing of it has been scanned, and
+the first report of progress came with the first blocks. On the main
+network the first batch of blocks is tens of megabytes by a rough
+reckoning, not measured, and over Tor that is minutes; on stagenet and
+on a private chain it is nothing, which is why it was never seen. So
+the reading is that nothing hung, and it is not shown: nothing in the
+three merged changes was found that holds a synchronisation up, the
+price being asked on a thread of its own, and that is from reading
+only. What is changed for it, on the session's branch, restarted from
+`main`: the wallet says where it stands as soon as the node has said
+where the chain ends (`Wallet::refresh_told`, `Core::
+continue_sync_told`), the state carries it (`sync_ahead`), and Home
+says three steps apart: "connecting to a node" until one has answered,
+"so many blocks left" from then on, before the first blocks have come,
+and "synchronising" when it is level. What a report of progress means
+is left as it was: blocks of this synchronisation were scanned. With
+the wallet library and a fake node the new test passes
+(`how_far_there_is_to_go_is_said_before_the_first_blocks_have_come`).
+Not run: the tests on a private chain, which a cloud session does not
+run.
+The owner then sent the log of a run made before that change, on
+`main` at `b572f5f`: the `offline`, `regtest`, `tor` and `bridges`
+levels passed as Linux programs, which is the owner's run for the three
+merged changes as far as the machine goes. What it showed that was not
+known. The price of XMR through the real Tor: all three sources named
+one at the first try, Kraken 417.05 dollars in five seconds, CoinGecko
+421.54 in two, Hyperliquid 418.295 in three, so neither of the two
+behind Cloudflare turned that exit relay away, once. The new test of
+the `bridges` level: Tor was ready through the four obfs4 lines in 12
+seconds, the node of plowsof could not be reached within twenty, the
+node of Rucknium said its height 21 seconds later, and the empty wallet
+was level 44 seconds after that, 99 seconds after Tor had started. The
+other test of that level on the same files: obfs4 ready in 30 seconds,
+Snowflake ready in 3 and answered at its second try after 16, obfs4
+again ready in 4. At the `tor` level a new wallet's first node, again
+plowsof, could not be reached within twenty seconds and the wallet went
+on to Rucknium; its last ten blocks took 34 seconds; a wallet made that
+day begins 21,535 blocks before the end of the chain; and four of the
+five public nodes answered, all at one height, SupportXMR not within
+twenty seconds. On a private chain all 75 tests of `veil_core` passed,
+the long scan among them, and the session's test of a price with the
+wallet library. The steps that have a build with a test-only feature
+refused ran after the app for Linux was built: all three refused. The
+licence texts were held against the source there, the wallet library's
+sixteen parts included. Not in that log, and still asked for: the phone.
+The run on the branch with the change to what a synchronisation says
+came next: on commit `9016c0d` the `offline` and `regtest` levels
+passed as Linux programs. Both new tests passed, the one of the session
+and the one of the C interface, at both levels, and so did all 77 tests
+of `veil_core` on a private chain, the long scan among them. The
+offline tests of `veil_core` took 90 seconds there where they took 62
+in the run before, and 88 where they took 65 in a cloud session; the
+new test of the session takes 20 seconds by itself, and why the whole
+takes that much longer was not looked into. With that the change has
+passed the owner's run on the machine; the phone has not said which of
+the three lines it shows. From the phone the owner reported one more
+thing: after the button is pressed where a password was typed, to open
+the wallet or to switch the fingerprint on, the app waits twenty
+seconds or more while a synchronisation is under way; without one it
+was not looked at. Read in the code, not measured: a command that needs
+the session's thread waits for the batch of blocks the library is
+downloading, up to a thousand blocks in one request on the main
+network, since a stop is honoured only between batches. The owner asked
+for proposals only, for that and for a faster synchronisation, and then
+chose among them: what needs no change to the wallet library. Read in
+the library for it, at the pinned commit: a stop is honoured only when
+the batch being downloaded has arrived, and that batch is then dropped
+unread (`wallet2::refresh`), so each stop costs a batch; the session
+stopped every two minutes to save, and after each stop pointed the
+wallet at its node anew, which made the library connect again, twice,
+and ask everything a synchronisation begins with over again. A node
+that says nothing more is waited for for three and a half minutes
+(`rpc_timeout`), a node that does not take a connection for twenty
+seconds, and the nodes were tried one after the other. None of that
+was measured on the phone. What is changed, on commit `b79bbba`: the
+session saves every ten minutes of a scan; a synchronisation continued
+within half a minute keeps its connection; the sync listener counts
+what comes back and can close its connections (`veil_tor::Flow`), and
+the core closes them when nothing has come for forty seconds and
+nothing was scanned either, so that the next node takes over; before
+the first synchronisation of a session and after one that failed, all
+nodes are asked at once whether they are there, by a connection through
+Tor closed again with nothing sent, and the list begins with the first
+in it that is (`Core::first_to_answer`); and the node that carried the
+last synchronisation is kept in the wallet as a note and is the first
+of the next session. All five public nodes therefore see a connection
+when a wallet is opened, where only those tried in turn did; the
+concept and the audit document say so. Not done, by the owner's choice:
+a new wallet beginning two days back and not a month, and smaller
+batches, which needs a patch to the library and is what would shorten
+the wait after a password. Offline tests against fake nodes hold each
+change, and the one of the kept connection fails without it. One older
+test, `a_send_asked_for_during_a_synchronisation_waits_for_its_end`,
+had passed only because pointing anew took long enough for its next
+command to arrive first; it now says what it is about, that a send
+fails in the same change of the state as the synchronisation it waited
+for. In a cloud session the `offline` level passed with the wallet
+library and Flutter, 81 tests of `veil_core` in 97 seconds, and
+`./check.sh --android offline` passed. Not run: anything on a private
+chain, where the scenario has a new end (a new session begins with the
+node on record) that compiles and nothing more, and where the long scan
+is stopped again and again and now goes on each time without pointing
+anew; and the `tor` level, which has a new test,
+`how_fast_each_public_node_serves_blocks`: each public node timed over
+the same six hundred blocks on a Tor of its own, and all of them asked
+at once first. It prints numbers and fails only when no node serves;
+whether a node should be chosen by its speed waits for them. "Veil
+preview" was built from `b79bbba` for the phone
+(`e8597f0428826b6e`), the first package built with the step that has a
+build with a test-only feature refused: all three were. It has not
+been on a phone. What forty seconds of silence and the asking at once
+do with real nodes is not known until the phone or the `tor` level
+shows it.
+The same day, by the owner's word and in another session, the journal,
+on a branch of its own (`claude/happy-noether-acsop3`). The wallet's page
 listed the latest twenty payments and nothing led to the ones before
 them. The owner was shown the screens as pictures first and decided:
 Home shows the latest five, and a line under them, there only where the
@@ -1935,6 +2098,804 @@ level in a cloud session went as before: every step passed, the app's
 216 tests among them, but the app's build for Linux, for want of GTK.
 The owner said that no app is to be built before the owner approves it,
 so none was, and neither step has been on a phone.
+Hosted CI passed on that pull request, 34, and it was merged on the
+owner's word: `main` is `b4c78e3`. The session of the faster
+synchronisation learned of it from the other session's hand-over only
+after it had built "Veil preview" from `b79bbba` and told the owner,
+wrongly, that the package had the journal in it: its branch stood on
+the `main` before. `main` was then merged into that branch, with
+conflicts in three documents and none in code, both sides kept. On the
+merge, `969556f`, the `offline` level passed in a cloud session with
+the wallet library and Flutter, the app's 216 tests and its build for
+Linux among them, `./check.sh --android offline` passed, and "Veil
+preview" was built again, by the owner's approval of a build for
+trying (`10bb2a9cf935ae65`): the first package with the journal, the
+screen of one payment, the three steps a synchronisation says, and the
+changes for a faster synchronisation together. The package of
+`b79bbba` is to be left aside. Nothing of `969556f` has been on a
+phone, on a private chain or at the `tor` level.
+Three things were then changed on the owner's word, with no package
+built, which the owner said to leave. The node a wallet synchronised
+with is no longer kept from one session to the next. The session had
+told the owner that the list of nodes is tried as written, so that its
+first node cost every opening twenty seconds when it was down; that is
+so for the tests of the `tor` level only. The app puts the list in a
+random order each time (`candidates`), which the concept said and the
+session's change had taken out of it. Kept across sessions, one
+operator would have seen a wallet session after session, and with all
+nodes asked at once there was little time left to save by it. A wallet
+that was opened with the package of `969556f` has the note
+`veil.sync_node` in its data file; nothing reads it any more. The
+notice on the screen of one payment now says first that looking at a
+payment in the wallet tells nobody anything about it, and then that a
+block explorer learns which transaction the user is interested in only
+if the user copies the identifier there; the owner found the first
+wording unclear. And the owner said that fees are not to be recorded as
+entries of their own, and did not say what was seen. Nothing in the
+app lists a fee as an entry. What the session found that fits: the
+wallet library reports a transaction that paid nobody but the wallet
+itself as having gone out with an amount of nothing wherever the wallet
+that looks at it did not make it, after a restore or with the same
+wallet in another app (`transaction_history.cpp`: what went in, less
+the change, less the fee), and such an entry stood in the lists as
+"Sent 0.00" with nothing to it but its fee. Home and the journal leave
+those out now (`paymentsListed` in `app/lib/widgets/activity_row.dart`),
+and the journal counts what it lists. The fee still comes off the
+balance, and no entry accounts for it. That this is what the owner
+meant is the session's reading and waits for the owner's word; the
+line "Network fee" on the screen of one payment is left as it was. In a
+cloud session the `offline` level passed on these changes, 80 tests of
+`veil_core` and 217 of the app, and `./check.sh --android offline`
+passed. Not run: anything on a private chain or at the `tor` level, and
+no package was built.
+On 1 December 2026 the owner confirmed that reading of the fees, chose
+a week for where a new wallet begins, and said no, for now, to choosing
+a node or a Tor circuit by speed, to smaller batches and to
+synchronising a locked wallet (`docs/concept.md`, "A new wallet begins
+a week back"). The library starts a new wallet a month before where it
+reckons from the date that the chain ends and writes that into the keys
+file once; on the main network `Wallet::create` now moves it a week
+back and has the library write the keys file again under the same
+password, as a new password does, keeping the month if that fails.
+Restoring and stagenet are as they were. The offline test of the start
+height holds that the new wallet begins twenty-three days, plus the age
+of the date inside its phrase, after a restore from that phrase, to
+within a day, and keeps that on disk; without the week it fails (21,716
+blocks apart where 38,275 were expected). The `tor` level fails when a
+wallet made that day begins more than two weeks back. In a cloud session
+the `offline` level passed with the wallet library, which came out the
+same file as before (`2815398e3e401946`); without Flutter, so the app's
+steps did not run, and the app did not change. "Veil preview" was built
+from that commit by the owner's word, twice, the second time from a
+clean build of the app; the two packages hold the same files byte for
+byte but for the signature (`7693bd5e9f17bf72`, `5ebd2c69a7f5432d`).
+On that commit, `0475259`, the owner's run passed at the `offline`,
+`regtest` and `tor` levels as Linux programs: 84 tests of `veil_core` on
+a private chain, the new end of the scenario among them, and the week
+on the main network: a wallet made that day begins 4,964 blocks before
+the chain's end, a little under seven days. The new test of the nodes'
+speed, each over the same 600 blocks with the wallet scanning them,
+which is 32.6 MB of blocks as the library asks for them (about 54 kB a
+block, so a week is about 270 MB): HashVault 648 kB/s, the node
+beginning `xmrnodei` 240, SupportXMR 38; plowsof and Rucknium could not
+be reached then, plowsof answering in other tests of the same run
+minutes before and after. Asked all at once on a Tor that had just
+started, none of the five said it was there within twenty seconds,
+where one by one, on another Tor of the same run, plowsof answered in
+six; so the asking at once of `b79bbba` did nothing for that start, and
+why was not looked into. CoinGecko answered once with 429 and then with
+a price. The phone has not said anything of this commit yet.
+The owner then put the parallel download from several nodes off and
+asked for a larger pool of public nodes first. The way to it: the owner
+chooses from measurements. `./check.sh nodes`, a diagnosis like
+`daemons` and no check, runs `candidate_nodes_are_measured` in
+`veil_core/tests/network.rs`, which the `tor` level leaves out: every
+candidate in `veil_core/tests/node-candidates.txt` and every public node
+the app has now is asked through Tor whether it is there (ten at a time,
+three rounds, those that said nothing asked again), where its chain ends
+against those asked within three minutes of it, and, where it agrees,
+how fast it serves the newest hundred blocks to a new empty wallet on a
+Tor that keeps its directory between them; a table follows, fastest
+first. The candidates are the 129 onion services of the main network in
+monero.fail's `nodes.json`, downloaded on 1 December 2026 by this
+session, which has no status, height or operator for any of them;
+several names are plainly of one operator, and two of the app's five,
+Rucknium and HashVault, are not in it. An offline test reads the list.
+In a cloud session the `offline` level passed, the app's build for
+Linux included once GTK was installed there. Not run: the diagnosis,
+which needs Tor. Nothing of the app's list has changed; once the owner
+has chosen, the list grows, and a session is then to ask a random few
+of it and not all, since every node asked sees a wallet being opened.
+The owner ran `./check.sh nodes` on commit `a4e1d08`; it took two hours
+eleven minutes. Of 131 candidates 128 took a connection (124 in the
+first round, ten at a time on a Tor ready after ten seconds, so asking
+several at once on a fresh Tor worked there), 123 said where their
+chain ends, every one of them within a block of the others, and 112
+served the newest hundred blocks, at 84 to 758 kB/s, half of them 323
+or more, 63 at 300 or more. Each was measured once, one after the
+other over two hours, so a difference of less than about twice between
+two nodes says little: earlier measurements of one node varied up to
+three times. Eleven answered where their chain ends and could not be
+reached when asked again later. Of the app's five, HashVault was the
+fastest of all (758), the node beginning `xmrnodei` served at 311 and
+plowsof's at 242, a sibling of plowsof's (`plowsofe6`) at 724;
+Rucknium and SupportXMR took no connection in any round. Nothing tells
+who runs a node whose name is no word, and several names are plainly
+of one operator (four `doggett`, three of plowsof, two `ravfxmr`, one
+host on three ports).
+The owner then chose from that table: the twenty fastest of one group
+each, HashVault and plowsof (`plowsofe6`) among them, and Rucknium,
+SupportXMR and the node beginning `xmrnodei` taken off
+(`docs/concept.md`, "Decided after the first release"). One host was
+measured on three ports and the fastest was port 80; the list has it on
+18089, which also answered and served, because `no_node_is_on_both_networks`
+holds every node of the main network to its ports. `Core::first_to_answer`
+now asks six at a time (`ASK_AT_ONCE`) in the order of the list, which
+is new each session, and the next six only when none of those said yes;
+an offline test shows which are asked and which never are. The `tor`
+level asks all twenty where their chain ends and fails when fewer than
+half answer; the timing of each public node over six hundred blocks,
+which would take an hour with twenty, moved from the `tor` level to the
+end of the `nodes` level. In a cloud session the `offline` level and
+`./check.sh --android offline` passed. Not run: anything with Tor, so
+neither the new list in a wallet nor the asking six at a time with real
+nodes. "Veil preview" was then built from that commit, `091999a`, by the
+owner's word (`c00b83c5adf9da88`): the first package with the twenty
+nodes and the week, its native parts the same files as in the package
+of `0475259`. It has not been on a phone.
+On that commit, `091999a`, the owner's run passed at the `offline`,
+`regtest` and `tor` levels as Linux programs, 85 tests of `veil_core` on
+a private chain among them. At the `tor` level nineteen of the twenty
+nodes said where their chain ends, all within two blocks of each other,
+in three to ten seconds each; the node beginning `6ojekl3u` could not be
+reached within twenty. A wallet made that day begins 4,924 blocks before
+the chain's end, and its last ten blocks came from HashVault in 32
+seconds. The level took four minutes where it took twenty-two with the
+timing of each node in it.
+After that, by the owner's word, blocks a hundred at a time, where on
+1 December smaller batches had been put off (`docs/concept.md`). A
+node sends up to a thousand blocks in one answer unless the request says
+fewer, a synchronisation is stopped only between two answers, and the
+answer on its way is thrown away; so a command or the saving every ten
+minutes waited for minutes of download over Tor and lost it. A new pair
+of patches, `monero/0006` and `monero_c/0003`, sets `max_block_count` in
+the library's request for blocks, which the node's request already had
+and the library left at nothing, and exports a call for it
+(`MONERO_Wallet_setMaxBlockCount`; the bindings were generated again
+with bindgen 0.73.2, one function more). `veil_wallet` asks for a
+hundred (`BLOCKS_IN_ONE_ANSWER`) for every wallet it opens. The fake
+node now keeps the body of each request for blocks, and
+`a_node_is_asked_for_a_hundred_blocks_at_a_time` reads the number in
+it: a hundred with the change, and no such field at all without it,
+which fails. A node too old to know the field sends what it always did.
+What it costs, a round trip through Tor for every hundred blocks, was
+reckoned and not measured. The library for Linux was built again in a
+cloud session with the patch (`0d2f6f6e4ab1cdc7`); the owner has to run
+`./check.sh setup` once. At the time of the commit the `offline` level
+with that library had passed its format, lint and every Rust test, and
+the app's steps and the library for Android were still running. Both
+ended well: the `offline` level passed whole, the library for Android
+was built again with the patch (`2fab3e11ea1bd5b5`, the new call
+exported), `./check.sh --android offline` passed, and "Veil preview"
+was built from `8025e74` by the owner's word (`b3ee280672fb10c9`). It
+has not been on a phone, and nothing of the change has run with a real
+node.
+The owner then ran `./check.sh setup` and `./accept.sh offline regtest
+tor` on that commit, `d912c2a`. The `offline` level passed, 82 tests of
+`veil_core` and 217 of the app among them, with the library with the
+hundred blocks built on the owner's machine. The `tor` level passed:
+all twenty public nodes said where their chain ends, all at one height;
+a wallet made that day begins 4,923 blocks before it; its first node,
+HashVault, could not be reached within twenty seconds, and plowsof's
+(`plowsofe6`) carried its last ten blocks in 43 seconds; all three
+sources named a price, about 384 dollars. The `regtest` level failed in
+two tests of `veil_core`, both for what the tests took for granted
+about answers of a thousand blocks. In
+`lost_connections_lose_no_funds_and_hide_no_send` the balance after a
+cut in the middle of a download was 8 where 5 was expected: the second
+payment stood at the start of the download, and its hundred blocks had
+come and been scanned before the cut, where a thousand had not. What was
+found was real, and the test held that nothing would be. The payment now
+stands at the end of a long run of blocks. In
+`a_long_scan_is_saved_on_the_way_gives_way_and_misses_nothing` the copy
+of the data file taken on the way had 397 blocks where at least 500
+were asked for, a number made for answers of a thousand; it now asks
+for one answer's worth, a hundred. Both compile and have not run.
+After that, by the owner's word of the same day, blocks from several
+nodes at once, without the measurement of how much several connections
+through one Tor carry, which the owner said was not needed, and without
+checking samples of the helpers' answers against the sync node, which
+was offered and put off (`docs/concept.md`, "Blocks from several nodes
+at once", for what was decided). Three other nodes of the list, one with
+bridges, serve blocks besides the sync node while a synchronisation has
+a long way to go, each on its own connection through the sync listener.
+The wallet library does it, in a new pair of patches, `monero/0007` and
+`monero_c/0004` (`MONERO_Wallet_setHelperDaemons`; the bindings
+generated again, one function more), with a file of Veil's own,
+`native/wallet_lib/src/veil_parallel_fetch.h`. That file decides who
+fetches which hundred blocks: each source takes the next nobody has as
+soon as it is done, two per source at most ahead of the wallet, an
+answer twice as late as usual is fetched once more by a source with
+nothing else to do, and a helper that is under a third of the others'
+median speed after two answers, silent for forty seconds, or wrong is
+left for the next of the list, at most six more for one sync node.
+`wallet2` says what is checked: every block a helper sends has to be the
+one of the sync node's list of hashes (asked once with `gethashes.bin`),
+the numbers of its outputs have to go on from those before it, the sync
+node's first answer is the start and its last twenty blocks are its
+own; the bodies of transactions are not checked from anybody. Two
+helpers on another chain than the sync node's, at whatever heights,
+make the refresh fail with a message the crate reads as
+`Error::NodeDisagrees`, a fault of the node's, so `veil_core` goes on to
+the next candidate. Writing the tests showed two things in the plan as
+first written: two helpers on another chain had to agree on a height,
+which two that fetch different blocks never do; and the wallet could
+take two hundred blocks of a sync node on another chain before a helper
+had spoken, where the library undoes a hundred. Now the sync node's own
+blocks are held back until a helper has found its chain to be theirs,
+for a minute at most. In `veil_core` the helpers are the candidates
+after the sync and broadcast nodes (`Nodes::with_helpers`, nine at
+most), and a payment goes through them only after every other
+candidate. Tested in a cloud session: the C++ file on its own against
+made-up sources, 218 checks, under ThreadSanitizer and on one processor
+five times each; the patches applied from nothing and built, the
+library `7901a1cc9384c84c`; the offline tests of which nodes are
+helpers and of what the wallet accepts as one. Written and not run: two
+tests on a private chain, `helpers_share_a_long_download_and_one_on_
+another_chain_is_left`, which also spends what the helpers' blocks
+brought, and `a_sync_node_on_another_chain_is_left_when_two_helpers_say_
+so`, each with a second daemon whose chain is another; and one at the
+`tor` level, `helpers_serve_a_thousand_blocks_through_tor`, which says
+how fast that was and fails only when no synchronisation ends. Nothing
+of it has run with a real block, through Tor, or on a phone, and how
+much faster it is has not been measured. In a cloud session the
+`offline` level passed with the library built from the new patches,
+without Flutter. The owner has to run `./check.sh
+setup` again. The phone's answers about `8025e74` are still to come.
+"Veil preview" was then built from `ab4abf0` by the owner's word
+(`1857e4d67abf915c`), the first package with helpers. For it the wallet
+library for Android was built with the new patches by the compiler of
+2018 that Monero's dependency build brings (`f596812ac7c27ec5`, the new
+call exported, as it is from the copy in the package, which Gradle
+strips), the transport program came out the same file as before
+(`d86de391d03a7d16`), and `./check.sh --android offline` passed, all
+three builds with a test-only feature refused. It has not been on a
+phone.
+After that, by the owner's word, a faster acceptance run, on a branch of
+its own on top of that one (`claude/nifty-gates-67dw1w`), as proposed:
+no check is dropped, the run only stops doing what it did twice or for
+nobody. Every step in a log now says how long it took, and the summary
+how long each level and the whole run did, since nothing showed that
+before. The `offline` level no longer builds the app for the desktop,
+with the optimised build of the core for Linux that went with it: the
+desktop is not developed and nobody starts that app, and the check that
+a release refuses the test-only features runs with every build of the
+core for Android (`--android offline`, in hosted CI on every pull
+request). `./check.sh app` builds it, and `accept.sh --app` asks for
+that. The `regtest` level runs only the tests that the `regtest`
+feature brings, found by listing veil_core's tests with the feature and
+without (six now), and veil_wallet's file for a private chain (two);
+before, it ran every test of the two crates once more, about a hundred
+and thirty, in a build with the feature that no app is ever made from.
+And `accept.sh` builds the wallet library again, right after taking the
+latest commits, where they changed its patches (`./check.sh library`,
+which does nothing where the library is current). The run that showed
+the need: the owner ran `./check.sh setup` on `d912c2a`, before taking
+the commits with the helpers, and `accept.sh` then took them, so
+`regtest` and `tor` refused for a library built from the patches
+before; the `offline` level of that run passed, the test of the
+helpers' scheduler among them, under ThreadSanitizer too, and without
+the tests that need the library. Tried in a cloud session: the lists of
+tests with and without the feature, which give exactly the eight tests
+on a private chain, the `library` level and its refusals, and
+`accept.sh` against a stand-in for `check.sh`. How much time it saves
+the next run's log says.
+The owner then ran `./accept.sh offline regtest tor` on the branch with
+the faster run on top (`9257e83`), the library built from the helpers'
+patches. `offline` passed, the helpers' scheduler among it. At the
+`regtest` level the sync node on another chain was left as it should
+be (`a_sync_node_on_another_chain_is_left_when_two_helpers_say_so`
+passed), and two tests failed. `a_long_scan_is_saved_..._misses_nothing`
+had a second threshold made for answers of a thousand blocks, the wallet
+closed in the middle of its scan with 397 blocks where 500 were asked
+for, which the fix before had missed; it asks for one answer's worth now.
+`helpers_share_a_long_download_and_one_on_another_chain_is_left`
+synchronised and found every payment, but of the helpers only one had
+been asked, and the sync node's own second connection not at all. The
+cause, read in the library: a client of it set up for TLS first makes a
+key of its own, RSA of 4096 bits, which takes from a fraction of a
+second to seconds; on a busy machine with answers of loopback speed the
+helper that had its key first fetched every hundred blocks before the
+others had begun. On a phone that wait would be longer. The helpers'
+connections now carry no TLS, which inside an onion connection adds
+nothing, and the test lets the stand-in pass sixteen kilobytes a second
+on each connection, so that each source has work, and checks that the
+sync node had a second connection. The library does the same for the
+sync node's own connection each time the wallet is pointed at a node
+(every `MONERO_Wallet_init`), although Veil asks for no TLS: it leaves
+that unread (`WalletImpl::doInit`). That is reported to the owner and
+not changed. The `tor` level stopped at its second test, `veil_tor`'s
+`bootstraps_and_reaches_an_onion_service`: Tor was ready and gave no
+answer to a connection to an onion service within 120 seconds. No code
+of `veil_tor` had changed; the level's later tests, the helpers through
+Tor among them, did not run.
+Then, by the owner's word, seven helpers in place of three
+(`HELPERS_AT_ONCE`; one with bridges as before, thirteen named at most),
+and no TLS on the sync node's connection either: a new patch,
+`monero/0008`, makes `WalletImpl::init` do as it is asked when TLS is
+not wanted (`docs/concept.md`, "No TLS on a node's connection"). The
+library for Linux built with it is `fb4d96c604e87bef`. With it every
+Rust test of the workspace passed in a cloud session, and the offline
+tests of `veil_core` took 32 seconds where they had taken 79 with the
+library before: the difference is the key of 4096 bits that every
+pointing of the wallet at a node made. A node that takes nothing but
+TLS can no longer be used; the `tor` level, which asks all twenty public
+nodes where their chain ends, will show whether one does.
+And, by the owner's word, no bridges in the app for now, the core left
+as it is (`docs/concept.md`, "No bridges in the app, for now"). One
+switch, `WalletBackend.bridgesOffered`, off in `CoreBackend`: no screen
+shows bridges or leads to them, a wallet is opened without the bridges
+the settings file holds, which stay in it, and settings that cannot be
+read no longer stop the app before a wallet, since what made them matter
+was the bridges. The screens for bridges are kept and their tests run
+with a backend that offers them; `app/test/bridges_off_test.dart` holds
+the app as it is built, and a test on the real core shows that saved
+bridges that are no bridges keep nothing from starting. The app's 223
+tests pass in a cloud session.
+"Veil preview" was built from all of it together, the faster run
+included, on `b54d2e5`, by the owner's word (`6913ad9578f11584`): the
+wallet library for Android built again with `monero/0007` as changed and
+`monero/0008` (`38c0c3e310e6528c`), `./check.sh --android offline`
+passed. It is signed with the same cloud session's key as the package of
+`ab4abf0` and installs over it, not over earlier ones. The package of
+`ab4abf0` is to be left aside. Neither has been on a phone.
+The owner then ran `./accept.sh offline regtest tor` twice on this
+branch, on `cc43ce0` (three helpers, the sync node's connection still
+with TLS) and on `160b604` (seven helpers, no TLS), and every level
+passed both times. Each time `accept.sh` built the wallet library again
+by itself (`./check.sh library`, 2 min 33 s and 2 min 34 s), and the
+library came out the same file as in the cloud session, `28bcdd8c` and
+`fb4d96c6`. On a private chain the four tests of this work passed: the
+helpers sharing a long download with one on another chain, a sync node
+on another chain left for the next, and the two tests put right for
+answers of a hundred blocks. The levels took, on `cc43ce0` and on
+`160b604`: `offline` 5 min 25 s and 3 min 43 s, `regtest` 7 min 25 s
+and 6 min 1 s, `tor` 5 min 30 s and 5 min 23 s, all of it 18 min 20 s
+and 15 min 7 s. Most of the difference is the key of 4096 bits that is
+no longer made: the Rust tests of `offline` went from 3 min 20 s to
+1 min 45 s, the tests of `veil_wallet` on a private chain from 62 s to
+27 s. Without TLS nineteen of the twenty public nodes said where their
+chain ends, and the twentieth served as a helper minutes before, so
+none of them wants TLS. The test of helpers through Tor scanned the
+newest thousand blocks, 44 MB, from HashVault and its helpers in 67
+seconds both times, at 655 and 664 kB/s: seven helpers fetched no faster
+than three, and no faster than HashVault alone had served on 1 December
+(648 kB/s). So something every connection shares sets the speed there:
+Tor's first relay, the machine's own line, or the Tor client itself,
+which the tests build without optimisation, as they build every
+dependency; the fastest of 112 nodes measured on 1 December, 758 kB/s,
+was near the same mark. Which of these it is was not found out. An app
+builds the core optimised, so the phone's numbers may differ.
+To find out, by the owner's word: builds for tests and checks now
+optimise every dependency, Veil's own crates left as they were, debug
+assertions included, so the refusal of the test-only features in an
+optimised build is untouched (`native/Cargo.toml`,
+`[profile.dev.package."*"]`). The first build after it took 6 min 33 s
+on the cloud session's four processors. If the `tor` level's helpers
+then fetch faster, the limit was the unoptimised Tor client; if not, it
+is Tor's first relay or the machine's line.
+With "Veil preview" of `b54d2e5` the owner reported from the phone that
+the first synchronisation is several times faster, that no screen shows
+bridges, and that after a password there is almost no wait. Asked, the
+owner said that the wallet was new and that its first synchronisation
+took about two minutes. A new wallet begins a week back, some 4,900
+blocks, and by the 44 to 54 kB a block that the `tor` level measured
+that is 210 to 270 MB: about two megabytes a second, reckoned and not
+measured, some three times what the helpers fetched through Tor on the
+owner's machine. So a Tor on a phone carries more than that machine's
+runs did, and the limit seen there is the machine's own: its line, its
+first relay, or the unoptimised Tor client of its test builds, which the
+next run of the `tor` level tells apart. Which of the changes in that
+package did how much cannot be told from it: blocks a hundred at a
+time, seven helpers, or no key of 4096 bits made for each connection.
+So the helpers have served blocks on a phone, on the main network, and
+nothing of them was reported as wrong there.
+On commit `b04a4bc`, the first with the dependencies optimised, the
+owner's run passed at the `offline`, `regtest` and `tor` levels as Linux
+programs, in 30 min 24 s: `offline` 18 min 38 s, most of it building
+every dependency anew once (clippy 6 min 26 s, the build of the tests
+8 min 19 s; the Rust tests themselves ran some 1 min 40 s), `regtest`
+6 min 27 s and `tor` 5 min 19 s. The `library` step found the library
+current. At the `tor` level the helpers fetched the newest thousand
+blocks in 57 seconds, where they took 67 in both runs before, and 62.4
+MB were counted, 1,099 kB/s, where 44 MB were counted before. Why 18 MB
+more came for as many blocks is not known: blocks fetched twice, by a
+source with nothing else to do or by one that was left on the way, are
+counted with the rest, and the test cannot tell them apart. And every
+such figure has in it the start of a new wallet's synchronisation, which
+took 47 seconds for ten blocks in the same run and 14 to 43 in runs
+before, without helpers, which come in only with three hundred blocks
+or more to go. What that start is spent on was not measured; the wallet
+library asks the node for the hash of every block from its last
+checkpoint, 3,774,800, to where the wallet begins, ten thousand to an
+answer and one answer after the other, five today. So the kB/s of these
+tests are not the speed of a download, and the comparison of three
+helpers, seven and one node above rested on figures that each carry
+that start. What the run does show: with the Tor client optimised the
+same thousand blocks took ten seconds less. Nineteen of the twenty
+public nodes said where their chain ends, the one beginning `monerof5`
+not; all three sources named a price, CoinGecko at its second try after
+answering 429.
+Then, by the owner's word, the start of a synchronisation set apart from
+its blocks in what the tests say, and a faster `./check.sh nodes`, in
+tests only. The tests that synchronise through Tor at the `tor` level
+now say, from the first report of progress and the sync listener's
+count (`Timing` in `veil_core/tests/network.rs`), how long the start
+took, to the first blocks scanned, and how fast the blocks came after
+it, in kB/s, in blocks a second, which blocks fetched twice do not
+inflate, and in kB a block. `how_fast_each_public_node_serves_blocks`
+is replaced by `how_much_helpers_add`, at the `nodes` level: the newest
+thousand blocks with seven helpers and then with the same node alone,
+on a Tor that keeps its first relay between the two, held against each
+other by blocks a second; the helpers go first, so that a node with the
+blocks still in memory can only help the node alone.
+`candidate_nodes_are_measured` asks twenty at a time whether they are
+there, where it asked ten, and then times each candidate that is from a
+copy of one empty wallet that already has the hashes of the blocks
+before the newest three or four hundred: so its start is its first
+answer of blocks, not the hashes from the checkpoint, which the
+measurement of 1 December had in every figure. Five are timed at a
+time, each worker on a Tor of its own (`VEIL_NODES_AT_ONCE` says how
+many), for ninety seconds at most, and where a chain ends comes from
+the same synchronisation. Besides the table it prints a line with tabs
+for each candidate, for putting runs side by side, and how much of the
+machine's line the candidates timed together used, since they share
+it. By reckoning the level takes some half an hour where it took two
+hours eleven minutes. The list of candidates has the 27 onion nodes of
+monero.fail's list read on 2 December 2026 that it did not have, 156 in
+all. That list names the nodes it finds up when it is read: forty of
+those of 1 December were not in it on 2 December and are kept, among
+them three of the app's twenty (`woknahuh`, `2cnrtupr` and `monerof5`),
+of which the first two said where their chain ends at the `tor` level
+that day; HashVault was never in it.
+Then, by the owner's word, twelve helpers in place of seven, a short
+way shared with them too, and fifty public nodes. Of the slowness with
+fewer than four hundred blocks to go the owner said no more than that;
+read in the library, that is where helpers began: only with three chunks
+of a hundred left after the sync node's first answer of a hundred, some
+417 blocks, so that a wallet opened again after hours went from the sync
+node alone, a hundred blocks at a time. Now a chunk is a hundred blocks
+where the way is long and fewer, twenty at the least, where it is short,
+so that every node at work has two, and the sync node's first answer is
+no larger than a chunk where helpers will come (`helper_chunk_blocks`,
+`m_first_answer_blocks` in patch `monero/0007`): with twelve helpers they
+begin with some hundred blocks to go. As soon as the sync node has said
+that the way is that long, the core asks the twelve whether they are
+there (`HELPERS_FROM_BLOCKS` in `veil_core`), so that Tor has found its
+way to each, which it keeps for ten minutes, when the library connects a
+moment later; they learn nothing that serving would not tell them. The
+scheduler holds sixteen chunks ahead of the wallet at most however many
+sources there are (`window_at_most`), so twelve helpers take no more
+memory than seven did, some eighty megabytes. The library for Linux was
+built again in a cloud session (`dc8722e227862dc4`). Tests: the
+scheduler's ceiling (`the_window_stops_growing_with_many_sources`, 301
+checks, under ThreadSanitizer and on one processor too), the twelve and
+no more asked whether there with a long way and none with a short one
+against fake nodes (`the_helpers_to_come_are_asked_whether_they_are_there`),
+and on a private chain a way of three hundred blocks that has to be
+shared with at least two helpers (`a_short_way_is_shared_with_helpers_too`),
+which fails without the change and has not run. The `tor` level's test
+of the public nodes asks them five at a time, so that fifty take about a
+minute. The fifty themselves are not chosen: the table of 1 December was
+in the log of another session, and the measurement of that day had the
+hashes of the start in every figure, so they are to be chosen from the
+owner's next `nodes` run, by the rule the twenty were. Not run: anything
+with a daemon or Tor; the library for Android was not built again and no
+package was built.
+The owner then sent two runs. On `bd95dfe`, `tor` and `nodes`: the
+`tor` level passed, the newest thousand blocks with seven helpers in
+94.8 seconds, 61.2 MB, ten blocks of a new wallet in 29.7 seconds,
+19.4 MB, eighteen of the twenty public nodes, plowsof's and the one
+beginning `monerof5` not. The `nodes` level asked 157 candidates, of which
+137 took a connection in the first round and 149 by the third, after 173
+seconds, and then ended after 27 minutes with a fault of memory in the
+test program (SIGSEGV), 78 candidates timed, with no table. What it
+printed by then is no measurement of blocks, for two mistakes of the
+session's: every candidate was said to have taken no connection, which
+was the printing; and the wallet library reports the hashes it is given
+before a wallet's start as it reports blocks (`fast_refresh` calls
+`on_new_block` for each), so the wallet every candidate continued was
+stopped at its first report, of hashes, 24,383 blocks below the end of
+the chain, and each candidate was timed over the rest of the hashes, its
+first answer of blocks and some five hundred blocks together. The same
+mistake is in what the `tor` level's tests said that day: their "first
+blocks" were the first hashes. On `6704432` the library was built again
+by `accept.sh` (7 minutes, `dc8722e227862dc4`, the cloud session's file)
+and `offline`, `regtest` and `tor` passed, in 14 min 35 s: on a private
+chain the seven tests, the short way shared with helpers among them; the
+newest thousand blocks with twelve helpers in 48.8 seconds, 49.9 MB; ten
+blocks of a new wallet in 40.8 seconds, 20.0 MB; nineteen of the twenty
+public nodes, asked five at a time, in 34 seconds.
+Of the 20 MB for ten blocks, the hashes from the checkpoint are some
+1.5 MB and ten blocks a megabyte at most. The reading for the rest, not
+shown: a wallet's first answer of blocks in a session brings the node's
+pool of transactions that wait for a block, a public node sends a
+hundred of them and the library asks for the rest a hundred at a time,
+one request after the other, before it goes on to the next blocks or
+starts helpers (`process_pool_info_extent`). Blocks of the main network
+that afternoon held 130 to 140 transactions, some 300 kB, where 20 to 80
+kB is usual, and at 16:57 UTC a block explorer listed 56 waiting, so
+there may have been a queue of thousands, cleared by then. What is put
+right, in tests only: `Timing` tells reports at or below where a wallet
+began, hashes, from blocks, and says what came between the last hashes
+and the first blocks, the first answer with the waiting transactions;
+the wallet every candidate continues is stopped after its first blocks;
+each worker of the measurement is a process of its own
+(`candidate_nodes_timing_worker`, started by `candidate_nodes_are_measured`
+with the candidates it is to time), says which candidate it is timing,
+and prints its frames when it ends with a fault (`report_faults`, glibc's
+`backtrace_symbols_fd`, so that a frame in the wallet library can be
+named from the library's symbols, the same file in a cloud session),
+and a worker that ends costs only its candidate; a candidate is timed
+for a minute of blocks after its first ones and three minutes in all.
+Tried in a cloud session: a line of timing read back as written, a
+worker given an empty folder in place of the wallet, which fails each
+candidate before Tor, read by the test that starts it, and a worker sent
+a fault, which printed its frames. Not run: anything with Tor. Why the
+test program faulted is not known; the app has one wallet in a process,
+where the measurement had five.
+The owner then asked how the journal fills when a wallet is restored on
+a new device, was told that the scan which finds the balance finds the
+payments too, and decided that on a new device the journal starts clean
+and the balance stays as it is (`docs/concept.md`, "A restored wallet's
+journal begins with the restore"). The session keeps a note in a
+restored wallet's data file, `veil.journal_from`: "restored" at once,
+saved with the restore, and the height the first node asked afterwards
+names as the end of its chain in its place; the state's history then
+holds only what lies in a block from that height on, and what lies in
+none, waiting or failed (`in_journal`, `Seen::of`). Until a node has
+answered, nothing in a block is listed. A wallet made on the device, or
+restored before this, has no note and lists everything; a data file
+rebuilt from the keys loses the note. Only the core changed, and the
+app shows what the state holds. Tests: which payments are listed,
+without the library; the note against fake nodes, set on the restore,
+replaced by the first node's height and kept when a later node names
+another; and on a private chain, at the end of the long scan, a wallet
+restored after a payment has that payment in its balance and an empty
+journal, and then lists a payment made after the restore and only that
+one, which has not run. Seen on the way and not changed: the balance
+and the journal reach the screen only when a synchronisation ends, not
+during a long one.
+On `301f023` the owner's run passed at the `offline`, `regtest` and
+`tor` levels, in 12 min 23 s, the library found current. The `tor`
+level, with the start now told apart, said something new. Ten blocks of
+a new wallet: before its start, 62.3 seconds and 21.2 MB; after that,
+to the end, 0.4 seconds and 0.1 MB. A thousand blocks with twelve
+helpers: before the start 34.6 seconds and 42.0 MB, the first answer of
+blocks with the waiting transactions 1.0 second and 0.8 MB, then 819
+blocks, 5.0 MB in 11.7 seconds, 70 blocks a second and 6 kB a block.
+So the pool of waiting transactions was not what the 20 MB were: the
+reading of the day before was wrong. They come before a new wallet's
+start, where by the library's protocol only the hashes from its last
+checkpoint should, some 1.5 MB in five answers; and the blocks
+themselves are small, so the 44 to 62 MB measured for a thousand
+blocks, and the 54 kB a block of 1 December, were mostly that start.
+What it is was not found by reading. The tests of the `tor` level now
+print each report before the start, a second apart, with the height and
+what had come: the library reports every thousandth height there,
+whether it is given hashes, ten thousand to an answer, or blocks it does
+not scan, a hundred to an answer, so how far the height moves between
+reports and what comes with it tells the two apart. Not run yet.
+"Veil preview" was then built from `49d1002` by the owner's word
+(`ab7fc767c939b23c`): the wallet library for Android built again with
+`monero/0007` as changed for short ways (`048f987513616fe4`), all three
+builds with a test-only feature refused, the same identifier and the
+same cloud session's key as the package of `b54d2e5`, so it installs
+over it. What it has that that package had not: twelve helpers, short
+ways shared with them and their ways through Tor found first, and the
+clean journal of a wallet restored with it. It has not been on a phone.
+On `49d1002` the owner's run passed at the `regtest` and `tor` levels,
+the library found current: on a private chain the seven tests, the long
+scan among them, with a wallet restored after a payment showing an empty
+journal and then only the payment made after the restore. The reports
+before a wallet's start, printed for the first time, named what the
+twenty megabytes are. Ten blocks of a new wallet that begins at
+3,819,257: the hashes from the checkpoint reached 3,819,000 in four
+seconds and 1.8 MB, and then the height reported stood still for 29
+seconds while 19.8 MB came. Read in the library: the first refresh of a
+wallet opened in a process, through a node that is not trusted, which
+for Veil is every node, sends a history that ends at the last multiple
+of 1024 at or below where the wallet stands (`FIRST_REFRESH_GRANULARITY`
+in `wallet2.cpp`), and the node sends blocks from there: 761 blocks
+here, 26 kB each, which the wallet throws away, from the sync node alone
+a hundred at a time, since that test names no helpers. The test of
+helpers, from 3,818,267, had 795 such blocks, 40.7 MB in 26 seconds,
+and then 966 blocks in 28.6 seconds, 33.7 a second and 26 kB a block.
+So the start was neither the hashes nor the pool of waiting
+transactions, and the 54 kB a block of 1 December were not blocks. And
+it is not a new wallet's alone: every wallet opened again fetches the
+blocks from that multiple to where it stands, which it has, some five
+hundred on average and 1023 at most, on top of the new ones. Whether
+the sync node's first answer is a small one and whether the core asks
+the helpers ahead both go by where the wallet stands, so with few new
+blocks neither happens; helpers can still begin after that first
+answer, by the library's reckoning from it, without having been asked
+ahead. The library's
+commit is called "on first refresh, start off with a quantized height"
+and the code gives no reason; the reading is that the node is not told
+exactly where the wallet stood, which could tie one session to the one
+before. Nothing is changed in the library; what to do is the owner's to
+say. The tests now say it in those words, and `veil_wallet`'s README
+lists it among the library's behaviours. Nineteen of the twenty public
+nodes said where their chain ends, the one beginning `monerof5` not, and
+all three sources named a price, about 385 dollars.
+Of the four ways offered (leave it, round to 128, take the rounding out,
+or leave it and let the helpers share those blocks) the owner chose the
+second: a new patch, `monero/0009`, makes `FIRST_REFRESH_GRANULARITY`
+128, some four hours of the main network where 1024 was some
+thirty-four, so an opening fetches some sixty blocks it has on average,
+and the node a wallet synchronises with learns where the wallet stood,
+and so roughly when it last synchronised, to within those four hours
+(`docs/concept.md`, "A wallet opened again asks for few blocks it
+has"). The library for Linux was built again with it in a cloud session
+(`7cd7e18dbf0d240c`); the patch applies to the tree for Android as well,
+which was not built again, and no package was built. A new test on a
+private chain, `a_wallet_opened_again_asks_for_few_blocks_it_has` in
+`veil_wallet`, opens a wallet that stands at 1300 again behind a proxy
+of a few lines that keeps what the wallet sends, and reads the first
+hash of the history in its first request for blocks: the daemon has to
+name block 1279 for it, where the library's own rounding would give
+1023. The reading of that field was tried on a real request in a cloud
+session (a new wallet's history, the main network's first block); the
+test has not run. At the `tor` level what comes before a new wallet's
+start is now said with the number of blocks fetched again, which should
+be under 128.
+"Veil preview" was then built from `25af302` (`bbbb5e7832dcb42c`), by the
+owner's word, which also allowed such builds from then on without asking
+first: the wallet library for Android built again with `monero/0009`
+(`8e5fa345b21772a3`), all three builds with a test-only feature refused,
+the same identifier and the same cloud session's key as the package of
+`49d1002`, so it installs over it. It has not been on a phone.
+On that commit, `25af302`, the owner's run passed at the `offline`,
+`regtest` and `tor` levels in 13 min 53 s, `accept.sh` having built the
+library again first (2 min 18 s), which came out the cloud session's
+file, `7cd7e18dbf0d240c`. On a private chain the new test passed: a
+wallet that stands at 1300, opened again, asked for blocks after 1279.
+At the `tor` level ten blocks of a new wallet took 4.7 seconds and
+2.0 MB in all, where they took 33.3 seconds and 21.6 MB on `49d1002`:
+16 blocks were fetched again where 761 were. The newest thousand blocks
+with twelve helpers took 31.1 seconds and 33.7 MB in all, where they
+took 60.2 seconds and 68.9 MB, with 50 blocks fetched again where 795
+were. One run each, hours apart. That test's split at the wallet's start
+says less than it seems: helpers begin after the node's first answer,
+which starts below the start, and fetch blocks above it while the
+wallet is still below, so 14.0 MB came before the start and the 52.9
+blocks a second after it are inflated by blocks that had come already;
+the tests now say so. The same holds for the 33.7 blocks a second of
+`49d1002`, so the reckoning of about 1.3 times for twelve helpers
+against one node, made from it, is not to be relied on. Sixteen of the
+twenty public nodes said where their chain ends; HashVault, which had
+served the two tests before minutes earlier, could not be reached then,
+nor could the nodes beginning `yzsivjqx`, `monerof5` and `2cnrtupr`.
+All three sources named a price, about 384 dollars.
+The owner then asked whether a second Tor for long synchronisations
+would make them faster, was told that it would only if what one Tor's
+connections share holds a download back, that a Tor started afresh each
+time would choose a new first relay each time, which is what a first
+relay kept for months is there to prevent, and that a second one has to
+keep its own, and chose to measure first. `./check.sh speed`, a
+diagnosis and no check, runs `what_holds_a_download_back` in
+`veil_core/tests/network.rs`, which replaces `how_much_helpers_add` (the
+`nodes` level now only measures candidates): a copy of one empty wallet
+that has everything before the newest thousand blocks or so scans them
+with the sync node alone and with twelve helpers spread over one, two
+and three Tors, each with a state of its own and so a first relay of its
+own, and then the same the other way round. The wallet reaches the
+nodes through a proxy of a few lines in front of the Tors' listeners
+(`Splitter`), which reads the SOCKS4a request the wallet library sends
+and hands each node to its Tor; the sync node and the helpers are dealt
+to the Tors in turn, and every Tor is asked whether its nodes are there
+before each run. Each run says blocks a second, what came through each
+Tor, and the processor time of the threads named `veil-tor` and of the
+others, the wallet's, with the busiest of each (`Cpu`, from
+`/proc/self/task`); at the end, each Tor's first relay as Arti wrote it
+down, where it did. Seen on the way: each Tor runs on two threads
+(`worker_threads(2)` in `veil_tor`), on a phone too. Two offline tests
+hold the parts: `the_splitter_hands_each_node_to_its_tor` and
+`processor_time_is_told_by_the_thread_it_was_spent_on`. Not run: the
+diagnosis, which needs Tor.
+The owner ran it on `707ad1a` (11 min 32 s). The wallet stood 969 blocks
+below the end of the chain, HashVault was the sync node, and 16 of the
+other public nodes were helpers or their replacements. Blocks a second,
+first run and second: the sync node alone 26.5 and 11.0; twelve helpers
+through one Tor 25.5 and 7.0; through two Tors 8.7 and 25.8; through
+three 17.9 and 13.9. So the same spread ran up to three and a half
+times faster or slower from one run to the next, more than any spread
+differed from another, and at its best none was faster than the sync
+node alone. The processor was no limit on that machine of eight: the
+wallet's busiest thread was busy at most 4% of a run and Tor's at most
+24%, Tor taking some half a second of processor for each megabyte
+received, in a build whose Tor is optimised and whose `veil_tor` is
+not. Spread over two or three Tors, the second and third carried 4 to
+5 MB each in every run and the first 32 to 36: so what one Tor's
+connections share, its first relay among it, did not hold the download
+back, and a second Tor for long synchronisations has nothing in these
+numbers for it. With helpers the same blocks were 39 to 41 MB, where
+the sync node alone brought 28: some 13 MB more, for no speed. The
+reading, not shown: HashVault, the fastest node of the measurement of 1
+December, fetched nearly every block itself, the helpers about one
+chunk each, and what they fetched was mostly fetched twice, since the
+scheduler has an answer that is twice as late as usual fetched again by
+a source with nothing else to do. A phone's sync node is any of the
+twenty, so what helpers do there may differ. Each Tor's first relay
+could not be read: Arti keeps the set it uses under `default` in
+`guards.json`, where the test did not look; it does now. And the proxy
+now counts what came from each node, which a run prints, so that the
+next run shows who fetched what.
+The owner then said three things. Of "Veil preview" of `25af302` on the
+phone: not fast, but faster, and good enough. The `speed` diagnosis is
+not to be run again. And the fifty public nodes, from a run of
+`./check.sh nodes` on `707ad1a` (39 min 45 s): 152 of 157 candidates
+took a connection by the third round, 130 served the newest blocks to
+the end of their minute and agreed with the others on where the chain
+ends (one, `libertyt`, was 224 blocks behind), two others stopped in
+the middle, and 19 took a connection and then served no block,
+HashVault among them. By the
+rule the twenty were chosen by, fastest first, one of each group of
+names of one operator (plowsof, doggett, ravfxmr), only on the ports of
+the main network, every `xmrnode` name left off by the owner's word of
+1 December, the fifty served at 283 to 721 kB/s
+(`veil_core/src/public_nodes.rs`, `docs/concept.md`, "The public nodes
+of the main network are fifty"). Eleven of the twenty are among them,
+`thxbqz67` now on its port 18081, its fastest; nine are not: HashVault,
+`monerof5`, and seven slower than the fiftieth. Two fast nodes only on
+port 80 (`4el55cip`, `gigachad`) were left out for their port. The
+owner asked to see the app with them before anything is merged.
+"Veil preview" was built from `691859e` for that
+(`58fcda800c315fc7`): the core inside names the new fifty, the wallet
+library for Android is the one of `25af302`, all three builds with a
+test-only feature refused, the same identifier and the same cloud
+session's key, so it installs over the package before. It has not been
+on a phone.
+The owner then kept the nine of the twenty as well, by an edit of the
+owner's own to `public_nodes.rs`, and, asked why the two nodes on port
+80 had been left out, was told that nothing but a check of Veil's own
+(`no_node_is_on_both_networks`, which held the main network to 18081
+and 18089 against a stagenet line pasted into the wrong list) had kept
+them out, and let port 80 in. So the list is sixty-one: the fifty, the
+two on port 80 (`4el55cip`, `gigachad`) in their places by speed, and
+the nine. The check now takes 18081, 18089 and 80 for the main network.
+"Veil preview" was built from `255db7a` (`487c1e36572b675d`): the core
+inside names the sixty-one, the rest as in the package of `691859e`,
+over which it installs. It has not been on a phone.
+The owner then reported that a synchronisation's progress is lost when
+the app is swiped off the list of recent apps, and asked for it to be
+fixed. That was as built at step 4.4: with the screen goes the Dart
+side, which holds the session, and the process was ended at once, so a
+scan lost what it had done since its last save, up to ten minutes (the
+comment there still said two). Now the Kotlin side first has the core
+close every session that is still going, as locking would, which stops
+the scan where it can, saves what it scanned, lets the wallet go and
+stops Tor, and then ends the process; it waits half a minute at most,
+on a thread of its own, with the phone kept awake and the service still
+up. The core keeps a list of the sessions started through its C
+interface (`STARTED` in `ffi.rs`) and closes them on
+`veil_end_every_session`, which on Android has a JNI name for
+`Core.endEverySession` (`app/android/.../Core.kt`); the library is the
+one the Dart side has loaded, by the same name, so the sessions are the
+Dart side's. An offline test closes a session from outside it that way
+and opens the wallet again (`a_session_is_closed_in_order_from_outside_it`);
+it closes only its own, since the tests share a process. The Kotlin side
+has only been compiled: whether Android hands Kotlin the same library
+Dart loaded, which the reading of how Android loads libraries says it
+does, a phone has to show, and if it does not, the process ends as
+before. `./check.sh --android offline` passed, and "Veil preview" was
+built with it (`b13f5b62af8869df`): the core exports the JNI name and
+the package keeps `Core` and its method under their names. The owner
+installed it and reported from the phone that it works: a
+synchronisation's progress is no longer lost when the app is swiped
+away. So Android hands Kotlin the library Dart loaded, as read; what
+was swiped away and when, and how far the scan had come, was not said.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
@@ -1969,9 +2930,10 @@ See the build plan in `docs/concept.md`.
 - What a cloud session can reach depends on its environment's network
   settings, which the owner can change. The rule above about Tor and the
   daemon holds either way.
-- The wallet library encrypts its connection to a node (TLS) when the node
-  offers it, and `monerod` does. A test cannot recognise a request to a
-  real node by its text; the stand-in's cuts count bytes for that reason.
+- The wallet library encrypted its connection to a node (TLS) when the
+  node offered it, and `monerod` does; since patch `monero/0008` it does
+  not, as Veil asks it. The stand-in's cuts count bytes, which was the
+  only way while a request could not be read by its text.
 - Flutter in a cloud session: the version pinned in `native/check.sh`,
   unpacked where `check.sh` looks for it (`~/veil-flutter`), with usage
   reporting switched off (`flutter --disable-analytics`,

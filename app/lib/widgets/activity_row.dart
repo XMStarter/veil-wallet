@@ -8,6 +8,24 @@ import '../l10n/app_localizations.dart';
 import '../theme/colors.dart';
 import '../theme/type.dart';
 
+/// The entries of [history] that a list of payments shows, in the order
+/// they come in: all but those that went out and carried nothing.
+///
+/// The wallet library reports a transaction that paid nobody but the
+/// wallet itself as one that went out with an amount of nothing, when
+/// the wallet that looks at it did not make it: after a restore, or
+/// where the same wallet is open in another app. All it cost is its fee,
+/// so in a list it was the fee standing there as a payment of its own.
+/// By the owner's decision of 29 November 2026 such an entry is not
+/// listed. The balance has the fee taken off all the same, which no
+/// entry then accounts for.
+List<Transfer> paymentsListed(List<Transfer> history) => [
+  for (final transfer in history)
+    if (transfer.direction != Direction.outgoing ||
+        !isNoAmount(transfer.amount))
+      transfer,
+];
+
 /// One payment in a list: which way it went, when, and how much, in XMR
 /// and, where a price is known, in dollars at that price. Home and the
 /// journal draw the same row, and pressing it leads to the payment.

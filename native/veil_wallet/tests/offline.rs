@@ -343,6 +343,57 @@ fn only_onion_nodes_are_accepted() {
     wallet.connect(&onion).unwrap();
 }
 
+#[test]
+fn helpers_are_onion_services_behind_the_sync_nodes_proxy() {
+    let Some(lib) = wallet_library() else { return };
+    let dir = TempDir::new("helpers");
+    let (mut wallet, _) = Wallet::create(&lib, &dir.file("w"), PASSWORD, Network::Mainnet).unwrap();
+    let onion = |host: &str, socks_port: u16| Node::Onion {
+        host: host.into(),
+        port: 18089,
+        socks_port,
+    };
+    let helper = onion(
+        "vww6ybal4bd7szmgncyruucpgfkqahzddi37ktceo3ah7ngmcopnpyyd.onion",
+        9050,
+    );
+    let silent = std::time::Duration::from_secs(40);
+
+    // Helpers serve the sync node's synchronisation: without one, none.
+    assert!(matches!(
+        wallet.set_helpers(std::slice::from_ref(&helper), 3, silent),
+        Err(Error::InvalidArgument { .. })
+    ));
+    wallet
+        .connect(&onion(
+            "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion",
+            9050,
+        ))
+        .unwrap();
+
+    // Through the sync node's listener, and onion services only.
+    assert!(matches!(
+        wallet.set_helpers(&[onion("node.example.com", 9050)], 3, silent),
+        Err(Error::NodeNotOnion)
+    ));
+    assert!(matches!(
+        wallet.set_helpers(
+            &[onion(
+                "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion",
+                9051
+            )],
+            3,
+            silent
+        ),
+        Err(Error::InvalidArgument { .. })
+    ));
+    wallet
+        .set_helpers(&[helper.clone(), helper], 3, silent)
+        .unwrap();
+    // None at all is the sync node alone again.
+    wallet.set_helpers(&[], 3, silent).unwrap();
+}
+
 /// Lists a wallet folder's file names, sorted.
 fn files_in(dir: &std::path::Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
@@ -466,7 +517,8 @@ fn the_start_height_given_at_creation_or_restore_is_kept_on_disk() {
             .restore_height()
     };
 
-    // A new wallet: about a month before today.
+    // A new wallet on the main network: about a week before today, where
+    // the library on its own would begin a month back.
     let (new, phrase) = Wallet::create(&lib, &dir.file("new"), PASSWORD, Network::Mainnet).unwrap();
     let created_at = new.restore_height();
     assert!(created_at > 3_000_000, "{created_at}");
@@ -486,6 +538,27 @@ fn the_start_height_given_at_creation_or_restore_is_kept_on_disk() {
     .unwrap();
     let dated = from_date.restore_height();
     assert!(dated > 3_000_000 && dated <= created_at, "{dated}");
+    // A restore begins a month before the date inside the phrase, the new
+    // wallet a week before today, both reckoned by the library from the
+    // date at one block every two minutes. So the two lie twenty-three
+    // days apart, plus the age of the phrase's date, which Polyseed
+    // rounds down to a twelfth of a year counted from 1 November 2021
+    // (`EPOCH` and `TIME_STEP` in its source). Without the week the
+    // twenty-three days would be missing; a day either way is for the
+    // clock moving on while the test runs.
+    const POLYSEED_EPOCH: u64 = 1_635_768_000;
+    const POLYSEED_TIME_STEP: u64 = 2_629_746;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let date_age = (now - POLYSEED_EPOCH) % POLYSEED_TIME_STEP;
+    let expected = 23 * 720 + date_age / 120;
+    let apart = created_at - dated;
+    assert!(
+        apart.abs_diff(expected) <= 720,
+        "the new wallet begins {apart} blocks after its restore, where {expected} were expected"
+    );
     from_date.close().unwrap();
     assert_eq!(reopened_height("16"), dated);
 

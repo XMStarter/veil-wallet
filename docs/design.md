@@ -102,10 +102,11 @@ runtime.
    with the screen's; in the dark theme the logo stands on a white card.
    Restore
    opens a form for the phrase and, for 25-word phrases, the creation date.
-   Under the two buttons a line of words says how the Tor bridges stand
-   and leads to where they are set; the screen that asks for the password
-   of a wallet has the same line. If the settings file could not be read,
-   a screen with a warning and two buttons comes before either: set
+   Where the app offers bridges, which it does not for now, a line of
+   words under the two buttons says how the Tor bridges stand and leads
+   to where they are set; the screen that asks for the password of a
+   wallet has the same line. If the settings file could not be read, a
+   screen with a warning and two buttons then comes before either: set
    bridges, or go on without.
    Above the buttons an app for stagenet says which network it is for:
    that this is the test network and that it does not work with real
@@ -121,8 +122,15 @@ runtime.
 3. **Home.** Balance (tap to hide, which hides every amount on the
    screen), available and pending amounts, Tor and sync status, Receive and
    Send, recent activity, and a quiet way to lock the wallet. A
-   synchronisation under way shows a line that fills.
-   Recent activity is the latest five payments. Where the wallet has
+   synchronisation under way shows a line that fills, and says which of
+   its steps it is at: connecting to a node, until one has answered; so
+   many blocks left, from the moment a node has answered, which is
+   before the first blocks have come and can be minutes before on the
+   main network; and synchronising, when it is level and finishing.
+   Recent activity is the latest five payments. An entry that went out
+   and carried nothing, which is a transaction whose only cost was its
+   fee, is no payment and is listed neither here nor in the journal.
+   Where the wallet has
    more, a button of words under them, "All activity", with how many
    payments there are in plain words under its label, leads to the
    journal; with five payments or fewer there is no such button, since
@@ -164,7 +172,10 @@ runtime.
    show amounts, and back. Amounts are hidden or shown here as on Home,
    and what is changed on one of the two screens holds on the other.
    There is no filter and no search. The list builds only the rows on
-   show, so a long history costs nothing to open.
+   show, so a long history costs nothing to open. A wallet restored on
+   the device lists only what came after the restore, here and on Home
+   (concept, "A restored wallet's journal begins with the restore"); the
+   balance is whole all the same.
 5. **Payment.** One payment, opened by pressing its row on Home or in
    the journal. Which way it went, in words, and its amount in the
    large type and the thread's colour, with its sign: the amount itself,
@@ -177,8 +188,12 @@ runtime.
    transaction as an address is shown, in groups of four with its ends
    emphasised, and one outlined button that copies it; it is taken out
    of the clipboard a minute later, as an address is, and the screen
-   says so. A notice says that a website asked about the identifier
-   learns which transaction the asker is interested in. Under a payment
+   says so. A notice says that looking at a payment in the wallet
+   tells nobody anything about it, and that a block explorer learns
+   which transaction the user is interested in only if the user copies
+   the identifier and looks it up there; it was first worded as the
+   second half alone, which read as if the screen itself gave something
+   away. Under a payment
    that went out, in the secondary type: the wallet does not show whom
    it went to. Where amounts are hidden, the amount, its dollars and the
    fee are not shown and a line says that amounts are hidden; the rest

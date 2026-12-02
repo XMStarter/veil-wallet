@@ -76,7 +76,20 @@ void main() {
     expect(find.text('Tor is connected'), findsOneWidget);
     expect(find.text('Not synchronised yet'), findsOneWidget);
 
+    // Until a node has answered, that is what is said: it can take a
+    // while through Tor, and it is not the same as waiting for blocks.
     backend.report(sync: const SyncStatus(SyncPhase.running));
+    await tester.pumpAndSettle();
+    expect(find.text('Synchronising: connecting to a node'), findsOneWidget);
+
+    // Level with the node and not finished yet.
+    backend.report(
+      sync: const SyncStatus(
+        SyncPhase.running,
+        walletHeight: 2250000,
+        nodeHeight: 2250000,
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Synchronising'), findsOneWidget);
 

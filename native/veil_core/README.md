@@ -82,6 +82,14 @@ What the session holds to, whatever the interface does:
   transaction under review, a send waiting to be built, or a failure. A
   cancel that arrives when the transaction has just gone out leaves it
   shown as sent. `clear_send` is what takes an outcome off the state.
+- **How far there is to go is said before the first blocks come.** As
+  soon as a node has said where its chain ends, the state has
+  `sync_ahead`: where the wallet stands and where the chain ends. On the
+  main network the first batch of blocks takes minutes over Tor, and
+  until it has come the progress in `SyncState::Running` is still
+  empty: that one says what was scanned, this one what is to come.
+  Across the C interface both are the heights of a synchronisation
+  under way.
 - **A wallet that cannot be written to disk says so.** `not_saved` in the
   state holds the reason from the first save that fails until one works
   again, and a session that cannot save on closing ends as `Failed`.
@@ -92,7 +100,23 @@ What the session holds to, whatever the interface does:
   order for every synchronisation. Once one has carried a
   synchronisation to its end, the list is turned so that it comes first;
   the nodes before it, which did not answer, are tried again only when
-  it stops answering too.
+  it stops answering too. That holds for one session only, on purpose:
+  the app's list of public nodes comes in a random order each time
+  (`candidates`), so a wallet begins with another operator most days,
+  and a node kept from one session to the next would let one operator
+  see the wallet session after session.
+- **Nodes are asked at once whether they are there.** Before the first
+  synchronisation of a session, and after one that failed, the session
+  has Tor open a connection to the first six nodes of its list at the
+  same time and close it again with nothing sent
+  (`Core::first_to_answer`, `ASK_AT_ONCE`); the next six are asked only
+  when none of those took it. The
+  list then begins with the first node in it that took the connection;
+  when a later node answers before an earlier one, the earlier is given
+  two seconds more. The wallet library gives a node twenty seconds to
+  take a connection, so a list that begins with two nodes that are down
+  cost forty before anything happened. After a synchronisation that
+  ended level the session goes to its node without asking the others.
 - **One wallet, one session.** A wallet that is open is marked as such
   by a lock on a file next to it (`veil_wallet`), and a second session on
   it, a second window of the app for one, fails with `WalletInUse` before
@@ -107,9 +131,16 @@ What the session holds to, whatever the interface does:
 
 A synchronisation does not hold the session up:
 
-- Once blocks are arriving, the session stops it every two minutes, saves
+- Once blocks are arriving, the session stops it every ten minutes, saves
   what was scanned, and goes on. A wallet killed in the middle of a long
-  scan loses no more than that.
+  scan loses no more than that. A stop is not free: the wallet library
+  finishes the batch it is downloading and then drops it unread, so each
+  one costs a batch, and it was for that reason that two minutes became
+  ten.
+- Continued within half a minute, a synchronisation goes on with the
+  connection the library has. Pointing the wallet at its node again, as
+  at the start of a synchronisation, makes the library connect anew and
+  ask everything a synchronisation begins with once more.
 - Any command but another request to synchronise stops it too. The session
   saves, does what was asked, and continues the same synchronisation: the
   state shows it as running throughout, and nodes that had already failed
@@ -119,9 +150,15 @@ A synchronisation does not hold the session up:
   the synchronisation has ended.
 
 How soon a synchronisation stops is up to the wallet library: after the
-batch of blocks it is working on, normally within seconds. A request that
-a node never answers has to run into the library's timeout first, which
-takes minutes.
+batch of blocks it is working on, which on a private chain is seconds and
+on the main network over Tor has been twenty and more. A request that a
+node never answers would have to run into the library's timeout, three and
+a half minutes. The core does not wait for that: when nothing has come
+back from any node for forty seconds (`SILENT_FOR`) and the wallet has
+scanned nothing in that time either, it closes the sync listener's
+connections (`veil_tor::Flow`), the library fails at once, and the next
+node is asked. A node that sends slowly is not silent, and a wallet busy
+scanning what it has is not waiting.
 
 ## From another language: the C interface
 
@@ -139,6 +176,7 @@ C functions (`src/ffi.rs`). What crosses them is text:
 | `veil_session_change_password(handle, old, new)` | A new password for whoever knows the current one |
 | `veil_check_bridges(request)` | Whether bridge lines can be used, without starting anything |
 | `veil_session_close(handle)` | Saves, closes, stops Tor, and returns the last state |
+| `veil_end_every_session()` | Closes every session still going, as `veil_session_close` would, for a caller that has lost its handles; the app's Kotlin side calls it through JNI on Android when the app's screen is gone with a wallet open |
 | `veil_string_free(text)` | Frees any other text the interface returned |
 
 Reading the revision or the state and giving a command never wait: not
@@ -264,6 +302,7 @@ node block until the node has answered.
 | Node names; Tor not ready; the wallet asks for its node by name through the sync listener only; no listeners, no connection; a web server is not a node | The wallet library for all but the first. No network: Tor is replaced by `veil_tor`'s stand-in. | `../check.sh offline` |
 | A connection cut in the middle of a synchronisation, with the node still there, with the node gone, and with the network gone from under Tor: what is reported, that the next node is tried, and that the wallet is unharmed. With the network gone: Tor is named from the next connection on, every node is still asked, a node that is down does not hide the network's return, and a session finds the return by itself. The node is a fake that knows its version and height and has no blocks | The wallet library. No network. | `../check.sh offline` |
 | The session: a new wallet, the same wallet opened again, a wrong password, a restore, a synchronisation that fails, the timer, the cap on addresses, a send that cannot be built, a damaged data file | The wallet library. No network. | `../check.sh offline` |
+| A node that stops talking is left for the next after as long as the core is told to wait, and one that only sends slowly is not hung up on. A synchronisation continued at once keeps its connection. The nodes asked at once whether they are there: which the list then begins with, that nothing is sent to any, and that nobody is asked while Tor is not ready; the twelve helpers to come asked whether they are there when the sync node has said that the way is long enough for them, and none when it is not. In the session: it begins with the first node that is there | The wallet library for all but the choice among answers. No network. | `../check.sh offline` |
 | A synchronisation told to stop: no further node is asked, and it continues where it was. In the session: a command and closing do not wait for a synchronisation, which goes on afterwards; a send asked for meanwhile waits for its end. The nodes are fakes that take their time over a request for blocks | The wallet library. No network. | `../check.sh offline` |
 | The session: the password checked and changed, and the wallet opening with the new one only; the user's own nodes used at once, kept out of plain sight, used again by the next session, and taken back; a send left unknown by an earlier session taken up again | The wallet library. No network. | `../check.sh offline` |
 | Finding the programs bridges need among those installed, and bridges checked on their way in | No network | `../check.sh offline` |
@@ -272,7 +311,9 @@ node block until the node has answered.
 | The session on a private chain: receives, is refused a send it cannot afford, reviews a send and cancels it, sends, loses the answer to a send, builds no other meanwhile and finds it before any block, fails to reach the node with a send, has that settled and sends again, shows the same in a new session, and with the network gone from under Tor reports a confirmed send as not sent for Tor's reason and pays nothing | The wallet library and a Monero daemon | `../check.sh regtest` |
 | The session on a long private chain over a slowed line: the scan is saved on the way, and the copy taken then opens with part of the chain behind it; the recovery phrase is handed out in the middle; the wallet is closed in the middle and a later session scans the rest; the payment is there each time | The wallet library and a Monero daemon | `../check.sh regtest` |
 | On a private chain: a download cut once is retried; a node that disappears is reported and another node finishes; a send whose answer is lost is reported as unknown and turns up in the history, paid once | The wallet library and a Monero daemon | `../check.sh regtest` |
-| A new wallet synchronises with a public onion node over the real Tor network | The wallet library and the Tor network | `../check.sh tor` |
+| A new wallet synchronises with a public onion node over the real Tor network; the newest thousand blocks with helpers; each with the start of the synchronisation set apart from its blocks | The wallet library and the Tor network | `../check.sh tor` |
+| Every candidate for the public nodes timed over the newest blocks, several at a time, from a wallet that has the hashes before them (the library's first refresh still fetches up to 127 blocks below it again, the same number for every candidate): numbers, and a failure only when no candidate takes a connection | The wallet library and the Tor network | `../check.sh nodes` |
+| What holds a download through Tor back: a copy of one wallet that has everything before the newest thousand blocks or so scans them with the sync node alone and with twelve helpers spread over one, two and three Tors, each with a first relay of its own, through a proxy of a few lines in front of their listeners, twice each; each run says blocks a second, what came through each Tor and from each node, and the processor time of the wallet's threads and of Tor's. Numbers, and a failure only when no run ends. That the proxy hands each node to its Tor and that processor time is told by thread is shown offline | The wallet library and the Tor network; the two parts, no network | `../check.sh speed`; the two parts in `../check.sh offline` |
 
 The ones that need a daemon or the Tor network run on a machine you control and never in hosted CI; on a CI
 runner they fail before starting anything.

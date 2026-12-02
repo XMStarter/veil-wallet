@@ -370,6 +370,125 @@ fn a_connection_lost_mid_sync_is_reported_and_leaves_the_wallet_as_it_was() {
     assert_eq!(core.sync_progress().wallet_height, scanned);
 }
 
+/// What a request for blocks asks as its most blocks in one answer, read
+/// from the body as Monero writes it: the name's length, the name, the
+/// mark of an unsigned 64-bit number, and the number, lowest byte first.
+fn max_block_count(body: &[u8]) -> Option<u64> {
+    let mut key = vec![15u8];
+    key.extend_from_slice(b"max_block_count");
+    key.push(5);
+    let at = body.windows(key.len()).position(|w| w == key.as_slice())? + key.len();
+    Some(u64::from_le_bytes(body.get(at..at + 8)?.try_into().ok()?))
+}
+
+/// A node is asked for a hundred blocks at a time. Left to itself it sends
+/// up to a thousand, and a synchronisation can be stopped only between two
+/// answers: whoever stops it, a command or the wallet's own saving, waits
+/// for the answer on its way, and that answer is thrown away.
+#[test]
+fn a_node_is_asked_for_a_hundred_blocks_at_a_time() {
+    let Some(lib) = wallet_library() else { return };
+    let dir = TempDir::new("hundred-blocks");
+    let stand_in = StandIn::start().unwrap();
+    let mut core = core_on(&lib, &dir, &stand_in);
+    let node = FakeNode::start(core.restore_height() + BLOCKS_AHEAD);
+    stand_in.route(SYNC_HOST, SYNC_PORT, node.port());
+
+    // From the first block, so that blocks are what the library asks for
+    // first: a wallet that begins later first asks for the hashes of the
+    // blocks before its start, which the fake node cannot give. Its answer
+    // to a request for blocks is no blocks either, so the synchronisation
+    // fails; what counts here is what it was asked.
+    core.set_restore_height(0);
+    let _ = core.sync();
+    let asked = node.blocks_asked();
+    assert!(
+        !asked.is_empty(),
+        "no blocks were asked for: {:?}",
+        node.asked()
+    );
+    for body in &asked {
+        assert_eq!(
+            max_block_count(body),
+            Some(veil_wallet::BLOCKS_IN_ONE_ANSWER),
+            "{body:?}"
+        );
+    }
+    assert_eq!(veil_wallet::BLOCKS_IN_ONE_ANSWER, 100);
+}
+
+/// The helpers the wallet library is to connect to are asked whether they
+/// are there as soon as the sync node has said that there is a long way to
+/// go, so that Tor has found its way to each by the time the library
+/// connects: the twelve it asks first and no more. With a short way to go
+/// nobody is asked, as the library asks no helper either.
+#[test]
+fn the_helpers_to_come_are_asked_whether_they_are_there() {
+    let Some(lib) = wallet_library() else { return };
+    let dir = TempDir::new("warm-helpers");
+    let stand_in = StandIn::start().unwrap();
+    let mut core = core_on(&lib, &dir, &stand_in);
+    let start = core.restore_height();
+    let helpers: Vec<OnionNode> = (0..20)
+        .map(|i| OnionNode::new(&format!("helper{i}.onion"), 18089).unwrap())
+        .collect();
+    let candidates: Vec<OnionNode> = [
+        OnionNode::new(SYNC_HOST, SYNC_PORT).unwrap(),
+        OnionNode::new(BROADCAST_HOST, BROADCAST_PORT).unwrap(),
+    ]
+    .into_iter()
+    .chain(helpers.iter().cloned())
+    .collect();
+    let asked_helpers = || -> Vec<String> {
+        stand_in
+            .asked_whether_there()
+            .into_iter()
+            .map(|request| request.host)
+            .filter(|host| host.starts_with("helper"))
+            .collect()
+    };
+
+    // A short way: the node is fifty blocks ahead. These fakes have no
+    // blocks, so every synchronisation fails; what counts is who was
+    // asked whether they are there before it did.
+    let near = FakeNode::start(start + 50);
+    stand_in.route(SYNC_HOST, SYNC_PORT, near.port());
+    let _ = core.continue_sync(
+        &mut SyncAttempt::through(&candidates),
+        &|| false,
+        &mut |_| {},
+    );
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(asked_helpers().is_empty(), "{:?}", asked_helpers());
+
+    // A long way: the first twelve, in the order of the list.
+    let far = FakeNode::start(start + BLOCKS_AHEAD);
+    stand_in.route(SYNC_HOST, SYNC_PORT, far.port());
+    let _ = core.continue_sync(
+        &mut SyncAttempt::through(&candidates),
+        &|| false,
+        &mut |_| {},
+    );
+    let asked_by = std::time::Instant::now() + Duration::from_secs(10);
+    while asked_helpers().len() < crate::HELPERS_AT_ONCE && std::time::Instant::now() < asked_by {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    let mut asked = asked_helpers();
+    asked.sort();
+    let mut expected: Vec<String> = helpers[..crate::HELPERS_AT_ONCE]
+        .iter()
+        .map(|helper| helper.host().to_owned())
+        .collect();
+    expected.sort();
+    assert_eq!(asked, expected);
+    // Through the sync listener's way, as the helpers' own connections go.
+    assert!(stand_in
+        .asked_whether_there()
+        .iter()
+        .all(|request| request.purpose == Purpose::Sync));
+}
+
 #[test]
 fn a_transaction_would_go_to_the_first_node_that_answers() {
     let Some(lib) = wallet_library() else { return };
@@ -469,6 +588,60 @@ fn a_transaction_would_go_to_the_first_node_that_answers() {
         Err(CoreError::TorNotReady { .. })
     ));
     assert!(stand_in.requests().is_empty());
+}
+
+#[test]
+fn the_candidates_after_the_two_nodes_are_helpers_and_send_last_but_one() {
+    let Some(lib) = wallet_library() else { return };
+    let dir = TempDir::new("helpers");
+    let stand_in = StandIn::start().unwrap();
+    let mut core = core_on(&lib, &dir, &stand_in);
+    // As many as the public list of the main network is meant to have.
+    let candidates: Vec<OnionNode> = (0..50)
+        .map(|i| OnionNode::new(&format!("candidate{i}.onion"), 18089).unwrap())
+        .collect();
+
+    // The candidate at 1 synchronises and the one after it broadcasts; the
+    // eighteen after those, wrapping around, may serve blocks besides.
+    // Twelve of them at a time, the others in their place one by one.
+    let nodes = Core::nodes_from(&candidates, 1).unwrap();
+    assert_eq!(nodes.sync(), &candidates[1]);
+    assert_eq!(nodes.broadcast(), &candidates[2]);
+    assert_eq!(nodes.helpers(), &candidates[3..21]);
+    assert_eq!(crate::HELPERS_AT_ONCE, 12);
+    assert_eq!(crate::HELPERS_AT_ONCE_WITH_BRIDGES, 1);
+    let nodes = Core::nodes_from(&candidates, 45).unwrap();
+    let wrapped: Vec<OnionNode> = candidates[47..50]
+        .iter()
+        .chain(&candidates[0..15])
+        .cloned()
+        .collect();
+    assert_eq!(nodes.helpers(), wrapped);
+    // Two candidates: no helper.
+    assert!(Core::nodes_from(&candidates[..2], 0)
+        .unwrap()
+        .helpers()
+        .is_empty());
+
+    // The wallet takes them, behind the sync listener.
+    core.set_nodes(Core::nodes_from(&candidates, 1).unwrap())
+        .unwrap();
+    core.ask_helpers_at_once(crate::HELPERS_AT_ONCE_WITH_BRIDGES);
+    core.leave_a_node_silent_for(Duration::from_secs(5));
+
+    // A transaction goes to a node that served no blocks if one answers:
+    // the broadcast node, the other candidates, then the helpers, and the
+    // node synchronised with last.
+    let route: Vec<OnionNode> = core
+        .broadcast_route(&candidates, None)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    let mut expected = vec![candidates[2].clone(), candidates[0].clone()];
+    expected.extend(candidates[21..50].iter().cloned());
+    expected.extend(candidates[3..21].iter().cloned());
+    expected.push(candidates[1].clone());
+    assert_eq!(route, expected);
 }
 
 #[test]
@@ -697,6 +870,296 @@ fn a_synchronisation_told_to_stop_tries_no_further_node_and_can_be_continued() {
     );
     assert!(asked_for_blocks(&second), "{:?}", second.asked());
     assert_eq!(first.asked().len(), asked_of_first);
+}
+
+/// A node that takes the wallet's first questions and then says nothing
+/// more: the wallet library would wait three and a half minutes for the
+/// blocks it asked for. The core closes the connection when nothing has
+/// come for as long as it is told to wait, and the next node is asked.
+#[test]
+fn a_node_that_stops_talking_is_left_for_the_next() {
+    let Some(lib) = wallet_library() else { return };
+    let dir = TempDir::new("silent");
+    let stand_in = StandIn::start().unwrap();
+    let mut core = core_on(&lib, &dir, &stand_in);
+    let height = core.restore_height() + BLOCKS_AHEAD;
+    // Longer than this test may take: were the silent node waited for,
+    // the test would say so by its time.
+    let silent = FakeNode::start_slow(height, Duration::from_secs(600));
+    let second = FakeNode::start(height);
+    stand_in.route(SYNC_HOST, SYNC_PORT, silent.port());
+    stand_in.route(BROADCAST_HOST, BROADCAST_PORT, second.port());
+    let candidates = [
+        OnionNode::new(SYNC_HOST, SYNC_PORT).unwrap(),
+        OnionNode::new(BROADCAST_HOST, BROADCAST_PORT).unwrap(),
+    ];
+    core.leave_a_node_silent_for(Duration::from_secs(1));
+
+    let began = std::time::Instant::now();
+    let outcome = core.sync_with_any(&candidates, &mut |_| {});
+    let took = began.elapsed();
+
+    // The second node is a fake without blocks, so the synchronisation
+    // ends with no node left. What matters is that it got that far.
+    assert!(
+        matches!(outcome, Err(CoreError::NoNodeAnswered { tried: 2, .. })),
+        "{outcome:?}"
+    );
+    assert!(asked_for_blocks(&silent), "{:?}", silent.asked());
+    assert!(asked_for_blocks(&second), "{:?}", second.asked());
+    assert_eq!(stand_in.sync_flow().hung_up(), 1);
+    assert!(took < Duration::from_secs(120), "it took {took:?}");
+    assert!(took >= Duration::from_secs(1), "it took {took:?}");
+}
+
+/// A node that sends slowly is not a node that says nothing: as long as
+/// something comes, however little at a time, nobody hangs up on it.
+#[test]
+fn a_node_that_answers_slowly_is_not_hung_up_on() {
+    let Some(lib) = wallet_library() else { return };
+    let dir = TempDir::new("slow-line");
+    let stand_in = StandIn::start().unwrap();
+    let mut core = core_on(&lib, &dir, &stand_in);
+    let height = core.restore_height() + BLOCKS_AHEAD;
+    let node = FakeNode::start(height);
+    stand_in.route(SYNC_HOST, SYNC_PORT, node.port());
+    // The answer to a request for blocks takes four times as long to
+    // arrive as a silent node would be given, a piece every fraction of
+    // that.
+    let silent_for = Duration::from_secs(2);
+    let whole_answer_takes = 8;
+    stand_in.limit_replies(Some(fake_node::BLOCKS_REPLY_BYTES / whole_answer_takes));
+    core.leave_a_node_silent_for(silent_for);
+
+    let began = std::time::Instant::now();
+    let outcome = core.sync();
+    let took = began.elapsed();
+
+    assert!(outcome.is_err(), "a fake node has no blocks: {outcome:?}");
+    assert!(asked_for_blocks(&node), "{:?}", node.asked());
+    assert_eq!(stand_in.sync_flow().hung_up(), 0);
+    assert!(took > silent_for * 2, "the line was not slow: {took:?}");
+}
+
+/// A synchronisation that was stopped and is continued at once goes on
+/// with the connection it has. Pointing the wallet at its node again, as
+/// at the start of a synchronisation, makes it connect anew and ask the
+/// node everything over again, which through Tor is many seconds each
+/// time a long scan is stopped to be saved.
+#[test]
+fn a_synchronisation_continued_at_once_keeps_its_connection() {
+    let Some(lib) = wallet_library() else { return };
+    let dir = TempDir::new("goes-on");
+    let stand_in = StandIn::start().unwrap();
+    let mut core = core_on(&lib, &dir, &stand_in);
+    let height = core.restore_height() + BLOCKS_AHEAD;
+    let node = FakeNode::start(height);
+    stand_in.route(SYNC_HOST, SYNC_PORT, node.port());
+    let candidates = [OnionNode::new(SYNC_HOST, SYNC_PORT).unwrap()];
+    let connections = || {
+        stand_in
+            .requests()
+            .into_iter()
+            .filter(|request| request.host == SYNC_HOST)
+            .count()
+    };
+
+    // Stopped before anything is asked: the attempt has pointed the
+    // wallet at its node and gone no further.
+    let mut attempt = SyncAttempt::through(&candidates);
+    let outcome = core.continue_sync(&mut attempt, &|| true, &mut |_| {});
+    assert!(
+        matches!(outcome, Err(CoreError::Wallet(Error::SyncStopped))),
+        "{outcome:?}"
+    );
+    assert_eq!(connections(), 0);
+    // The wallet connects, as it would have for the synchronisation.
+    assert_eq!(core.node_height().unwrap(), height);
+    let connected = connections();
+    assert_ne!(connected, 0);
+
+    // Continued, it asks for blocks on the connection it has.
+    let outcome = core.continue_sync(&mut attempt, &|| false, &mut |_| {});
+    assert!(outcome.is_err(), "a fake node has no blocks: {outcome:?}");
+    assert!(asked_for_blocks(&node), "{:?}", node.asked());
+    assert_eq!(connections(), connected, "{:?}", stand_in.requests());
+
+    // A new attempt points the wallet anew, and the wallet connects anew.
+    let outcome = core.sync_with_any(&candidates, &mut |_| {});
+    assert!(outcome.is_err(), "{outcome:?}");
+    assert!(connections() > connected, "{:?}", stand_in.requests());
+}
+
+/// Which node a synchronisation begins with, by what each has answered
+/// so far when asked whether it is there.
+#[test]
+fn the_first_node_in_the_list_that_is_there_is_the_one_to_begin_with() {
+    use crate::{begin_with, Begin};
+    let (yes, no, not_yet) = (Some(true), Some(false), None);
+
+    // The head of the list, as soon as it says yes, whatever the others
+    // say or have not said.
+    assert_eq!(begin_with(&[yes, not_yet, not_yet], false), Begin::With(0));
+    assert_eq!(begin_with(&[yes, yes, no], false), Begin::With(0));
+    // A later node, once all before it have said no.
+    assert_eq!(begin_with(&[no, yes, not_yet], false), Begin::With(1));
+    assert_eq!(begin_with(&[no, no, yes], false), Begin::With(2));
+    // While one before it has not answered, it is waited for, for a
+    // while; then the node that is there is taken.
+    assert_eq!(begin_with(&[not_yet, yes, yes], false), Begin::NotKnownYet);
+    assert_eq!(begin_with(&[no, not_yet, yes], false), Begin::NotKnownYet);
+    assert_eq!(begin_with(&[not_yet, yes, yes], true), Begin::With(1));
+    assert_eq!(begin_with(&[no, not_yet, yes], true), Begin::With(2));
+    // Nobody yet, and nobody at all.
+    assert_eq!(
+        begin_with(&[not_yet, no, not_yet], false),
+        Begin::NotKnownYet
+    );
+    assert_eq!(
+        begin_with(&[not_yet, no, not_yet], true),
+        Begin::NotKnownYet
+    );
+    assert_eq!(begin_with(&[no, no, no], false), Begin::WithNone);
+    assert_eq!(begin_with(&[], false), Begin::WithNone);
+}
+
+/// The nodes are asked all at once whether they are there, and nothing
+/// but that: a connection to each through Tor, closed again, and not a
+/// byte for any of them to answer.
+#[test]
+fn nodes_are_asked_at_once_whether_they_are_there_and_nothing_else() {
+    let Some(lib) = wallet_library() else { return };
+    let dir = TempDir::new("first-to-answer");
+    let stand_in = StandIn::start().unwrap();
+    let core = core_on(&lib, &dir, &stand_in);
+    let first = FakeNode::start(10);
+    let second = FakeNode::start(10);
+    let candidates = [
+        OnionNode::new(SYNC_HOST, SYNC_PORT).unwrap(),
+        OnionNode::new(BROADCAST_HOST, BROADCAST_PORT).unwrap(),
+        OnionNode::new(THIRD_HOST, 18089).unwrap(),
+    ];
+    let asked = || {
+        let mut hosts: Vec<String> = stand_in
+            .asked_whether_there()
+            .into_iter()
+            .map(|request| {
+                assert_eq!(request.purpose, Purpose::Sync);
+                request.host
+            })
+            .collect();
+        hosts.sort();
+        hosts
+    };
+    let mut all = vec![
+        SYNC_HOST.to_owned(),
+        BROADCAST_HOST.to_owned(),
+        THIRD_HOST.to_owned(),
+    ];
+    all.sort();
+    let never = || false;
+
+    // No node is there.
+    assert_eq!(core.first_to_answer(&candidates, &never), None);
+    assert_eq!(asked(), all);
+
+    // The second is, and the first is not: the second it is, without
+    // the twenty seconds the wallet library would have given the first.
+    stand_in.route(BROADCAST_HOST, BROADCAST_PORT, second.port());
+    let began = std::time::Instant::now();
+    assert_eq!(core.first_to_answer(&candidates, &never), Some(1));
+    assert!(began.elapsed() < Duration::from_secs(10));
+
+    // Both are: the first, as the list has it.
+    stand_in.route(SYNC_HOST, SYNC_PORT, first.port());
+    assert_eq!(core.first_to_answer(&candidates, &never), Some(0));
+
+    // Nothing was carried for any of this, and no node was sent a word.
+    assert!(stand_in.requests().is_empty(), "{:?}", stand_in.requests());
+    assert!(first.asked().is_empty(), "{:?}", first.asked());
+    assert!(second.asked().is_empty(), "{:?}", second.asked());
+    assert_eq!(stand_in.sync_flow().received(), 0);
+
+    // With one node there is nothing to choose, and nobody is asked; nor
+    // while Tor is not ready, or when told to stop.
+    let before = stand_in.asked_whether_there().len();
+    assert_eq!(core.first_to_answer(&candidates[..1], &never), None);
+    stand_in.set_ready(false);
+    assert_eq!(core.first_to_answer(&candidates, &never), None);
+    assert_eq!(stand_in.asked_whether_there().len(), before);
+    stand_in.set_ready(true);
+    stand_in.unroute(SYNC_HOST, SYNC_PORT);
+    stand_in.unroute(BROADCAST_HOST, BROADCAST_PORT);
+    assert_eq!(core.first_to_answer(&candidates, &|| true), None);
+
+    // Without a network every node says no, and Tor is found to have
+    // lost its network by it, as by any connection it is asked for. The
+    // questions asked above are given a moment first: one that was still
+    // on its way to a node that was there would say afterwards, and
+    // truly, that the network had been reached.
+    std::thread::sleep(Duration::from_millis(500));
+    stand_in.set_network(false);
+    assert_eq!(core.first_to_answer(&candidates, &never), None);
+    assert_eq!(core.tor_status().state, State::Lost);
+}
+
+/// A long list is not asked whole: six at a time in its order, and the
+/// next six only when nobody of those before said yes. Every node asked
+/// learns that a wallet is being opened.
+#[test]
+fn nodes_are_asked_six_at_a_time_and_no_more_than_needed() {
+    let Some(lib) = wallet_library() else { return };
+    let dir = TempDir::new("six-at-a-time");
+    let stand_in = StandIn::start().unwrap();
+    let core = core_on(&lib, &dir, &stand_in);
+    let there = FakeNode::start(10);
+    // Fourteen services: one host on fourteen ports, which the stand-in
+    // tells apart as Tor would tell fourteen hosts apart.
+    let candidates: Vec<OnionNode> = (1..=14)
+        .map(|port| OnionNode::new(THIRD_HOST, 1000 + port).unwrap())
+        .collect();
+    let ports_asked = |since: usize| -> Vec<u16> {
+        stand_in.asked_whether_there()[since..]
+            .iter()
+            .map(|request| request.port)
+            .collect()
+    };
+    let never = || false;
+    assert_eq!(crate::ASK_AT_ONCE, 6);
+
+    // Only the eighth is there: the first six say no, and the next six
+    // are asked after them; the last two never are.
+    stand_in.route(THIRD_HOST, 1008, there.port());
+    let before = stand_in.asked_whether_there().len();
+    assert_eq!(core.first_to_answer(&candidates, &never), Some(7));
+    let asked = ports_asked(before);
+    assert_eq!(asked.len(), 12, "{asked:?}");
+    let mut first: Vec<u16> = asked[..6].to_vec();
+    first.sort_unstable();
+    assert_eq!(first, (1001..=1006).collect::<Vec<u16>>(), "{asked:?}");
+    let mut second: Vec<u16> = asked[6..].to_vec();
+    second.sort_unstable();
+    assert_eq!(second, (1007..=1012).collect::<Vec<u16>>(), "{asked:?}");
+
+    // The third is there too: it is found among the first six, and
+    // nobody after them is asked at all.
+    stand_in.route(THIRD_HOST, 1003, there.port());
+    let before = stand_in.asked_whether_there().len();
+    assert_eq!(core.first_to_answer(&candidates, &never), Some(2));
+    let mut asked = ports_asked(before);
+    asked.sort_unstable();
+    assert_eq!(asked, (1001..=1006).collect::<Vec<u16>>());
+
+    // Nobody is there: every group is asked, each once, and the answer
+    // is none.
+    stand_in.unroute(THIRD_HOST, 1008);
+    stand_in.unroute(THIRD_HOST, 1003);
+    let before = stand_in.asked_whether_there().len();
+    assert_eq!(core.first_to_answer(&candidates, &never), None);
+    let mut asked = ports_asked(before);
+    asked.sort_unstable();
+    assert_eq!(asked, (1001..=1014).collect::<Vec<u16>>());
+    assert!(there.asked().is_empty(), "{:?}", there.asked());
 }
 
 mod fake_node;

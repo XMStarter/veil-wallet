@@ -20,13 +20,14 @@ use tor_socksproto::SocksAddr;
 /// hang on it.
 pub(crate) fn onion_hostname(addr: &SocksAddr) -> Option<String> {
     match addr {
-        SocksAddr::Hostname(name) => {
-            let name: &str = name.as_ref();
-            is_onion_hostname(name)
-                .then(|| name.strip_suffix('.').unwrap_or(name).to_ascii_lowercase())
-        }
+        SocksAddr::Hostname(name) => onion_name(name.as_ref()),
         SocksAddr::Ip(_) => None,
     }
+}
+
+/// The same for a name that comes as text and not out of a SOCKS request.
+pub(crate) fn onion_name(name: &str) -> Option<String> {
+    is_onion_hostname(name).then(|| name.strip_suffix('.').unwrap_or(name).to_ascii_lowercase())
 }
 
 /// True for `<label>.onion`, optionally with subdomains in front.

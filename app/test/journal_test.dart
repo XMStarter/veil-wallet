@@ -143,6 +143,62 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // The wallet library reports a transaction that paid nobody but the
+  // wallet itself, and that this wallet did not make, as one that went
+  // out with an amount of nothing. All there is to it is its fee, and a
+  // list of payments does not show it as a payment of its own.
+  testWidgets('what went out and carried nothing is not listed as a payment', (
+    tester,
+  ) async {
+    Transfer nothing(int number) => transfer(
+      direction: Direction.outgoing,
+      amount: '0.00',
+      timestamp: 1795400000 + number,
+      txid: 'only-a-fee-$number',
+    );
+    // Five payments and two entries that are only a fee, the newest of
+    // all among them.
+    final history = [nothing(0), ...payments(5), nothing(999999)];
+    final backend = await openHome(tester, 'en', history);
+    expect(find.byType(ActivityRow), findsNWidgets(5));
+    for (var number = 1; number <= 5; number++) {
+      expect(find.text(written(number)), findsOneWidget);
+    }
+    expect(find.text('−0.00'), findsNothing);
+    // Five are listed, so there is nothing more to lead to, whatever the
+    // history counts.
+    expect(find.byKey(const Key('all activity')), findsNothing);
+
+    // With a sixth payment the journal is there, and counts what it
+    // lists.
+    backend.report(history: [nothing(0), ...payments(6), nothing(999999)]);
+    await tester.pumpAndSettle();
+    expect(find.text('6 payments'), findsOneWidget);
+    await press(tester, 'All activity');
+    expect(find.text('−0.00'), findsNothing);
+    expect(find.textContaining('6 payments'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    // Only what went out with nothing: a payment that came in is listed
+    // whatever it says, and so is one whose amount cannot be read.
+    expect(isNoAmount('0.00'), isTrue);
+    expect(isNoAmount('0'), isTrue);
+    expect(isNoAmount('0.000000000000'), isTrue);
+    expect(isNoAmount('0.000000000001'), isFalse);
+    expect(isNoAmount('10.00'), isFalse);
+    expect(isNoAmount(''), isFalse);
+    expect(isNoAmount('none'), isFalse);
+    final kept = paymentsListed([
+      transfer(direction: Direction.incoming, amount: '0.00'),
+      transfer(direction: Direction.outgoing, amount: 'none'),
+      transfer(direction: Direction.outgoing, amount: '0.00'),
+    ]);
+    expect(kept.map((entry) => entry.direction), [
+      Direction.incoming,
+      Direction.outgoing,
+    ]);
+  });
+
   testWidgets('a list rounds an amount and the balance stays exact', (
     tester,
   ) async {

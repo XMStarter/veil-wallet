@@ -27,7 +27,8 @@ app running for a notice that says a wallet is open. Send takes an
 address and an amount, shows the transaction with its fee and total for a
 last look, and then how it went: sent, or, if the connection was lost,
 not known, which the wallet then clears up by itself. Settings has a line
-for each thing that can be set: the user's own node, Tor bridges, the
+for each thing that can be set: the user's own node, Tor bridges (not
+for now: no screen shows them, see `WalletBackend.bridgesOffered`), the
 password, the auto-lock, the recovery phrase shown again, language, the
 light or dark theme, and the wallet taken off the device; its last line
 leads to About Veil, which says what version and commit this is a build
@@ -114,6 +115,11 @@ are made of and how a failure is brought back is in
 file next to it first, which then takes its place, so that the app ended
 in the middle leaves the old settings and not half a file.
 
+The app offers no bridges for now (`WalletBackend.bridgesOffered`, off in
+`CoreBackend`): `test/bridges_off_test.dart` holds that no screen shows
+them, that a wallet is opened without the ones the settings hold, and
+that settings that cannot be read stop nothing then. The screens for
+bridges are kept and tested with a backend that offers them.
 `test/bridges_before_test.dart` walks the two ways to the bridges that
 need no open wallet: the line under the buttons of the first screens, and
 the screen that comes before them when the settings file could not be
@@ -211,9 +217,13 @@ app looks for the core and the wallet library in its own folder, next to
   takes Back itself for that, because Android, left to deal with it,
   ends the screen of an app that was not started from the home screen. The app taken
   off the list of recent apps, or its screen destroyed by Android while
-  a wallet is open, ends the process at once, because the wallet cannot
-  be reached without the Dart side: the wallet is then as it was last
-  saved. Not known until a phone shows it: whether a synchronisation
+  a wallet is open, ends the process, because the wallet cannot be kept
+  without the Dart side; first the Kotlin side has the core close the
+  wallet in order (`Core.endEverySession`, the core's
+  `veil_end_every_session` through JNI), which saves what a
+  synchronisation under way had scanned, for half a minute at most.
+  Until 2 December 2026 the process ended at once and a scan lost what
+  it had done since its last save, up to ten minutes. Not known until a phone shows it: whether a synchronisation
   goes on with the screen off for long (Android's documents promise the
   network in its deep sleep only to apps the user has exempted from
   battery saving, which Veil does not ask for), and what the phone's
@@ -237,7 +247,10 @@ app looks for the core and the wallet library in its own folder, next to
   Hiding amounts is one switch for the two screens, owned by Home. The
   journal says when it may be behind (no synchronisation finished yet,
   or one under way) and when a payment in doubt may be missing from it.
-  No filter, no search. Not seen on a phone yet.
+  No filter, no search. Not seen on a phone yet. What the lists hold is
+  the core's to say: for a wallet restored on the device, only what came
+  after the restore (`docs/concept.md`, "A restored wallet's journal
+  begins with the restore").
 - A row, on Home or in the journal, leads to the payment
   (`lib/screens/payment_screen.dart`): its amount to the last place,
   when, the state, the fee of one that went out, the address one came
@@ -265,8 +278,8 @@ app looks for the core and the wallet library in its own folder, next to
   `WalletBackend.usdRate`, which the real backend fills from the core's
   state. The core asks for it through Tor, of Kraken, then CoinGecko,
   then Hyperliquid (`native/veil_core/src/prices.rs`), and only while
-  prices are on. Not seen on a phone yet, and whether the sources answer
-  through Tor is not known.
+  prices are on. Not seen on a phone yet. Through Tor, on the owner's
+  machine, all three sources answered once.
 - New bridges take effect the next time the wallet is opened, and the
   programs they need have to be installed on the machine; none comes with
   the app yet. If bridges in the settings stop working, the screen that

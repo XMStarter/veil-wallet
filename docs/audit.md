@@ -67,7 +67,7 @@ Counted with `wc -l` over the source files of each part.
 
 | What | Version | Pinned by | Veil's changes |
 |---|---|---|---|
-| Monero wallet library (`wallet2` behind `monero_c`) | `monero_c` at `a59deb81`, tag `v0.18.5.3-RC1`; the Monero release is that repository's submodule | commit, in `native/wallet_lib/build.sh` | Five patches to Monero and two to `monero_c`, a few lines each, and one for the Android build only. `native/wallet_lib/README.md`, "Veil's patches", says what each does and why. |
+| Monero wallet library (`wallet2` behind `monero_c`) | `monero_c` at `a59deb81`, tag `v0.18.5.3-RC1`; the Monero release is that repository's submodule | commit, in `native/wallet_lib/build.sh` | Nine patches to Monero and four to `monero_c`, a few lines each but the one for helpers, which brings a file of Veil's own, and one for the Android build only. `native/wallet_lib/README.md`, "Veil's patches", says what each does and why. |
 | Arti, the Tor client | 0.48 | `native/Cargo.lock`, 512 packages in all | None. |
 | The certificate authorities a price source's certificate is checked against | `webpki-roots` 1.0.12: Mozilla's list as of that package | `native/Cargo.lock` | None. The device's own list is not read. A list this old stops matching the web's certificates in time; it is renewed by raising the version. |
 | lyrebird, the transport program in the Android package | 0.10.0, commit `59ac7e40` | commit; its Go packages by its `go.sum`; Go by checksum | None. `native/transports/README.md`. |
@@ -92,18 +92,20 @@ keeps one and the test that would fail if it did not. "Private chain" and
 | Promise | Kept by | Shown by |
 |---|---|---|
 | The wallet reaches a node only through Tor. | The wallet library is given a SOCKS listener of `veil_tor` as its proxy and an onion name as its node, nothing else (`veil_wallet/src/wallet.rs`, `Node`, `point_at`). `veil_core` builds a wallet's connection only from a running Tor (`Core`). | `without_the_listeners_there_is_no_connection_at_all`, `the_wallet_asks_for_its_sync_node_by_name_through_the_sync_listener` (`veil_core`); the `leaks` levels, which record every network call of the tests. |
-| Tor's listeners serve onion services and nothing else. | `veil_tor/src/onion.rs`, `socks.rs`: only `CONNECT` to a name ending in `.onion`; an address or any other name is refused before Tor is asked. | `clearnet_hostname_is_refused_without_connecting`, `ip_literal_is_refused_without_connecting`, `made_up_handshakes_reach_tor_for_onion_services_only`, `made_up_names_reach_arti_as_onion_services_or_not_at_all`. |
+| Tor's listeners serve onion services and nothing else. | `veil_tor/src/onion.rs`, `socks.rs`: only `CONNECT` to a name ending in `.onion`; an address or any other name is refused before Tor is asked. The one other way to a connection through them, the core's question whether a node is there (`socks::ask_whether_there`), puts every name through the same check and sends nothing. | `clearnet_hostname_is_refused_without_connecting`, `ip_literal_is_refused_without_connecting`, `made_up_handshakes_reach_tor_for_onion_services_only`, `made_up_names_reach_arti_as_onion_services_or_not_at_all`, `services_are_asked_whether_they_are_there`. |
 | Nothing leaves the Tor network but the question for a price, and that only where the user has switched prices on. | The hosts and the requests are written in `veil_tor/src/outside.rs`: a caller names a `PriceSource` and can name no host, path or body; the host's name is handed to Tor as it stands and looked up by the exit relay; TLS runs from the app to the host, checked against a list of authorities that is compiled in. `veil_core/src/prices.rs`, `watch`, asks only while it is switched on, which a session is told when it starts (`prices`, off where the request does not say `true`) and by `set_prices`; the app keeps the switch in `AppSettings.prices`, off unless the file says `true`. | `a_request_names_its_host_and_nothing_of_the_wallet`, `with_prices_off_nobody_is_asked_and_switching_takes_effect_at_once`, `the_first_source_that_answers_is_believed_and_the_others_are_not_asked`, `a_tor_that_is_not_ready_is_sent_nothing`, `a_start_request_is_read_or_refused_with_a_reason`; in the app, `prices are off until they are switched on in settings`. With the wallet library: `a_session_names_a_price_while_prices_are_on_and_none_when_they_are_off`. With Tor: `the_price_of_xmr_is_asked_through_tor`. The `leaks` levels see none of it: in tests a source is a port on loopback. |
 | The listeners are on loopback. | `socks.rs`, `bind_loopback`: `127.0.0.1`, a port the system chooses; a peer that is not loopback is dropped. | `listener_is_on_loopback`; the `leaks` levels fail on a socket bound to every interface. |
 | No direct connection when Tor is not there. | `TorConnector::connect` refuses until Tor is ready. Apart from Arti's own connections into the Tor network, nothing in the process opens a socket to anywhere but loopback. | `nothing_is_asked_of_a_node_while_tor_is_not_ready`; with Tor: `refuses_onion_connect_before_tor_is_ready`. |
 | Bridges, when set, are the only way into Tor. | `veil_tor/src/bridges.rs`, `apply`: bridges switched on explicitly; every line and every transport program checked before Tor starts. | `made_up_bridge_lines_are_bridges_or_refused`; with Tor: `a_bridge_that_cannot_be_reached_is_not_gone_around`. |
-| Bridges that cannot be read are not taken for no bridges. | `app/lib/core/settings.dart`: a settings file that is there and cannot be read, or whose bridges cannot, gives settings marked `lost`; `app/lib/app.dart` then shows `SettingsLostScreen` in place of every screen that starts Tor. | `a made-up settings file costs settings and nothing else`; `app/test/bridges_before_test.dart`. |
+| Bridges that cannot be read are not taken for no bridges. | `app/lib/core/settings.dart`: a settings file that is there and cannot be read, or whose bridges cannot, gives settings marked `lost`; `app/lib/app.dart` then shows `SettingsLostScreen` in place of every screen that starts Tor. For now the app offers no bridges (`WalletBackend.bridgesOffered`, `docs/concept.md`, "No bridges in the app, for now"): it opens every wallet without them and shows that screen only where it does. | `a made-up settings file costs settings and nothing else`; `app/test/bridges_before_test.dart`, with a backend that offers bridges; `app/test/bridges_off_test.dart`, and with the core, `bridges in the settings are not given to the core while the app offers none`. |
 | A node is an onion service. | `veil_core/src/node.rs`, `OnionNode`; `veil_wallet::is_onion_host`. | `made_up_nodes_are_onion_services_with_a_port_or_refused`, `only_onion_nodes_are_accepted`. |
+| Blocks served by nodes other than the one synchronised with are that node's blocks. | `veil_core`: helpers are the candidates after the sync and broadcast nodes, other services than those and each other, eighteen at most (`Nodes::with_helpers`, `Core::nodes_from`), twelve at a time and one with bridges (`HELPERS_AT_ONCE`), behind the sync listener only (`veil_wallet`, `set_helpers`), and asked whether they are there, nothing sent, when the sync node has said that the way is long enough for them (`HELPERS_FROM_BLOCKS`, `Core::refresh_watched`). In the wallet library, patch `monero/0007`: every block a helper sends is held against the sync node's list of hashes (`inspect_chunk`), the numbers of its outputs against those before it (`helper_linker`), and the sync node's own blocks wait until a helper has found its chain to be theirs (`held_back` in `native/wallet_lib/src/veil_parallel_fetch.h`, which decides who fetches what). The bodies of transactions are not checked, from any node. | `native/wallet_lib/tests/parallel_fetch_test.cpp` in the `offline` level, once with ThreadSanitizer; `the_candidates_after_the_two_nodes_are_helpers_and_send_last_but_one`, `helpers_are_other_services_than_the_two_and_than_each_other`, `helpers_are_onion_services_behind_the_sync_nodes_proxy`. `the_helpers_to_come_are_asked_whether_they_are_there`. Private chain: `helpers_share_a_long_download_and_one_on_another_chain_is_left`, `a_short_way_is_shared_with_helpers_too`, `a_sync_node_on_another_chain_is_left_when_two_helpers_say_so`. |
 | Synchronising and sending use different circuits, and different nodes where another answers. | Two listeners (`Purpose::Sync`, `Purpose::Broadcast`), the second with a circuit of its own for every connection (`service.rs`, `TorConnector::new`). | Private chain: `synchronises_through_one_listener_and_sends_through_the_other`. That the circuits differ inside Tor is Arti's `isolated_client` and is not tested. |
 | An app holds real money only when it was built to. | The network is said when the app is built and is stagenet where nothing is said (`app/lib/core/network.dart`, `native/check.sh`: `VEIL_NETWORK`); the wallet of each network has a folder of its own (`app/lib/core/paths.dart`); a start request names the network and the core has no default (`veil_core/src/ffi.rs`, `parse_start`), with public nodes for each network apart (`veil_core/src/public_nodes.rs`). On Android a build for trying is another app than the released one (`app/android/app/build.gradle.kts`), and `check.sh` builds none unless it is told the main network. | `an app that was told nothing is for stagenet`, `each network has a folder of its own for its wallet`, `a_start_request_is_read_or_refused_with_a_reason`, `made_up_start_requests_are_read_or_refused`, `no_node_is_on_both_networks`. That an APK carries the identifier its network gives it was read off two builds by hand, not by a test. |
 | A test-only way around Tor cannot be in an app. | The `regtest` feature of `veil_wallet` and the `stand-in` feature of `veil_tor` do not compile in an optimised build (`compile_error!` in each `lib.rs`). | `check.sh`, `no_test_features_in_a_release`, after every build of the core for an app: for Android in `--android offline`, which hosted CI runs on every pull request, and in the build of the package (`--android app`, `--android release`); for the desktop in the `offline` level on a machine with the wallet library. |
 | Every payment arrives at a fresh address, and never more unused ones in a row than a restore would find. | `veil_wallet`, `receive_address`, `MAX_UNUSED_ADDRESSES`. | `receive_address_stays_the_same_until_it_is_used`, `extra_addresses_are_capped`; private chain: `a_restore_finds_payments_past_long_runs_of_unused_addresses`. |
 | An amount is the amount written. | `veil_wallet/src/amount.rs`: integers only. | `made_up_amounts_are_read_exactly_or_refused`, against a second reading with wider numbers. |
+| A wallet restored on a device lists none of the payments from before the restore, and its balance is whole. | `veil_core/src/session.rs`: a restore keeps the note `veil.journal_from` in the wallet's data file (`JOURNAL_FROM_RESTORED`), the height the first node asked afterwards names as the end of its chain takes its place (`begin_journal_after_the_restore`), and the history the state carries is what lies in a block from that height on, with what lies in none (`in_journal`, called by `Seen::of`); the balance is read as before. A data file rebuilt from the keys loses the note. | `the_journal_of_a_restored_wallet_begins_with_its_restore`, `a_restored_wallet_keeps_where_its_journal_begins`. Private chain: the end of `a_long_scan_is_saved_on_the_way_gives_way_and_misses_nothing`. |
 | What is confirmed and what the balance says is exact; only a list of payments rounds. | The core reports every amount with all its places. `app/lib/core/amount.dart`, `xmrShown`, writes one with eight places at most, in whole numbers, and is called by the row of a payment (`app/lib/widgets/activity_row.dart`) and by nothing else; Send, the balance and the screen of one payment (`app/lib/screens/payment_screen.dart`) show what the core wrote. | `a made-up amount is written in a list close to what it is`; `a list rounds an amount and the balance stays exact`, `the dollars of a row are those of the exact amount` (`app/test/journal_test.dart`); `a payment that went out says its amount exactly and its fee` (`app/test/payment_test.dart`). |
 | Nothing is sent without a review, and zero never means everything. | `prepare_send` builds, `commit` sends; `SendAmount::Everything` is the only way to send all. | `sending_is_refused_before_anything_is_built`; private chain: `receives_reviews_sends_and_survives_a_lost_answer`. |
 | A payment is made once. | A send whose outcome is unknown is written to disk at once, blocks other sends, and is looked for after every synchronisation (`veil_core/src/session.rs`). | Private chain: `lost_connections_lose_no_funds_and_hide_no_send`, `receives_reviews_sends_and_survives_a_lost_answer`; `a_send_left_unknown_by_an_earlier_session_is_taken_up_again`. |
@@ -128,7 +130,17 @@ wallet is. It cannot take funds. It can refuse to serve, serve an old
 chain, or leave transactions out, and the wallet then shows less than is
 there; nodes are public and chosen among several. It learns roughly when
 a wallet was made, from where the wallet starts scanning, and when it is
-online. See "Known to be weak" for what the node learns when a
+online. Every public node on the list is connected to, with nothing
+sent, when a wallet is about to synchronise for the first time after
+being opened or after a failure, so each learns that some wallet came
+online then; the connections are Tor's and say no more. The node a
+wallet synchronises with learns, from its first request for blocks in a
+session, where the wallet stood to within 128 blocks, some four hours,
+and so roughly when it last synchronised (patch `monero/0009`; the
+library's own rounding was 1024 blocks). Which node a
+wallet synchronises with changes from one opening to the next, the list
+being put in a random order each time, so no one node sees all of a
+wallet's sessions as a rule. See "Known to be weak" for what the node learns when a
 transaction is built.
 
 **Somebody who gets hold of the device while the wallet is locked.** The
@@ -185,6 +197,7 @@ Each of these has a test on made-up input; `docs/development.md`,
 | The disk | The wallet's files | The wallet library. The notes Veil keeps in the data file (the user's nodes, a send whose outcome is unknown) are read back in `veil_core/src/session.rs`. |
 | Any program on the machine | A SOCKS request to a listener | `tor-socksproto`, then `veil_tor/src/onion.rs` |
 | A Monero node, through Tor | Answers to the wallet's requests | The wallet library, entirely |
+| A helper, a node besides the one synchronised with, through Tor | Blocks | The wallet library's own reading, then Veil's comparisons with the sync node's hashes and output numbers (patch `monero/0007`, `inspect_chunk`), then the wallet library |
 | The Tor network | Everything Tor says | Arti, entirely |
 | A source of a price, through an exit relay, where prices are on | An answer over HTTP, and the JSON in it | TLS by `rustls`; the answer's head by `httparse` and its body by `veil_tor/src/outside.rs` (`answer_in`); the price by `veil_core/src/prices.rs` (`price_in`, with `serde_json`), then `app/lib/core/fiat.dart` |
 | The app | Requests and commands as JSON | `veil_core/src/ffi.rs` |
@@ -192,7 +205,11 @@ Each of these has a test on made-up input; `docs/development.md`,
 The two rows that end in "entirely" are where input from the network
 meets code that is not Veil's. The wallet library is C++; one test hands
 it a node's answers made up (`made_up_answers_from_a_node_...`), and none
-hands it blocks or transactions.
+hands it blocks or transactions. A helper's answer is read by the same
+code as the sync node's; what Veil adds to it compares what was read
+with the sync node's list, and no test hands it made-up answers: a
+helper is asked only once a real node has given a first answer and its
+list, which a fake node in a test cannot.
 
 ## Code that the compiler does not check
 
@@ -203,7 +220,7 @@ another language:
 |---|---|---|
 | `veil_wallet/src/wallet.rs` | 43, and 3 `unsafe impl` | Calls into the wallet library; the file lock; pointers handed to the thread that watches a synchronisation |
 | `veil_wallet/src/sys/mod.rs` | 6 | Loading the library and reading the strings it returns |
-| `veil_core/src/ffi.rs` | 17, in 13 functions that are `unsafe` to call | The C interface the app uses |
+| `veil_core/src/ffi.rs` | 17, in 13 functions that are `unsafe` to call | The C interface the app uses. Two more functions take no pointer and are not `unsafe`: `veil_end_every_session`, which closes every open session, and, on Android only, its JNI name for the app's Kotlin side, which touches neither of its arguments |
 | `veil_tor/src/ffi.rs` | 7, in 9 such functions | A C interface to Tor alone. The app does not call it, but its seven functions (`veil_tor_start` and the rest) are exported from the app's core library all the same, because the crate is part of it. |
 
 Counted with `grep -c 'unsafe {'`. Every block has a comment that begins
@@ -360,7 +377,8 @@ Each of these is known to the project and not put right.
 - **Two of the three price sources may turn Tor away.** Kraken and
   CoinGecko stand behind a service that at times answers a request from
   an exit relay with a refusal or a puzzle; the third is there for
-  that. Then the app shows no price, or Hyperliquid's.
+  that. Then the app shows no price, or Hyperliquid's. In the one run
+  through Tor so far neither did.
 - **The list of certificate authorities is the one of the build**, not
   the device's and not renewed by itself.
 - **A loss of the network that shows only as timeouts** is read as nodes
@@ -391,6 +409,13 @@ Each of these is known to the project and not put right.
   cause of the damaged heap is open, and whether there are other faults
   of the kind is not known: nothing runs the library under a tool that
   would see them.
+- **A helper is held to the sync node's blocks, not to its transactions.**
+  The bodies of the transactions in a block come pruned, without what
+  would bind them to the block's list of transaction hashes, from any
+  node. A helper can therefore hide a payment or a spend in the blocks it
+  serves, as the sync node can in all of them; it cannot take or make
+  up a payment. A check of samples against the sync node was offered and
+  put off by the owner.
 - **The listeners take any program on the machine**, as said above.
 - **Dart and Kotlin strings cannot be wiped**, so a password and a phrase
   stay in the app's memory until it is freed and reused.
@@ -406,21 +431,28 @@ Each of these is known to the project and not put right.
 - Money on the main network. A new, empty wallet has synchronised with
   public nodes there in the owner's runs, and that is all: no payment
   was ever received or sent on it by anything here. The public nodes an
-  app for the main network goes to are five from the list at
-  monero.fail that the owner chose and nobody of this project has
-  vetted (`veil_core/src/public_nodes.rs`, `docs/concept.md`, "Decided
-  for the release").
-- The price of XMR asked through the real Tor: the client has spoken to
-  all three sources from a cloud session, without Tor and through a
-  gateway that shows a certificate of its own, which the check against
-  the compiled-in authorities refused as it should. Through Tor, and
-  with the hosts' own certificates, it has not run.
+  app for the main network goes to are sixty-one from the list at
+  monero.fail that the owner chose by one measurement of speed and
+  nobody of this project has vetted (`veil_core/src/public_nodes.rs`,
+  `docs/concept.md`, "Decided after the first release"); who runs most
+  of them is not known.
+- The price of XMR on a phone. Through the real Tor it was asked once,
+  on the owner's machine on 29 November 2026, and all three sources
+  named a price at the first try, within five seconds each and within
+  one per cent of each other; that is one run from one network.
 - A network that really blocks Tor. Bridges were seen to carry Tor from
   a network that does not block it. WebTunnel was not tried at all.
 - The Kotlin side beyond the owner's hand on one phone, a Samsung Galaxy
   A17.
 - Blocks and transactions made up for the wallet library; anything made
   up for Arti.
+- Helpers that serve wrong blocks through the real Tor. Through it,
+  helpers have served the newest thousand blocks of the main network in
+  the owner's runs of the `tor` level, and on the phone the owner found
+  a first synchronisation several times faster with them, with nothing
+  reported as wrong; a helper on another chain, or one that sends what
+  does not fit, has been met on a private chain only, where every node
+  is a daemon on the same machine.
 - Fuzzing guided by coverage, a sanitizer, or Miri on the `unsafe` code.
 - The leak check on the real Tor client, on the app's window, on Windows
   or on Android.

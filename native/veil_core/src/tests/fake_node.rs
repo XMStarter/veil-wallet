@@ -18,6 +18,7 @@ pub const BLOCKS_REPLY_BYTES: usize = 256 * 1024;
 pub struct FakeNode {
     port: u16,
     asked: Arc<Mutex<Vec<String>>>,
+    blocks_asked: Arc<Mutex<Vec<Vec<u8>>>>,
 }
 
 impl FakeNode {
@@ -34,15 +35,22 @@ impl FakeNode {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("loopback port");
         let port = listener.local_addr().expect("local address").port();
         let asked = Arc::new(Mutex::new(Vec::new()));
+        let blocks_asked = Arc::new(Mutex::new(Vec::new()));
         let log = Arc::clone(&asked);
+        let bodies = Arc::clone(&blocks_asked);
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(stream) = stream else { return };
                 let log = Arc::clone(&log);
-                std::thread::spawn(move || serve(stream, height, delay, &log));
+                let bodies = Arc::clone(&bodies);
+                std::thread::spawn(move || serve(stream, height, delay, &log, &bodies));
             }
         });
-        FakeNode { port, asked }
+        FakeNode {
+            port,
+            asked,
+            blocks_asked,
+        }
     }
 
     pub fn port(&self) -> u16 {
@@ -54,16 +62,31 @@ impl FakeNode {
     pub fn asked(&self) -> Vec<String> {
         self.asked.lock().unwrap().clone()
     }
+
+    /// The body of each request for blocks so far, as the wallet library
+    /// wrote it: Monero's binary format of keys and values.
+    pub fn blocks_asked(&self) -> Vec<Vec<u8>> {
+        self.blocks_asked.lock().unwrap().clone()
+    }
 }
 
 /// Answers requests on one connection until it closes.
-fn serve(mut stream: TcpStream, height: u64, delay: Duration, log: &Mutex<Vec<String>>) {
+fn serve(
+    mut stream: TcpStream,
+    height: u64,
+    delay: Duration,
+    log: &Mutex<Vec<String>>,
+    bodies: &Mutex<Vec<Vec<u8>>>,
+) {
     while let Some((path, body)) = read_request(&mut stream) {
         let (kind, reply) = if path == "/json_rpc" {
-            let method = json_string(&body, "method").unwrap_or_default();
+            let method = json_string(&String::from_utf8_lossy(&body), "method").unwrap_or_default();
             log.lock().unwrap().push(format!("{path} {method}"));
             ("application/json", json_reply(height).into_bytes())
         } else {
+            if path == "/getblocks.bin" {
+                bodies.lock().unwrap().push(body);
+            }
             log.lock().unwrap().push(path);
             std::thread::sleep(delay);
             ("application/octet-stream", vec![0u8; BLOCKS_REPLY_BYTES])
@@ -194,7 +217,7 @@ fn hard_forks() -> String {
 }
 
 /// Reads one HTTP request and returns its path and body.
-fn read_request(stream: &mut TcpStream) -> Option<(String, String)> {
+fn read_request(stream: &mut TcpStream) -> Option<(String, Vec<u8>)> {
     let mut received = Vec::new();
     let mut chunk = [0u8; 4096];
     let head_end = loop {
@@ -226,7 +249,7 @@ fn read_request(stream: &mut TcpStream) -> Option<(String, String)> {
             _ => return None,
         }
     }
-    let body = String::from_utf8_lossy(&received[head_end..head_end + length]).into_owned();
+    let body = received[head_end..head_end + length].to_vec();
     Some((path, body))
 }
 

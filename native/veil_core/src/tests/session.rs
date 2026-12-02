@@ -65,6 +65,7 @@ fn start_with_password(
         transport: Box::new(move |_| Ok(Box::new(stand_in) as Box<dyn Transport>)),
         wallet: Box::new(|_| {}),
         save_every: crate::session::SAVE_EVERY,
+        silent_for: crate::SILENT_FOR,
         send_settles_after: crate::session::SEND_SETTLES_AFTER,
         price_pace: crate::prices::PACE,
     };
@@ -169,6 +170,7 @@ fn a_session_names_a_price_while_prices_are_on_and_none_when_they_are_off() {
         },
         wallet: Box::new(|_| {}),
         save_every: crate::session::SAVE_EVERY,
+        silent_for: crate::SILENT_FOR,
         send_settles_after: crate::session::SEND_SETTLES_AFTER,
         price_pace: crate::prices::Pace {
             every: Duration::from_millis(100),
@@ -241,6 +243,110 @@ fn a_wallet_restored_from_its_phrase_has_the_same_address() {
     let state = opened(&session);
     assert_eq!(state.phase, Phase::Ready, "{state:#?}");
     assert_eq!(state.receive_address, address);
+}
+
+/// The journal of a restored wallet begins with the block after the one
+/// a node named as its last when first asked after the restore: what came
+/// in a block before that is left out, what came after it or is in no
+/// block yet stays. Until a node has been asked, only what is in no block
+/// stays; a wallet that was not restored here keeps everything. Needs no
+/// wallet library.
+#[test]
+fn the_journal_of_a_restored_wallet_begins_with_its_restore() {
+    use crate::session::{in_journal, JournalFrom};
+    use veil_wallet::{Direction, Transfer};
+    let transfer = |txid: &str, block_height: u64, pending: bool, failed: bool| Transfer {
+        txid: txid.to_owned(),
+        direction: Direction::Incoming,
+        amount: "1".parse().unwrap(),
+        fee: Amount::ZERO,
+        block_height,
+        confirmations: 0,
+        timestamp: 0,
+        pending,
+        failed,
+        address_indices: vec![1],
+    };
+    let history = vec![
+        transfer("long before", 3_700_000, false, false),
+        transfer("the last block before", 3_819_199, false, false),
+        transfer("the first block after", 3_819_200, false, false),
+        transfer("later", 3_819_300, false, false),
+        transfer("waiting", 0, true, false),
+        transfer("failed", 0, false, true),
+    ];
+    let names = |from| -> Vec<String> {
+        in_journal(history.clone(), from)
+            .into_iter()
+            .map(|transfer| transfer.txid)
+            .collect()
+    };
+    assert_eq!(names(JournalFrom::Everything).len(), history.len());
+    assert_eq!(
+        names(JournalFrom::Block(3_819_200)),
+        ["the first block after", "later", "waiting", "failed"]
+    );
+    assert_eq!(names(JournalFrom::TheRestore), ["waiting", "failed"]);
+}
+
+/// A restored wallet keeps, in its data file, that its journal begins with
+/// the restore, from the restore on, and the height the first node it
+/// asked named as the end of its chain once one has; a wallet made here
+/// keeps nothing of the kind.
+#[test]
+fn a_restored_wallet_keeps_where_its_journal_begins() {
+    use crate::session::{JOURNAL_FROM_NOTE, JOURNAL_FROM_RESTORED};
+    let dir = TempDir::new("session-journal-from");
+    let Some(made) = config(&dir, "made") else {
+        return;
+    };
+    let lib = super::wallet_library().unwrap();
+    let note_of = |path: &std::path::Path| {
+        let wallet = veil_wallet::Wallet::open(&lib, path, PASSWORD, Network::Mainnet).unwrap();
+        wallet.note(JOURNAL_FROM_NOTE).unwrap()
+    };
+    let stand_in = StandIn::start().unwrap();
+    let session = start(made.clone(), &stand_in, WalletSource::Create);
+    assert_eq!(opened(&session).phase, Phase::Ready);
+    let phrase = session.recovery_phrase().unwrap();
+    assert_eq!(session.close().phase, Phase::Closed);
+    assert_eq!(note_of(&made.wallet_path), "");
+
+    // Restored, and closed before any node was asked.
+    let restored = config(&dir, "restored").unwrap();
+    let session = start(
+        restored.clone(),
+        &stand_in,
+        WalletSource::Restore {
+            phrase,
+            restore_height: 0,
+        },
+    );
+    assert_eq!(opened(&session).phase, Phase::Ready);
+    assert_eq!(session.close().phase, Phase::Closed);
+    assert_eq!(note_of(&restored.wallet_path), JOURNAL_FROM_RESTORED);
+
+    // Opened again, it asks a node, which names the end of its chain. This
+    // fake has no blocks, so the synchronisation fails after that.
+    let height = 4_000_000;
+    let node = FakeNode::start(height);
+    stand_in.route(SYNC_HOST, SYNC_PORT, node.port());
+    let session = start(restored.clone(), &stand_in, WalletSource::Open);
+    assert_eq!(opened(&session).phase, Phase::Ready);
+    session.sync();
+    wait(&session, |state| state.syncs_ended >= 1);
+    assert_eq!(session.close().phase, Phase::Closed);
+    assert_eq!(note_of(&restored.wallet_path), height.to_string());
+
+    // And keeps it: a node that names another end changes nothing.
+    let later = FakeNode::start(height + 100);
+    stand_in.route(SYNC_HOST, SYNC_PORT, later.port());
+    let session = start(restored.clone(), &stand_in, WalletSource::Open);
+    assert_eq!(opened(&session).phase, Phase::Ready);
+    session.sync();
+    wait(&session, |state| state.syncs_ended >= 1);
+    assert_eq!(session.close().phase, Phase::Closed);
+    assert_eq!(note_of(&restored.wallet_path), height.to_string());
 }
 
 #[test]
@@ -511,6 +617,7 @@ fn a_send_left_unknown_by_an_earlier_session_is_taken_up_again() {
                 wallet.set_note("veil.unknown_send", &note).unwrap();
             }),
             save_every: crate::session::SAVE_EVERY,
+            silent_for: crate::SILENT_FOR,
             send_settles_after: crate::session::SEND_SETTLES_AFTER,
             price_pace: crate::prices::PACE,
         };
@@ -567,6 +674,132 @@ fn mid_sync(config: SessionConfig, stand_in: &StandIn) -> (Session, FakeNode, Fa
     (session, first, second)
 }
 
+/// A list of nodes that begins with one that is down: the session asks
+/// all of them at once whether they are there and begins with the first
+/// that is. The wallet library is never pointed at the node that is
+/// down, which it would have given twenty seconds.
+#[test]
+fn a_session_begins_with_the_first_node_that_is_there() {
+    let dir = TempDir::new("session-first-there");
+    let Some(config) = config(&dir, "w") else {
+        return;
+    };
+    let stand_in = StandIn::start().unwrap();
+    let session = start(config, &stand_in, WalletSource::Create);
+    assert_eq!(opened(&session).phase, Phase::Ready);
+    // Nobody is asked anything before a synchronisation.
+    assert!(stand_in.asked_whether_there().is_empty());
+    // The first node of the list has no route: it is not there.
+    let second = FakeNode::start_slow(4_000_000, SLOW);
+    stand_in.route(BROADCAST_HOST, BROADCAST_PORT, second.port());
+
+    session.sync();
+    let asked = (0..600).any(|_| {
+        std::thread::sleep(Duration::from_millis(50));
+        asked_for_blocks(&second)
+    });
+    assert!(asked, "the second node was never asked for blocks");
+    let mut asked: Vec<String> = stand_in
+        .asked_whether_there()
+        .into_iter()
+        .map(|request| request.host)
+        .collect();
+    asked.sort();
+    asked.dedup();
+    let mut both = vec![SYNC_HOST.to_owned(), BROADCAST_HOST.to_owned()];
+    both.sort();
+    assert_eq!(asked, both);
+    // What the wallet library itself connected to: the second node only.
+    let requests = stand_in.requests();
+    assert!(
+        requests
+            .iter()
+            .all(|request| request.host == BROADCAST_HOST),
+        "{requests:?}"
+    );
+    assert_eq!(session.close().phase, Phase::Closed);
+}
+
+/// A node that stops talking in the middle does not hold a session for
+/// the minutes the wallet library would wait: the session is told how
+/// long a node may be silent, and goes on to the next.
+#[test]
+fn a_session_leaves_a_node_that_has_stopped_talking() {
+    let dir = TempDir::new("session-silent");
+    let Some(config) = config(&dir, "w") else {
+        return;
+    };
+    let stand_in = StandIn::start().unwrap();
+    // Silent for longer than this test may take.
+    let silent = FakeNode::start_slow(4_000_000, Duration::from_secs(600));
+    let second = FakeNode::start(4_000_000);
+    stand_in.route(SYNC_HOST, SYNC_PORT, silent.port());
+    stand_in.route(BROADCAST_HOST, BROADCAST_PORT, second.port());
+    let transport = stand_in.clone();
+    let hooks = Hooks {
+        transport: Box::new(move |_| Ok(Box::new(transport) as Box<dyn Transport>)),
+        wallet: Box::new(|_| {}),
+        save_every: crate::session::SAVE_EVERY,
+        silent_for: Duration::from_secs(1),
+        send_settles_after: crate::session::SEND_SETTLES_AFTER,
+        price_pace: crate::prices::PACE,
+    };
+    let session = Session::start_with(config, WalletSource::Create, PASSWORD, hooks);
+    assert_eq!(opened(&session).phase, Phase::Ready);
+
+    session.sync();
+    // The second node is a fake without blocks, so the synchronisation
+    // ends as failed; what matters is that it came to the second node
+    // and to an end.
+    let state = wait(&session, |state| state.syncs_ended == 1);
+    assert!(matches!(state.sync, SyncState::Failed(_)), "{state:#?}");
+    assert!(asked_for_blocks(&silent), "{:?}", silent.asked());
+    assert!(asked_for_blocks(&second), "{:?}", second.asked());
+    assert_eq!(stand_in.sync_flow().hung_up(), 1);
+    assert_eq!(session.close().phase, Phase::Closed);
+}
+
+/// On the main network the first blocks of a synchronisation are tens of
+/// megabytes and take minutes over Tor. How far there is to go is known
+/// as soon as a node has answered, and is said then, not when the first
+/// blocks have come.
+#[test]
+fn how_far_there_is_to_go_is_said_before_the_first_blocks_have_come() {
+    let dir = TempDir::new("session-ahead");
+    let Some(config) = config(&dir, "w") else {
+        return;
+    };
+    let stand_in = StandIn::start().unwrap();
+    // Before a synchronisation there is nothing to say.
+    let (session, _first, _second) = mid_sync(config, &stand_in);
+    // The node has been asked for blocks and has given none: these fakes
+    // have none. Nothing is scanned, and the state says so; and it says
+    // where the chain ends and where the wallet stands.
+    let state = wait(&session, |state| state.sync_ahead.is_some());
+    assert_eq!(
+        state.sync,
+        SyncState::Running { progress: None },
+        "{state:#?}"
+    );
+    let ahead = state.sync_ahead.unwrap();
+    assert_eq!(ahead.node_height, 4_000_000);
+    // A wallet made today begins a week back, not at the first block.
+    assert!(ahead.wallet_height > 1_000_000, "{ahead:?}");
+    assert!(ahead.wallet_height <= ahead.node_height, "{ahead:?}");
+    assert!(ahead.blocks_left() > 0);
+    // It crosses the interface as the heights of a synchronisation
+    // under way.
+    let json = crate::ffi::state_json(&state);
+    assert_eq!(json["sync"]["name"], "running");
+    assert_eq!(json["sync"]["node_height"], 4_000_000);
+    assert_eq!(json["sync"]["wallet_height"], ahead.wallet_height);
+
+    // When the synchronisation has ended, it is gone with it.
+    let state = wait(&session, |state| state.syncs_ended == 1);
+    assert_eq!(state.sync_ahead, None, "{state:#?}");
+    assert_eq!(session.close().phase, Phase::Closed);
+}
+
 #[test]
 fn a_command_does_not_wait_for_a_synchronisation_to_end() {
     let dir = TempDir::new("session-interrupt");
@@ -619,17 +852,27 @@ fn a_send_asked_for_during_a_synchronisation_waits_for_its_end() {
     let state = wait(&session, |state| state.send == SendState::Preparing);
     assert_eq!(state.syncs_ended, 0, "{state:#?}");
 
-    // Cancelled, it is gone, and the synchronisation is still running.
+    // Cancelled, it is gone. The synchronisation it waited for may end
+    // meanwhile, and these nodes have no blocks, so it ends as failed:
+    // the send that was cancelled does not come back as failed with it.
     session.cancel_send();
     let state = wait(&session, |state| state.send == SendState::Idle);
-    assert_eq!(state.syncs_ended, 0, "{state:#?}");
+    let ended_before = state.syncs_ended;
+    std::thread::sleep(SLOW);
+    assert_eq!(session.state().send, SendState::Idle);
 
-    // Asked for again, it is built when the synchronisation has ended.
-    // That one failed and the wallet is empty, so the send fails too; what
-    // matters here is the order.
+    // Asked for again, it is built when a synchronisation has ended, the
+    // one under way or one made for it. That one fails and the wallet is
+    // empty, so the send fails too; what matters here is the order: the
+    // send fails in the same change of the state as the synchronisation
+    // it waited for, and with its reason.
     session.prepare_send(&address, SendAmount::Everything);
     let state = wait(&session, |state| matches!(state.send, SendState::Failed(_)));
-    assert_eq!(state.syncs_ended, 1, "{state:#?}");
+    assert!(state.syncs_ended > ended_before, "{state:#?}");
+    let (SendState::Failed(send), SyncState::Failed(sync)) = (&state.send, &state.sync) else {
+        panic!("{state:#?}");
+    };
+    assert_eq!(send, sync);
     assert_eq!(session.close().phase, Phase::Closed);
 }
 
@@ -783,6 +1026,7 @@ fn a_wallet_is_not_made_when_tor_does_not_start() {
             }),
             wallet: Box::new(|_| {}),
             save_every: crate::session::SAVE_EVERY,
+            silent_for: crate::SILENT_FOR,
             send_settles_after: crate::session::SEND_SETTLES_AFTER,
             price_pace: crate::prices::PACE,
         };
@@ -860,6 +1104,7 @@ fn a_wallet_that_is_open_is_not_opened_by_a_second_session() {
         }),
         wallet: Box::new(|_| {}),
         save_every: crate::session::SAVE_EVERY,
+        silent_for: crate::SILENT_FOR,
         send_settles_after: crate::session::SEND_SETTLES_AFTER,
         price_pace: crate::prices::PACE,
     };
@@ -1014,6 +1259,7 @@ mod on_a_private_chain {
                 wallet.accept_regtest_chain();
             }),
             save_every,
+            silent_for: crate::SILENT_FOR,
             // On a private chain a transaction that went out is in the
             // node's pool at once; nothing has to be waited for.
             send_settles_after: Duration::ZERO,
@@ -1043,12 +1289,12 @@ mod on_a_private_chain {
             .count()
     }
 
-    /// A chain long enough to arrive in several batches: a node hands out
-    /// a thousand blocks at a time.
+    /// A chain long enough to arrive in many batches: a node hands out a
+    /// hundred blocks at a time (`veil_wallet::BLOCKS_IN_ONE_ANSWER`).
     const LONG_CHAIN_BLOCKS: u64 = 3300;
     /// What the stand-in lets through in a second while a long scan is
     /// tested. A thousand blocks of this chain are a few hundred kilobytes,
-    /// so a batch takes seconds, as it does over Tor.
+    /// so the scan takes many seconds, as it does over Tor.
     const SLOW_LINE: usize = 64 * 1024;
     /// Longer than a scan of the long chain takes over the slow line.
     const A_WHILE: Duration = Duration::from_secs(300);
@@ -1197,12 +1443,13 @@ mod on_a_private_chain {
         assert_eq!(session.close().phase, Phase::Closed);
 
         // The copy taken on the way opens as a wallet that has part of the
-        // chain behind it: that much a kill would not have cost.
+        // chain behind it, at least a node's answer of it: that much a kill
+        // would not have cost.
         let killed = Wallet::open(&lib, &dir.file("killed"), PASSWORD, Network::Mainnet).unwrap();
         assert!(!killed.was_rebuilt_from_keys());
         let kept = killed.sync_progress().wallet_height;
         assert!(
-            kept >= 500 && kept < chain,
+            kept >= veil_wallet::BLOCKS_IN_ONE_ANSWER && kept < chain,
             "the copy has {kept} of {chain} blocks"
         );
         drop(killed);
@@ -1226,22 +1473,41 @@ mod on_a_private_chain {
         assert_eq!(state.phase, Phase::Closed, "{state:#?}");
         assert_eq!(state.syncs_ended, 0, "closing waited: {state:#?}");
 
-        // What it had scanned was saved on closing.
+        // What it had scanned was saved on closing, a node's answer of it at
+        // least.
         let locked = Wallet::open(&lib, &dir.file("again"), PASSWORD, Network::Mainnet).unwrap();
         let kept = locked.sync_progress().wallet_height;
         assert!(
-            kept >= 500 && kept < chain,
+            kept >= veil_wallet::BLOCKS_IN_ONE_ANSWER && kept < chain,
             "the locked wallet has {kept} of {chain} blocks"
         );
         drop(locked);
 
-        // Opened again, it scans the rest and has the payment.
+        // Opened again, it scans the rest and has the payment in its
+        // balance. Its journal begins with the restore, by the owner's
+        // decision of 2 December 2026: the payment came before it and is
+        // not listed.
         stand_in.limit_replies(None);
         let session = start_on_chain(again, &stand_in, WalletSource::Open);
         assert_eq!(opened(&session).phase, Phase::Ready);
         let state = synchronised(&session);
         assert_eq!(state.balance.total, funded);
-        assert_eq!(state.history.len(), 1);
+        assert_eq!(state.history, [], "{:#?}", state.history);
+
+        // A payment after the restore is listed, and only that one.
+        funder.refresh().unwrap();
+        let later: Amount = "1".parse().unwrap();
+        funder
+            .prepare_send(&address, SendAmount::Exact(later))
+            .unwrap()
+            .commit()
+            .unwrap();
+        daemon.add_blocks(1, &funder_address);
+        let state = synchronised(&session);
+        assert_eq!(state.balance.total, funded.checked_add(later).unwrap());
+        assert_eq!(state.history.len(), 1, "{:#?}", state.history);
+        assert_eq!(state.history[0].direction, Direction::Incoming);
+        assert_eq!(state.history[0].amount, later);
         assert_eq!(session.close().phase, Phase::Closed);
     }
 

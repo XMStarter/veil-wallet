@@ -1,5 +1,7 @@
 // Bridges before a wallet is open: on the first screens, which start Tor,
-// and after a settings file that could not be read.
+// and after a settings file that could not be read. The app offers no
+// bridges for now (WalletBackend.bridgesOffered); these screens are kept,
+// and tested with a backend that offers them.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:veil/core/backend.dart';
@@ -17,8 +19,11 @@ void main() {
 
   testWidgets('settings that could not be read are said before a password '
       'is asked for, and nothing is opened meanwhile', (tester) async {
-    final backend = FakeBackend(hasWallet: true, confirmed: true)
-      ..settingsAre(const AppSettings(lost: true));
+    final backend = FakeBackend(
+      hasWallet: true,
+      confirmed: true,
+      bridgesOffered: true,
+    )..settingsAre(const AppSettings(lost: true));
     await pumpApp(tester, 'en', backend: backend);
 
     expect(find.text('SETTINGS LOST'), findsOneWidget);
@@ -41,8 +46,11 @@ void main() {
   testWidgets('lost bridges are set again before anything is opened', (
     tester,
   ) async {
-    final backend = FakeBackend(hasWallet: true, confirmed: true)
-      ..settingsAre(const AppSettings(lost: true));
+    final backend = FakeBackend(
+      hasWallet: true,
+      confirmed: true,
+      bridgesOffered: true,
+    )..settingsAre(const AppSettings(lost: true));
     await pumpApp(tester, 'en', backend: backend);
 
     await press(tester, 'Set bridges');
@@ -72,7 +80,7 @@ void main() {
   testWidgets('a device without a wallet can be given bridges first', (
     tester,
   ) async {
-    final backend = FakeBackend();
+    final backend = FakeBackend(bridgesOffered: true);
     await pumpApp(tester, 'en', backend: backend);
     expect(find.text('CREATE WALLET'), findsOneWidget);
 
@@ -96,8 +104,11 @@ void main() {
   testWidgets('the screen that opens a wallet leads to the bridges too', (
     tester,
   ) async {
-    final backend = FakeBackend(hasWallet: true, confirmed: true)
-      ..settingsAre(const AppSettings(bridges: [bridge]));
+    final backend = FakeBackend(
+      hasWallet: true,
+      confirmed: true,
+      bridgesOffered: true,
+    )..settingsAre(const AppSettings(bridges: [bridge]));
     await pumpApp(tester, 'en', backend: backend);
     expect(find.text('OPEN WALLET'), findsOneWidget);
 
@@ -120,8 +131,11 @@ void main() {
       sync: const SyncStatus(SyncPhase.failed, problem: lost),
     );
 
-    final backend = FakeBackend(hasWallet: true, confirmed: true)
-      ..settingsAre(const AppSettings(bridges: [bridge]));
+    final backend = FakeBackend(
+      hasWallet: true,
+      confirmed: true,
+      bridgesOffered: true,
+    )..settingsAre(const AppSettings(bridges: [bridge]));
     await pumpApp(tester, 'en', backend: backend);
     await type(tester, 'Password', testPassword);
     await press(tester, 'Open wallet');
@@ -155,7 +169,11 @@ void main() {
       tor: const TorStatus(TorState.lost, 100, 'error connecting to Tor'),
       sync: const SyncStatus(SyncPhase.failed, problem: lost),
     );
-    final direct = FakeBackend(hasWallet: true, confirmed: true);
+    final direct = FakeBackend(
+      hasWallet: true,
+      confirmed: true,
+      bridgesOffered: true,
+    );
     await pumpApp(tester, 'en', backend: direct);
     await type(tester, 'Password', testPassword);
     await press(tester, 'Open wallet');
@@ -171,7 +189,8 @@ void main() {
 
   testWidgets('a device without a wallet is asked the same, and goes on to '
       'its first screen', (tester) async {
-    final backend = FakeBackend()..settingsAre(const AppSettings(lost: true));
+    final backend = FakeBackend(bridgesOffered: true)
+      ..settingsAre(const AppSettings(lost: true));
     await pumpApp(tester, 'en', backend: backend);
     expect(find.text('SETTINGS LOST'), findsOneWidget);
     expect(find.text('CREATE WALLET'), findsNothing);
@@ -180,8 +199,11 @@ void main() {
   });
 
   testWidgets('its screens fit the window in Russian too', (tester) async {
-    final backend = FakeBackend(hasWallet: true, confirmed: true)
-      ..settingsAre(const AppSettings(lost: true));
+    final backend = FakeBackend(
+      hasWallet: true,
+      confirmed: true,
+      bridgesOffered: true,
+    )..settingsAre(const AppSettings(lost: true));
     await pumpApp(tester, 'ru', backend: backend);
     expect(find.text('НАСТРОЙКИ ПОТЕРЯНЫ'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -195,7 +217,7 @@ void main() {
 
   testWidgets('the first screen fits the window in Russian with its line '
       'for the bridges', (tester) async {
-    await pumpApp(tester, 'ru', backend: FakeBackend());
+    await pumpApp(tester, 'ru', backend: FakeBackend(bridgesOffered: true));
     expect(find.text('СОЗДАТЬ КОШЕЛЁК'), findsOneWidget);
     expect(find.text('МОСТЫ TOR: НЕТ'), findsOneWidget);
     expect(tester.takeException(), isNull);
