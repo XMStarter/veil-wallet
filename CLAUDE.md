@@ -2178,6 +2178,23 @@ Linux included once GTK was installed there. Not run: the diagnosis,
 which needs Tor. Nothing of the app's list has changed; once the owner
 has chosen, the list grows, and a session is then to ask a random few
 of it and not all, since every node asked sees a wallet being opened.
+The owner ran `./check.sh nodes` on commit `a4e1d08`; it took two hours
+eleven minutes. Of 131 candidates 128 took a connection (124 in the
+first round, ten at a time on a Tor ready after ten seconds, so asking
+several at once on a fresh Tor worked there), 123 said where their
+chain ends, every one of them within a block of the others, and 112
+served the newest hundred blocks, at 84 to 758 kB/s, half of them 323
+or more, 63 at 300 or more. Each was measured once, one after the
+other over two hours, so a difference of less than about twice between
+two nodes says little: earlier measurements of one node varied up to
+three times. Eleven answered where their chain ends and could not be
+reached when asked again later. Of the app's five, HashVault was the
+fastest of all (758), the node beginning `xmrnodei` served at 311 and
+plowsof's at 242, a sibling of plowsof's (`plowsofe6`) at 724;
+Rucknium and SupportXMR took no connection in any round. Nothing tells
+who runs a node whose name is no word, and several names are plainly
+of one operator (four `doggett`, three of plowsof, two `ravfxmr`, one
+host on three ports).
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
