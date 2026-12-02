@@ -2829,6 +2829,25 @@ could not be read: Arti keeps the set it uses under `default` in
 `guards.json`, where the test did not look; it does now. And the proxy
 now counts what came from each node, which a run prints, so that the
 next run shows who fetched what.
+The owner then said three things. Of "Veil preview" of `25af302` on the
+phone: not fast, but faster, and good enough. The `speed` diagnosis is
+not to be run again. And the fifty public nodes, from a run of
+`./check.sh nodes` on `707ad1a` (39 min 45 s): 152 of 157 candidates
+took a connection by the third round, 130 served the newest blocks to
+the end of their minute and agreed with the others on where the chain
+ends (one, `libertyt`, was 224 blocks behind), two others stopped in
+the middle, and 19 took a connection and then served no block,
+HashVault among them. By the
+rule the twenty were chosen by, fastest first, one of each group of
+names of one operator (plowsof, doggett, ravfxmr), only on the ports of
+the main network, every `xmrnode` name left off by the owner's word of
+1 December, the fifty served at 283 to 721 kB/s
+(`veil_core/src/public_nodes.rs`, `docs/concept.md`, "The public nodes
+of the main network are fifty"). Eleven of the twenty are among them,
+`thxbqz67` now on its port 18081, its fastest; nine are not: HashVault,
+`monerof5`, and seven slower than the fiftieth. Two fast nodes only on
+port 80 (`4el55cip`, `gigachad`) were left out for their port. The
+owner asked to see the app with them before anything is merged.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

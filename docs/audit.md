@@ -431,11 +431,11 @@ Each of these is known to the project and not put right.
 - Money on the main network. A new, empty wallet has synchronised with
   public nodes there in the owner's runs, and that is all: no payment
   was ever received or sent on it by anything here. The public nodes an
-  app for the main network goes to are twenty from the list at
+  app for the main network goes to are fifty from the list at
   monero.fail that the owner chose by one measurement of speed and
   nobody of this project has vetted (`veil_core/src/public_nodes.rs`,
-  `docs/concept.md`, "Decided after the first release"); who runs
-  seventeen of them is not known.
+  `docs/concept.md`, "Decided after the first release"); who runs most
+  of them is not known.
 - The price of XMR on a phone. Through the real Tor it was asked once,
   on the owner's machine on 29 November 2026, and all three sources
   named a price at the first try, within five seconds each and within

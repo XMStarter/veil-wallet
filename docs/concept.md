@@ -46,7 +46,7 @@ if, at build time, Arti cannot run bridges on Android.
   connection.
 - **Onion nodes only.** The app ships with a list of public `.onion`
   Monero nodes, each run by somebody else. Nobody of this project has
-  looked at how they are run; the owner chose twenty for the main
+  looked at how they are run; the owner chose fifty for the main
   network (see "Decided after the first release"), and the owner's run asks every
   node on the list whether it is there and whether it agrees with the
   others about where the chain ends. The app puts the list in an order
@@ -494,8 +494,8 @@ The owner decided these when the release step began.
   and `io.github.xmstarter.veil`. The identifier can never change once
   people have the app. That "Veil" is also the name of an existing
   cryptocurrency stays a risk the owner has taken.
-- **The public nodes of the main network are five.** (Twenty since
-  2 December 2026: see "Decided after the first release".) A wallet without a
+- **The public nodes of the main network are five.** (Twenty and then
+  fifty since 2 December 2026: see "Decided after the first release".) A wallet without a
   node of the user's own goes to public ones that are onion services,
   each run by somebody else: plowsof, Rucknium, HashVault, SupportXMR,
   and one whose operator we do not know. They are from the public list
@@ -699,7 +699,8 @@ after 0.1.0 began.
   up: choosing a node or a Tor circuit by measured speed, smaller
   batches of blocks, and synchronising a locked wallet.
 - **The public nodes of the main network are twenty, and a wallet asks
-  six of them at a time.** Decided on 2 December 2026, after the owner's
+  six of them at a time.** (Fifty since the evening of that day: see the
+  next point.) Decided on 2 December 2026, after the owner's
   run of `./check.sh nodes`, which asked every onion node of the main
   network in monero.fail's list through Tor whether it is there, where
   its chain ends and how fast it serves blocks. The twenty are the
@@ -716,6 +717,22 @@ after 0.1.0 began.
   sees about three openings in ten where each of the five saw every
   one, and a group in which no node answers is rare. The next six are
   asked only then.
+- **The public nodes of the main network are fifty.** Decided on the
+  evening of 2 December 2026, by the same rule as the twenty, from the
+  owner's next run of `./check.sh nodes`, in which 152 of 157 candidates
+  took a connection: the fifty fastest that agreed with the others on
+  where the chain ends and served blocks to the end of their minute, one
+  of each group of names that plainly belong to one operator, and only on
+  the ports of the main network (18081, 18089). They served the newest
+  blocks at 283 to 721 kB/s in that one measurement. Eleven of the
+  twenty are among them; nine are not: HashVault, which took a
+  connection and served no block in that run, the node beginning
+  `monerof5`, which took none, and seven that were slower than the
+  fiftieth. Every name beginning `xmrnode` stays off, by the owner's word
+  of 1 December. What it changes: a session still asks six at a time,
+  in an order new each time, and twelve of the list serve blocks besides
+  the sync node, so a given operator sees fewer openings than with
+  twenty; who runs most of the fifty is not known.
 - **Blocks a hundred at a time.** Decided on 2 December 2026, where on
   1 December smaller batches had been put off. A node sends up to a
   thousand blocks in one answer unless asked for fewer, and a

@@ -21,18 +21,25 @@ const PUBLIC_STAGENET_NODES: &[&str] = &[
     "ykqlrp7lumcik3ubzz3nfsahkbplfgqshavmgbxb4fauexqzat6idjad.onion:38089",
 ];
 
-/// Public nodes of the main network that are onion services, twenty, by
+/// Public nodes of the main network that are onion services, fifty, by
 /// the owner's choice of 2 December 2026 from `../check.sh nodes`
-/// (`tests/node-candidates.txt`, monero.fail's list): the twenty fastest
-/// in that one measurement of those that took a connection, agreed on
-/// where the chain ends and served the newest hundred blocks, one of each
-/// group of names that plainly belong to one operator (of a host on
-/// several ports, the port of the main network's own). HashVault was on
-/// the list before; plowsof is here under another of its names. Who runs
-/// the others is not known: a name that is no word tells nothing, and one
-/// operator may have several. A wallet asks a few of them at a time
-/// whether they are there ([`crate::ASK_AT_ONCE`]), in an order new each
-/// session, synchronises with one and hands its transactions to another.
+/// (`tests/node-candidates.txt`, monero.fail's list, run on commit
+/// `707ad1a`): the fifty fastest in that one measurement of those that
+/// took a connection, agreed on where the chain ends and served the
+/// newest blocks to the end of their minute, one of each group of names
+/// that plainly belong to one operator (plowsof, doggett, ravfxmr; of a
+/// host on several ports, its fastest port of the main network's own),
+/// fastest first. Left out by that rule, though they had been on the
+/// list of twenty: HashVault, which took a connection and served no
+/// block in that run, and eight that took none or were slower than the
+/// fiftieth. Left out by the owner's word of 1 December: every name
+/// beginning `xmrnode`. A node only on port 80 is not on a port of the
+/// main network's own and is left out too. Who runs these is not known:
+/// a name that is no word tells nothing, and one operator may have
+/// several. A wallet asks a few of them at a time whether they are there
+/// ([`crate::ASK_AT_ONCE`]), in an order new each session, synchronises
+/// with one, takes blocks from others ([`crate::HELPERS_AT_ONCE`]) and
+/// hands its transactions to another.
 ///
 /// What a node can and cannot do is in `docs/concept.md`: it cannot take
 /// funds, it can hold back a transaction, give a wallet a wrong picture
@@ -41,26 +48,56 @@ const PUBLIC_STAGENET_NODES: &[&str] = &[
 /// every one of them whether it is there. A user's own node replaces them
 /// all.
 const PUBLIC_MAINNET_NODES: &[&str] = &[
-    "hashvaultsvg2rinvxz7kos77hdfm6zrd5yco3tx2yh2linsmusfwyad.onion:18081",
     "plowsofe6cleftfmk2raiw5h2x66atrik3nja4bfd3zrfa2hdlgworad.onion:18089",
-    "thxbqz675dwyjmmb6avq4xczzp43iuo6quisg5jxhzopleq6llgblpyd.onion:18089",
-    "hrgzz4caeru4ylcxvfci6pcpbkdzpyowygutuwftjdm52pty2zn3isid.onion:18089",
-    "da3tvtujqb4bvhel52fy7tbyyr7zas2ahnifsfm4jziuzm3uakjzhsid.onion:18089",
-    "ydljxqi53xmnhrnwltqyakundfy6bhegut6m275zevaqqpvjvmq7h7yd.onion:18089",
-    "2ba4qlki7hfjieg67yhsqqhjillyqz3e67ue7ajm46xir5rqbceqayad.onion:18081",
+    "ravfxmrzi3eet62s4nkuu5sgpq6otgtffluk3ylb2kuvimtb34sonryd.onion:18089",
+    "qepp36iiwbzfxxzwxa2mnwqqkgahonnx7ex5adqoywdbn7p6t5ycftqd.onion:18089",
+    "azj7425hcyxzw6jxtvf3a4aw6t4rbdazywngq7jtrsoysk24btfycvad.onion:18089",
+    "bwiygzgaphtphiee66uy7lykcrovtrk7i5apvvzcddayxke4rmwbkbad.onion:18089",
+    "djhfu6qtzvx2zna53ubjvo3kpixek3h2epvgveguh4rtppbha7a3bqid.onion:18089",
     "udvq7fj3geowm3xdajlliyi3aohkg3wf2wndjppuyv2sxsjbm4lkwpad.onion:18089",
-    "woknahuhkdag5yotwkw4shz2wrqwdwukvgpqxmsaixmc6fg3yssotjqd.onion:18089",
-    "yzsivjqx4kue6znxmmgunwkdty3kslwn5texj626n3gxuq7nrcpbirid.onion:18089",
-    "kukfanqnxdq2aopgvpdf73t37a2ehxevkgtjnixjbco6z4olbeewy3qd.onion:18089",
-    "6ojekl3uqinseoiigf3zgfj7hvxvjld76fguygpn7u74cxbkvegtidid.onion:18089",
-    "r6zthpkidwohm5bjzes4bya5vq4uogisjtvzp5dggpfidsgvyamu5zid.onion:18089",
-    "ymghg4dnbpxmws7kxk5y6mxpibbarrlxhd2yupleylzcujho2crzneid.onion:18089",
-    "xmrmu54zu4iyumqzlc5lrgfoej6krvrek577c5x2w7clvdobdam6hwyd.onion:18081",
-    "2cnrtuprdw5ylmnusssmob5ia2tydg6bdtzjce7iyrtl3x4zgi52lrid.onion:18089",
-    "waovyhgbeorma64p6cbomev4zfydua4s35gd3xdc5igtjqetzvwbtkyd.onion:18089",
-    "t2ylv6zgm6xauxz2sgazvpkazxgx4mdryrvuhxjcbgrhl2u4dy4hwlad.onion:18089",
-    "monerof5eqykw3hfrjmb66v7r4ft4hlilfzjw5q4huwolttutjuc5dyd.onion:18089",
+    "ydljxqi53xmnhrnwltqyakundfy6bhegut6m275zevaqqpvjvmq7h7yd.onion:18089",
+    "hrgzz4caeru4ylcxvfci6pcpbkdzpyowygutuwftjdm52pty2zn3isid.onion:18089",
+    "cwk2kjxpd267aqsoacjslrchp774rtzyepdkdbljpgl5ulj5dr2jmhqd.onion:18089",
+    "ncbkcouzbqzcskr3dy26bvgzztpt7ywtjd2ly2bpv5c5zfxoht7gthad.onion:18081",
     "doggettmvrazr2i5yrkcszhkdrjyooi6efuaf37zcmg7uqqprrg7ymqd.onion:18089",
+    "i4jsfwmw22yjzzmzkoc7aahiaqlyhnykn5wxel43u3o5ibz2k4275jqd.onion:18081",
+    "l3pxmr2jv35mjpsatnhsyp7iv7iaz6fpzvk7pqr7h5nt2u5rxfil5lad.onion:18089",
+    "thxbqz675dwyjmmb6avq4xczzp43iuo6quisg5jxhzopleq6llgblpyd.onion:18081",
+    "irsdotgovszfg73zsmi5nqguhn66sysmas7u7iwftmcuaw6so2erwdqd.onion:18089",
+    "4ryb45tawbhgmwk4j3vid3igldqnbnd3gr7hj2bxcqcoptzjsmohlwqd.onion:18081",
+    "hq4lqqhblwde7clrfo53oo3fersp52ncwhpoh65tu2ylcwi7aqb7fmqd.onion:18089",
+    "da3tvtujqb4bvhel52fy7tbyyr7zas2ahnifsfm4jziuzm3uakjzhsid.onion:18089",
+    "satoshiscgrhxc6pcgogfadkwn5z5mw2oftv7s2vnlj5dypkmqafrpid.onion:18089",
+    "isxu7qp3s5qcn2mdzt4t7kopifxe7tsnne4j5vytdphnpqytti5dn5id.onion:18081",
+    "mexymskdcpunttj3kozziuw62aryumjggulew2kafk7rmvkmegrrgfyd.onion:18081",
+    "24kkg3rbkowv3olnossmkln74fyzrkatiu624uzm2pqd7uirqiyztvqd.onion:18081",
+    "loveanvthlsepingenr7opdqy6nlhn5jidwvzzxfmwsw2rry5mn2gfqd.onion:18089",
+    "waovyhgbeorma64p6cbomev4zfydua4s35gd3xdc5igtjqetzvwbtkyd.onion:18089",
+    "un4yrhwq4d53caoiaadeiur5e5wgkgp74zw3p3twqh3nxh6ztz347dad.onion:18081",
+    "qyxstmqgrnoafubbluenzx57vbfwfk3mbxta7ssbsrwgdzngga4ahbad.onion:18089",
+    "kret5kqvfpqwk5gumt5xaiailf4avf32pbdol2inzktlpwtsddfzyvad.onion:18089",
+    "3azuj5bhb2wfmowwhe5mq7b4bmspabkpfyhls43a7fmgvi6ygvonipqd.onion:18089",
+    "2ba4qlki7hfjieg67yhsqqhjillyqz3e67ue7ajm46xir5rqbceqayad.onion:18081",
+    "7y4dm62vqxnpzxznj4py35ezdj5fiohlj3voylzo7dz7wzmlzqgknnid.onion:18089",
+    "txyetf6ldacuwjoulexcowi2dmk3aicgyvnxdw66bzuwa6jzb2q2blyd.onion:18089",
+    "2chk3x3x2iyreog6y2vhljpraqmwiqdmmafhiiab443t7xyfeadqfuad.onion:18089",
+    "324lxefbbfpe274fatg5lfhai5vadvjjddrrv6fuapipvutmipgn7oad.onion:18081",
+    "lxmrnl2xmm2fbkiuxacup7jcvo7nfhps7q7dswwdmxcil6qfsnpxs3id.onion:18089",
+    "t2ylv6zgm6xauxz2sgazvpkazxgx4mdryrvuhxjcbgrhl2u4dy4hwlad.onion:18089",
+    "nij52urio7xdxnqnmtg3656t25moywoj2y6knj4iume5a3lusrxjbmyd.onion:18089",
+    "ngh3rm7ud3v5k6ljgbr5mqpvgjs4ixhiavj64s5x4kleg2wpjoyyirqd.onion:18089",
+    "lsqgmsivb7inlybhrlix5lq3qkeklittvjeoqycyhd5bqd4fkqsadoid.onion:18089",
+    "fnbvtgj2bwn7qmjq2d64ywogjdpaeibtvmd5fg27cwrjm45sbqxl2lyd.onion:18089",
+    "7svjt4tvl5jj327krgtbhkapecla2vraeo7rvgb5gka77k2izn4korad.onion:18089",
+    "fz2lbxvjob6ifeonngaep2xvf2ypxjjn23i3ncblcxjreovev56ubyyd.onion:18089",
+    "5t4hp2ea6yi7v4yoexkansebpqvz2nwxw25rcsy6rlsr5rckn43h2aqd.onion:18081",
+    "twiy7ceov5gskxlsqfsmlubbivse5duo3ro7xmrimrgfp3whwfmzi4id.onion:18081",
+    "dtrnd4in2igrtfx2c45ghf2drns3doddmcsfy6b5gjw5iinukd33slqd.onion:18089",
+    "ulmlrardljg3r6urejlm6c2tikp3krvkupmdnueahmj33vl5ztez7jqd.onion:18081",
+    "najws5d7tpmggnlnk5ixdpp2fxf6ihajvza7fvnapr7cxor4ryd5clad.onion:18089",
+    "lalo2dsxidosy3qrgnph2il5lvxdeyuyva4zn5rejajwxhjzo2lz6kqd.onion:18081",
+    "muuy3c4gpsspzv7h6rfrm26e2cowdvyieqsz3juucjd3fxhs7hddamad.onion:18089",
+    "woknahuhkdag5yotwkw4shz2wrqwdwukvgpqxmsaixmc6fg3yssotjqd.onion:18089",
 ];
 
 /// The public nodes of a network, as they are written here, or none: the
@@ -155,10 +192,10 @@ mod tests {
             got.dedup();
             assert_eq!(got.len(), list.len(), "a node is listed twice");
         }
-        // The main network's list is twenty services, each on a host of
+        // The main network's list is fifty services, each on a host of
         // its own: a group of names of one operator gave one of them.
         let mainnet = public_nodes(Network::Mainnet);
-        assert_eq!(mainnet.len(), 20);
+        assert_eq!(mainnet.len(), 50);
         let mut hosts: Vec<&str> = mainnet.iter().map(OnionNode::host).collect();
         hosts.sort_unstable();
         hosts.dedup();
