@@ -6,7 +6,7 @@ import 'settings.dart';
 
 export 'device.dart'
     show BiometricOutcome, BiometricResult, Biometrics, Device, Presence;
-export 'settings.dart' show AppSettings;
+export 'settings.dart' show AppSettings, bridgesToStartWith;
 
 export 'package:veil_bridge/veil_bridge.dart'
     show
@@ -75,6 +75,13 @@ abstract class WalletBackend {
   /// answer, on a device whose own connection is in order, and the
   /// screens say so. False while no wallet is open.
   bool get viaBridges;
+
+  /// Whether the app offers Tor bridges at all. Not for now, by the
+  /// owner's word of 2 December 2026: then no screen shows them or leads
+  /// to them, settings that cannot be read are no reason to stop, and a
+  /// wallet is opened without the bridges the settings may hold, which
+  /// stay in the file as they are. The core keeps all it knows of bridges.
+  bool get bridgesOffered;
 
   /// How the app is set to behave. Loaded by [loadSettings].
   ValueListenable<AppSettings> get settings;

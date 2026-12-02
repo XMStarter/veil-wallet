@@ -71,7 +71,8 @@ class _UnlockScreenState extends State<UnlockScreen> {
   /// in the settings: then the wallet can be opened without them.
   bool get _bridgesFailed {
     final kind = _problem?.kind;
-    return widget.backend.settings.value.bridges.isNotEmpty &&
+    return widget.backend.bridgesOffered &&
+        widget.backend.settings.value.bridges.isNotEmpty &&
         (kind == ProblemKind.transportMissing ||
             kind == ProblemKind.invalidBridge ||
             kind == ProblemKind.torFailed);
@@ -235,15 +236,16 @@ class _UnlockScreenState extends State<UnlockScreen> {
           ),
         // Opening the wallet starts Tor, so this is where the bridges
         // have to be within reach, not behind the open wallet only.
-        ValueListenableBuilder(
-          valueListenable: widget.backend.settings,
-          builder: (context, settings, _) => VeilQuietButton(
-            label: bridgesBefore(text, settings),
-            onPressed: _working
-                ? null
-                : () => open(context, BridgesScreen(backend: widget.backend)),
+        if (widget.backend.bridgesOffered)
+          ValueListenableBuilder(
+            valueListenable: widget.backend.settings,
+            builder: (context, settings, _) => VeilQuietButton(
+              label: bridgesBefore(text, settings),
+              onPressed: _working
+                  ? null
+                  : () => open(context, BridgesScreen(backend: widget.backend)),
+            ),
           ),
-        ),
       ],
       children: [
         if (widget.notSaved != null) ...[

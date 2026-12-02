@@ -426,7 +426,7 @@ fn miner(lib: &veil_wallet::WalletLibrary, dir: &TempDir, name: &str) -> String 
 
 /// Helpers share a long download with the sync node, every block of it
 /// held against the sync node's list. The first helper is a daemon with a
-/// chain of its own: it is left, another takes its place, and the wallet
+/// chain of its own: it is left, the others carry on, and the wallet
 /// ends up exactly as with the sync node alone. That the numbers of its
 /// outputs came through right shows in spending them: the wallet library
 /// asks the node for each output it spends by its number and refuses a
@@ -501,15 +501,16 @@ fn helpers_share_a_long_download_and_one_on_another_chain_is_left() {
         .count();
     assert_eq!(incoming, 3);
 
-    // The three helpers were asked at once, through the sync listener, and
-    // so was the sync node on a connection of its own besides the wallet's;
-    // nothing went through the broadcast listener.
+    // The four helpers were asked at once, seven being asked at a time,
+    // through the sync listener, and so was the sync node on a connection
+    // of its own besides the wallet's; nothing went through the broadcast
+    // listener.
     let requests = stand_in.requests();
     assert!(
         requests.iter().filter(|r| r.host == SYNC_HOST).count() >= 2,
         "{requests:?}"
     );
-    for host in &HELPER_HOSTS[..3] {
+    for host in &HELPER_HOSTS {
         assert!(
             requests
                 .iter()

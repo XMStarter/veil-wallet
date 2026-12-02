@@ -18,7 +18,11 @@ import 'paths.dart';
 /// another isolate, so the interface never stands still. None waits for a
 /// synchronisation to end: the core stops one for them.
 class CoreBackend implements WalletBackend {
-  CoreBackend(this._paths, {Device? device}) : device = device ?? ThisDevice();
+  CoreBackend(this._paths, {Device? device, this.bridgesOffered = false})
+    : device = device ?? ThisDevice();
+
+  @override
+  final bool bridgesOffered;
 
   @override
   final Device device;
@@ -90,7 +94,11 @@ class CoreBackend implements WalletBackend {
           torCacheDir: _paths.torCacheDir,
           source: source,
           restoreHeight: restoreHeight,
-          bridges: withoutBridges ? const [] : _settings.value.bridges,
+          bridges: bridgesToStartWith(
+            _settings.value,
+            offered: bridgesOffered,
+            withoutBridges: withoutBridges,
+          ),
           transportDir: _paths.transportDir,
           syncEvery: _syncEvery,
           prices: _settings.value.prices,
@@ -114,7 +122,11 @@ class CoreBackend implements WalletBackend {
       rethrow;
     }
     _session = session;
-    _viaBridges = !withoutBridges && _settings.value.bridges.isNotEmpty;
+    _viaBridges = bridgesToStartWith(
+      _settings.value,
+      offered: bridgesOffered,
+      withoutBridges: withoutBridges,
+    ).isNotEmpty;
     _seen = state.revision;
     _state.value = state;
     _usdRate.value = state.usdPrice;

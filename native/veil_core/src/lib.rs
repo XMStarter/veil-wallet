@@ -145,12 +145,13 @@ const ANSWERS_WITHIN: Duration = Duration::from_secs(25);
 pub const ASK_AT_ONCE: usize = 6;
 
 /// How many other nodes serve blocks at the same time as the sync node
-/// while a synchronisation has a long way to go, by the owner's decision of
-/// 2 December 2026 (`docs/concept.md`, "Decided after the first release").
-/// Each of them learns what the sync node learns from a synchronisation:
-/// that somebody synchronises, from about where. See
+/// while a synchronisation has a long way to go, by the owner's decisions
+/// of 2 December 2026: three at first, seven the same day
+/// (`docs/concept.md`, "Decided after the first release"). Each of them
+/// learns what the sync node learns from a synchronisation: that somebody
+/// synchronises, from about where. See
 /// [`veil_wallet::Wallet::set_helpers`] for what is checked of them.
-pub const HELPERS_AT_ONCE: usize = 3;
+pub const HELPERS_AT_ONCE: usize = 7;
 
 /// With bridges every connection goes through the one bridge Tor uses,
 /// whose own speed is the limit: one helper is as much as is worth asking.

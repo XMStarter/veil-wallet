@@ -27,7 +27,8 @@ app running for a notice that says a wallet is open. Send takes an
 address and an amount, shows the transaction with its fee and total for a
 last look, and then how it went: sent, or, if the connection was lost,
 not known, which the wallet then clears up by itself. Settings has a line
-for each thing that can be set: the user's own node, Tor bridges, the
+for each thing that can be set: the user's own node, Tor bridges (not
+for now: no screen shows them, see `WalletBackend.bridgesOffered`), the
 password, the auto-lock, the recovery phrase shown again, language, the
 light or dark theme, and the wallet taken off the device; its last line
 leads to About Veil, which says what version and commit this is a build
@@ -114,6 +115,11 @@ are made of and how a failure is brought back is in
 file next to it first, which then takes its place, so that the app ended
 in the middle leaves the old settings and not half a file.
 
+The app offers no bridges for now (`WalletBackend.bridgesOffered`, off in
+`CoreBackend`): `test/bridges_off_test.dart` holds that no screen shows
+them, that a wallet is opened without the ones the settings hold, and
+that settings that cannot be read stop nothing then. The screens for
+bridges are kept and tested with a backend that offers them.
 `test/bridges_before_test.dart` walks the two ways to the bridges that
 need no open wallet: the line under the buttons of the first screens, and
 the screen that comes before them when the settings file could not be

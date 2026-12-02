@@ -524,23 +524,24 @@ fn the_candidates_after_the_two_nodes_are_helpers_and_send_last_but_one() {
     let dir = TempDir::new("helpers");
     let stand_in = StandIn::start().unwrap();
     let mut core = core_on(&lib, &dir, &stand_in);
-    let candidates: Vec<OnionNode> = (0..12)
+    // As many as the public list of the main network has.
+    let candidates: Vec<OnionNode> = (0..20)
         .map(|i| OnionNode::new(&format!("candidate{i}.onion"), 18089).unwrap())
         .collect();
 
     // The candidate at 1 synchronises and the one after it broadcasts; the
-    // nine after those, wrapping around, may serve blocks besides. Three of
-    // them at a time, the others in their place one by one.
+    // thirteen after those, wrapping around, may serve blocks besides.
+    // Seven of them at a time, the others in their place one by one.
     let nodes = Core::nodes_from(&candidates, 1).unwrap();
     assert_eq!(nodes.sync(), &candidates[1]);
     assert_eq!(nodes.broadcast(), &candidates[2]);
-    assert_eq!(nodes.helpers(), &candidates[3..12]);
-    assert_eq!(crate::HELPERS_AT_ONCE, 3);
+    assert_eq!(nodes.helpers(), &candidates[3..16]);
+    assert_eq!(crate::HELPERS_AT_ONCE, 7);
     assert_eq!(crate::HELPERS_AT_ONCE_WITH_BRIDGES, 1);
-    let nodes = Core::nodes_from(&candidates, 7).unwrap();
-    let wrapped: Vec<OnionNode> = candidates[9..12]
+    let nodes = Core::nodes_from(&candidates, 15).unwrap();
+    let wrapped: Vec<OnionNode> = candidates[17..20]
         .iter()
-        .chain(&candidates[0..6])
+        .chain(&candidates[0..10])
         .cloned()
         .collect();
     assert_eq!(nodes.helpers(), wrapped);
@@ -565,7 +566,8 @@ fn the_candidates_after_the_two_nodes_are_helpers_and_send_last_but_one() {
         .map(|(name, _)| name)
         .collect();
     let mut expected = vec![candidates[2].clone(), candidates[0].clone()];
-    expected.extend(candidates[3..12].iter().cloned());
+    expected.extend(candidates[16..20].iter().cloned());
+    expected.extend(candidates[3..16].iter().cloned());
     expected.push(candidates[1].clone());
     assert_eq!(route, expected);
 }

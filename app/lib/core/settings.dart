@@ -137,3 +137,12 @@ List<String> nodeLines(String text) => [
   for (final line in text.split(RegExp(r'[\n,]')))
     if (line.trim().isNotEmpty) line.trim(),
 ];
+
+/// The bridges a wallet is opened with: those of [settings], unless the
+/// app offers no bridges (`WalletBackend.bridgesOffered`) or the wallet is
+/// to be opened without them.
+List<String> bridgesToStartWith(
+  AppSettings settings, {
+  required bool offered,
+  bool withoutBridges = false,
+}) => offered && !withoutBridges ? settings.bridges : const [];

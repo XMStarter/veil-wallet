@@ -10,9 +10,18 @@ import 'package:veil/theme/colors.dart';
 
 import 'support.dart';
 
-/// Opens the wallet and goes to Settings.
-Future<FakeBackend> openSettings(WidgetTester tester, String language) async {
-  final backend = await openWallet(tester, language);
+/// Opens the wallet and goes to Settings. Bridges have a line there only
+/// where the app offers them, which it does not for now.
+Future<FakeBackend> openSettings(
+  WidgetTester tester,
+  String language, {
+  bool bridgesOffered = false,
+}) async {
+  final backend = await openWallet(
+    tester,
+    language,
+    bridgesOffered: bridgesOffered,
+  );
   await press(tester, language == 'ru' ? 'Настройки' : 'Settings');
   return backend;
 }
@@ -36,9 +45,10 @@ void main() {
     expect(find.text('SETTINGS'), findsOneWidget);
     expect(find.text('Tor is connecting: 15%'), findsOneWidget);
     expect(find.text('Public nodes'), findsOneWidget);
-    expect(find.text('None'), findsOneWidget);
     expect(find.text('After 5 minutes'), findsOneWidget);
     expect(find.text('As on the device'), findsOneWidget);
+    // No line for bridges: the app offers none for now.
+    expect(find.text('Tor bridges'), findsNothing);
     expect(tester.takeException(), isNull);
 
     await press(tester, 'Back');
@@ -77,7 +87,8 @@ void main() {
   });
 
   testWidgets('bridges are checked before they are kept', (tester) async {
-    final backend = await openSettings(tester, 'en');
+    final backend = await openSettings(tester, 'en', bridgesOffered: true);
+    expect(find.text('None'), findsOneWidget);
     await openLine(tester, 'Tor bridges');
     await type(tester, 'Bridge lines, one per line', '$bridge\nnonsense');
     await press(tester, 'Save');
@@ -116,7 +127,11 @@ void main() {
   testWidgets('bridges that stopped working do not lock the user out', (
     tester,
   ) async {
-    final backend = FakeBackend(hasWallet: true, confirmed: true);
+    final backend = FakeBackend(
+      hasWallet: true,
+      confirmed: true,
+      bridgesOffered: true,
+    );
     await backend.saveSettings(const AppSettings(bridges: [bridge]));
     backend.bridgesBroken = true;
     await pumpApp(tester, 'en', backend: backend);
@@ -567,7 +582,7 @@ void main() {
   });
 
   testWidgets('settings fit the window in Russian too', (tester) async {
-    final backend = await openSettings(tester, 'ru');
+    final backend = await openSettings(tester, 'ru', bridgesOffered: true);
     expect(find.text('НАСТРОЙКИ'), findsOneWidget);
     expect(find.text('Общедоступные узлы'), findsOneWidget);
     expect(find.text('Через 5 минут'), findsOneWidget);

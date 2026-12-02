@@ -160,7 +160,11 @@ class FakeBackend implements WalletBackend {
     this.hasWallet = false,
     this.confirmed = false,
     this.network = WalletNetwork.stagenet,
+    this.bridgesOffered = false,
   });
+
+  @override
+  final bool bridgesOffered;
 
   @override
   final WalletNetwork network;
@@ -254,10 +258,14 @@ class FakeBackend implements WalletBackend {
     calls.add(
       'start ${source.name}${withoutBridges ? ' without bridges' : ''}',
     );
+    // The bridges the core would be given, as the app's backend gives them.
+    final bridges = bridgesToStartWith(
+      _settings.value,
+      offered: bridgesOffered,
+      withoutBridges: withoutBridges,
+    );
     // Bridges whose program has gone missing keep Tor from starting.
-    if (!withoutBridges &&
-        bridgesBroken &&
-        _settings.value.bridges.isNotEmpty) {
+    if (bridgesBroken && bridges.isNotEmpty) {
       throw const StartFailure(
         Problem(ProblemKind.transportMissing, 'no program for obfs4'),
       );
@@ -272,7 +280,7 @@ class FakeBackend implements WalletBackend {
       );
     }
     startedWith = source;
-    _viaBridges = !withoutBridges && _settings.value.bridges.isNotEmpty;
+    _viaBridges = bridges.isNotEmpty;
     restoredPhrase = phrase;
     restoredHeight = restoreHeight;
     this.password = password;
@@ -715,8 +723,16 @@ bool enabled(WidgetTester tester, String label) {
 }
 
 /// Opens the wallet on the device and lands on Home.
-Future<FakeBackend> openWallet(WidgetTester tester, String language) async {
-  final backend = FakeBackend(hasWallet: true, confirmed: true);
+Future<FakeBackend> openWallet(
+  WidgetTester tester,
+  String language, {
+  bool bridgesOffered = false,
+}) async {
+  final backend = FakeBackend(
+    hasWallet: true,
+    confirmed: true,
+    bridgesOffered: bridgesOffered,
+  );
   await pumpApp(tester, language, backend: backend);
   await type(tester, language == 'ru' ? 'Пароль' : 'Password', testPassword);
   await press(tester, language == 'ru' ? 'Открыть кошелёк' : 'Open wallet');

@@ -178,7 +178,7 @@ void main() {
   test(
     'bridges that are not bridges keep a wallet from being started with them',
     () async {
-      final backend = CoreBackend(paths());
+      final backend = CoreBackend(paths(), bridgesOffered: true);
       await backend.saveSettings(const AppSettings(bridges: ['nonsense']));
       await expectLater(
         backend.start(WalletSource.open, password: 'correct horse battery'),
@@ -210,6 +210,27 @@ void main() {
     },
     skip: skip,
   );
+
+  test('bridges in the settings are not given to the core while the app offers '
+      'none', () async {
+    final backend = CoreBackend(paths());
+    await backend.saveSettings(const AppSettings(bridges: ['nonsense']));
+    // The start gets as far as the wallet, which is not there: the
+    // bridges were not looked at.
+    await expectLater(
+      backend.start(WalletSource.open, password: 'correct horse battery'),
+      throwsA(
+        isA<StartFailure>().having(
+          (f) => f.problem.kind,
+          'kind',
+          isNot(ProblemKind.invalidBridge),
+        ),
+      ),
+    );
+    expect(backend.viaBridges, isFalse);
+    expect(backend.settings.value.bridges, ['nonsense']);
+    await backend.close();
+  }, skip: skip);
 
   test('removing the wallet takes its folder and nothing else', () async {
     final backend = CoreBackend(paths());

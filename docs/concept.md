@@ -714,8 +714,9 @@ after 0.1.0 began.
   measured; if the phone shows more, two hundred is the next to try.
 - **Blocks from several nodes at once.** Decided on 2 December 2026, where
   on 1 December it had been put off, and without the measurement that was
-  offered first. While a synchronisation has a long way to go, three
-  other nodes of the list ("helpers") serve blocks at the same time as
+  offered first. While a synchronisation has a long way to go, seven
+  other nodes of the list ("helpers", three as first decided and seven by
+  the owner's word of the same day) serve blocks at the same time as
   the node synchronised with, each on a connection and a Tor circuit of
   its own; with bridges one, since everything then goes through the one
   bridge. Each takes the next hundred blocks nobody is fetching as soon
@@ -746,16 +747,37 @@ after 0.1.0 began.
   it beyond its first answer, for a minute at most, because the wallet
   library undoes no more than a hundred blocks of another chain. The
   last twenty blocks before the top of the chain come from the node
-  synchronised with alone. What it costs: up to four operators of the
+  synchronised with alone. What it costs: up to eight operators of the
   list, not one, see that somebody synchronises and from about where. A
   payment goes through a node that served none of the blocks wherever
   one answers. How much faster it is was not measured before it was
   written; by the speeds measured on 1 December, half the nodes at
   323 kB/s or more, a week of blocks takes a few minutes with four nodes
   where it took six to fifteen with one, if Tor's first relay, which all
-  the circuits share, carries that much. Up to six nodes at a time was
-  part of the plan; three helpers is a constant of `veil_core`
-  (`HELPERS_AT_ONCE`), and more wait for a measurement.
+  the circuits share, carries that much; with eight nodes at a time that
+  first relay is the more likely limit. How many helpers is a constant of
+  `veil_core` (`HELPERS_AT_ONCE`). With seven, the wallet may hold up to
+  sixteen answers of a hundred blocks that it has not scanned yet, some
+  eighty megabytes on the main network.
+- **No bridges in the app, for now.** Decided on 2 December 2026. No
+  screen of the app shows Tor bridges or leads to where they are set, and
+  a wallet is opened without the bridges the settings file may hold,
+  which stay in it as they are; settings that cannot be read are then no
+  reason to stop before a wallet is opened. Everything else about
+  bridges stays as it is: the core and the Tor component take them, the
+  package carries the transport program, and the app's screens for them
+  are kept behind one switch (`WalletBackend.bridgesOffered`) and tested
+  with it on. What is given up meanwhile: a user on a network that blocks
+  Tor cannot reach it from the app.
+- **No TLS on a node's connection.** Decided on 2 December 2026. The
+  wallet library tried TLS on every connection to a node, although Veil
+  asked it for none, and for that made a key of its own each time the
+  wallet was pointed at a node, RSA of 4096 bits, which takes up to
+  seconds and on a phone more; a patch makes it do as it is asked
+  (`monero/0008`), and the helpers' connections carry none either. Veil
+  reaches nodes only as onion services, which encrypt the connection end
+  to end and are authenticated by their name. A node that would take
+  nothing but TLS can no longer be used.
 - **What does not change with any of this.** Which network an app is for
   has to be said when it is built: nothing makes an app for the main
   network by default, and the app's tests are built as they always were,

@@ -192,7 +192,7 @@ mod tests {
             .collect();
         let nodes = Nodes::single(node("sync", 18081)).with_helpers(many.clone());
         assert_eq!(nodes.helpers(), &many[..crate::HELPERS_LISTED]);
-        assert_eq!(crate::HELPERS_LISTED, 9);
+        assert_eq!(crate::HELPERS_LISTED, 13);
     }
 
     #[test]

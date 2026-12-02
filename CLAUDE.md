@@ -112,7 +112,7 @@ that cannot lose the user's funds.
     and after one that failed (`Core::first_to_answer`), leaves a node
     that has said nothing for forty seconds (`SILENT_FOR`, `refresh_watched`), saves every ten minutes
     of a scan, and goes on after a stop without pointing the wallet at
-    its node anew. While it has a long way to go, three other nodes of
+    its node anew. While it has a long way to go, seven other nodes of
     the list (one with bridges) serve blocks besides the sync node,
     held to its blocks by the wallet library (`HELPERS_AT_ONCE`,
     `Nodes::with_helpers`, `veil_wallet::Wallet::set_helpers`).
@@ -2406,6 +2406,29 @@ not changed. The `tor` level stopped at its second test, `veil_tor`'s
 answer to a connection to an onion service within 120 seconds. No code
 of `veil_tor` had changed; the level's later tests, the helpers through
 Tor among them, did not run.
+Then, by the owner's word, seven helpers in place of three
+(`HELPERS_AT_ONCE`; one with bridges as before, thirteen named at most),
+and no TLS on the sync node's connection either: a new patch,
+`monero/0008`, makes `WalletImpl::init` do as it is asked when TLS is
+not wanted (`docs/concept.md`, "No TLS on a node's connection"). The
+library for Linux built with it is `fb4d96c604e87bef`. With it every
+Rust test of the workspace passed in a cloud session, and the offline
+tests of `veil_core` took 32 seconds where they had taken 79 with the
+library before: the difference is the key of 4096 bits that every
+pointing of the wallet at a node made. A node that takes nothing but
+TLS can no longer be used; the `tor` level, which asks all twenty public
+nodes where their chain ends, will show whether one does.
+And, by the owner's word, no bridges in the app for now, the core left
+as it is (`docs/concept.md`, "No bridges in the app, for now"). One
+switch, `WalletBackend.bridgesOffered`, off in `CoreBackend`: no screen
+shows bridges or leads to them, a wallet is opened without the bridges
+the settings file holds, which stay in it, and settings that cannot be
+read no longer stop the app before a wallet, since what made them matter
+was the bridges. The screens for bridges are kept and their tests run
+with a backend that offers them; `app/test/bridges_off_test.dart` holds
+the app as it is built, and a test on the real core shows that saved
+bridges that are no bridges keep nothing from starting. The app's 223
+tests pass in a cloud session.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
@@ -2440,9 +2463,10 @@ See the build plan in `docs/concept.md`.
 - What a cloud session can reach depends on its environment's network
   settings, which the owner can change. The rule above about Tor and the
   daemon holds either way.
-- The wallet library encrypts its connection to a node (TLS) when the node
-  offers it, and `monerod` does. A test cannot recognise a request to a
-  real node by its text; the stand-in's cuts count bytes for that reason.
+- The wallet library encrypted its connection to a node (TLS) when the
+  node offered it, and `monerod` does; since patch `monero/0008` it does
+  not, as Veil asks it. The stand-in's cuts count bytes, which was the
+  only way while a request could not be read by its text.
 - Flutter in a cloud session: the version pinned in `native/check.sh`,
   unpacked where `check.sh` looks for it (`~/veil-flutter`), with usage
   reporting switched off (`flutter --disable-analytics`,
