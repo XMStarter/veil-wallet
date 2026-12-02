@@ -2487,6 +2487,32 @@ package did how much cannot be told from it: blocks a hundred at a
 time, seven helpers, or no key of 4096 bits made for each connection.
 So the helpers have served blocks on a phone, on the main network, and
 nothing of them was reported as wrong there.
+On commit `b04a4bc`, the first with the dependencies optimised, the
+owner's run passed at the `offline`, `regtest` and `tor` levels as Linux
+programs, in 30 min 24 s: `offline` 18 min 38 s, most of it building
+every dependency anew once (clippy 6 min 26 s, the build of the tests
+8 min 19 s; the Rust tests themselves ran some 1 min 40 s), `regtest`
+6 min 27 s and `tor` 5 min 19 s. The `library` step found the library
+current. At the `tor` level the helpers fetched the newest thousand
+blocks in 57 seconds, where they took 67 in both runs before, and 62.4
+MB were counted, 1,099 kB/s, where 44 MB were counted before. Why 18 MB
+more came for as many blocks is not known: blocks fetched twice, by a
+source with nothing else to do or by one that was left on the way, are
+counted with the rest, and the test cannot tell them apart. And every
+such figure has in it the start of a new wallet's synchronisation, which
+took 47 seconds for ten blocks in the same run and 14 to 43 in runs
+before, without helpers, which come in only with three hundred blocks
+or more to go. What that start is spent on was not measured; the wallet
+library asks the node for the hash of every block from its last
+checkpoint, 3,774,800, to where the wallet begins, ten thousand to an
+answer and one answer after the other, five today. So the kB/s of these
+tests are not the speed of a download, and the comparison of three
+helpers, seven and one node above rested on figures that each carry
+that start. What the run does show: with the Tor client optimised the
+same thousand blocks took ten seconds less. Nineteen of the twenty
+public nodes said where their chain ends, the one beginning `monerof5`
+not; all three sources named a price, CoinGecko at its second try after
+answering 429.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
