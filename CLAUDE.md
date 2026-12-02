@@ -2848,6 +2848,12 @@ of the main network are fifty"). Eleven of the twenty are among them,
 `monerof5`, and seven slower than the fiftieth. Two fast nodes only on
 port 80 (`4el55cip`, `gigachad`) were left out for their port. The
 owner asked to see the app with them before anything is merged.
+"Veil preview" was built from `691859e` for that
+(`58fcda800c315fc7`): the core inside names the new fifty, the wallet
+library for Android is the one of `25af302`, all three builds with a
+test-only feature refused, the same identifier and the same cloud
+session's key, so it installs over the package before. It has not been
+on a phone.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
