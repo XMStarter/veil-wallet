@@ -2683,6 +2683,41 @@ same cloud session's key as the package of `b54d2e5`, so it installs
 over it. What it has that that package had not: twelve helpers, short
 ways shared with them and their ways through Tor found first, and the
 clean journal of a wallet restored with it. It has not been on a phone.
+On `49d1002` the owner's run passed at the `regtest` and `tor` levels,
+the library found current: on a private chain the seven tests, the long
+scan among them, with a wallet restored after a payment showing an empty
+journal and then only the payment made after the restore. The reports
+before a wallet's start, printed for the first time, named what the
+twenty megabytes are. Ten blocks of a new wallet that begins at
+3,819,257: the hashes from the checkpoint reached 3,819,000 in four
+seconds and 1.8 MB, and then the height reported stood still for 29
+seconds while 19.8 MB came. Read in the library: the first refresh of a
+wallet opened in a process, through a node that is not trusted, which
+for Veil is every node, sends a history that ends at the last multiple
+of 1024 at or below where the wallet stands (`FIRST_REFRESH_GRANULARITY`
+in `wallet2.cpp`), and the node sends blocks from there: 761 blocks
+here, 26 kB each, which the wallet throws away, from the sync node alone
+a hundred at a time, since that test names no helpers. The test of
+helpers, from 3,818,267, had 795 such blocks, 40.7 MB in 26 seconds,
+and then 966 blocks in 28.6 seconds, 33.7 a second and 26 kB a block.
+So the start was neither the hashes nor the pool of waiting
+transactions, and the 54 kB a block of 1 December were not blocks. And
+it is not a new wallet's alone: every wallet opened again fetches the
+blocks from that multiple to where it stands, which it has, some five
+hundred on average and 1023 at most, on top of the new ones. Whether
+the sync node's first answer is a small one and whether the core asks
+the helpers ahead both go by where the wallet stands, so with few new
+blocks neither happens; helpers can still begin after that first
+answer, by the library's reckoning from it, without having been asked
+ahead. The library's
+commit is called "on first refresh, start off with a quantized height"
+and the code gives no reason; the reading is that the node is not told
+exactly where the wallet stood, which could tie one session to the one
+before. Nothing is changed in the library; what to do is the owner's to
+say. The tests now say it in those words, and `veil_wallet`'s README
+lists it among the library's behaviours. Nineteen of the twenty public
+nodes said where their chain ends, the one beginning `monerof5` not, and
+all three sources named a price, about 385 dollars.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

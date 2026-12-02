@@ -786,8 +786,11 @@ after 0.1.0 began.
   the circuits share, carries that much; with eight nodes at a time that
   first relay is the more likely limit. How many helpers is a constant of
   `veil_core` (`HELPERS_AT_ONCE`). The wallet holds up to sixteen chunks
-  that it has not scanned yet, some eighty megabytes on the main network
-  with chunks of a hundred blocks, however many helpers there are; with
+  that it has not scanned yet, with chunks of a hundred blocks some forty
+  megabytes at the 26 kB a block the `tor` level measured on 2 December
+  2026, and more on days of larger blocks (the eighty first written here
+  were reckoned from 54 kB a block, which turned out to be mostly what
+  comes before a wallet's start), however many helpers there are; with
   twelve that is one or two for each node at work. On the phone the
   owner found the first synchronisation several times faster with the
   package that has

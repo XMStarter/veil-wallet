@@ -732,9 +732,11 @@ level_tor() {
   # to an onion service, then a new, empty wallet on the main network
   # synchronising with one of the public nodes an app is built with, and
   # every one of those nodes asked where it is. The tests that synchronise
-  # say how long the hashes before a new wallet's start took, how long the
-  # first answer of blocks with the node's waiting transactions, and how
-  # fast the blocks came after it. One test at a time: each
+  # say how long what comes before a new wallet's start took (the hashes
+  # from the library's last checkpoint, and the blocks below the start
+  # that its first refresh fetches again), how long the first answer of
+  # blocks with the node's waiting transactions, and how fast the blocks
+  # came after it. One test at a time: each
   # starts a Tor of its own. The wallet's test through bridges lies in the
   # same file and belongs to the `bridges` level.
   step cargo_for_target test -p veil_tor --locked --lib -- --include-ignored &&

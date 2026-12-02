@@ -77,8 +77,13 @@ const HEIGHTS_COMPARED_WITHIN: Duration = Duration::from_secs(180);
 const BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(300);
 /// How many of the newest blocks the test wallet scans.
 const BLOCKS_TO_SCAN: u64 = 10;
+/// The wallet library's first refresh of a wallet opened in a process asks
+/// a node that is not trusted for blocks from the last multiple of this at
+/// or below where the wallet stands (`FIRST_REFRESH_GRANULARITY` in
+/// `wallet2.cpp`), and throws away those below it.
+const FIRST_REFRESH_GRANULARITY: u64 = 1024;
 /// How many of the newest blocks the test of helpers scans: ten answers of
-/// a node, about 54 megabytes, where helpers are asked from three on.
+/// a node, a way long enough for every helper to have work.
 const BLOCKS_WITH_HELPERS: u64 = 1000;
 
 /// How often the bridged test goes through the nodes before it gives up.
@@ -174,28 +179,34 @@ fn core_and_flow_on_the_main_network(
 
 /// How a synchronisation went, by what came back through Tor.
 ///
-/// It is told in three parts. A wallet that begins later than it stands,
-/// a new one, first asks the node for the hash of every block from the
-/// wallet library's last checkpoint to where it begins, ten thousand to an
-/// answer and one answer after the other, and the library reports those
-/// as it would blocks: reports at or below where the wallet began are of
-/// hashes. Then the node's first answer of blocks comes, and with it, at
-/// the first synchronisation of a wallet, the node's pool of transactions
-/// that wait for a block, which a public node sends a hundred at a time
-/// and the library asks for to the last before it goes on. Then blocks,
-/// and how fast they come is the speed of a download. Bytes fetched twice,
-/// by a helper that was left on the way or by one with nothing else to do,
-/// are counted with the rest, which is why the kilobytes a block are said
-/// too.
+/// It is told in three parts. Before the wallet's start: a wallet that
+/// begins later than it stands, a new one, first asks the node for the
+/// hash of every block from the wallet library's last checkpoint to where
+/// it begins, ten thousand to an answer and one answer after the other;
+/// and the first refresh of any wallet opened in a process, through a node
+/// that is not trusted, then asks for blocks from the last multiple of
+/// 1024 at or below where it stands (`FIRST_REFRESH_GRANULARITY` in
+/// `wallet2.cpp`), so that up to 1023 blocks it has already, or does not
+/// scan, come again and are thrown away. The library reports both as it
+/// would blocks it scans, every thousandth height: reports at or below
+/// where the wallet began are of those. Then the node's first answer of
+/// blocks above it comes, and with it, at the first synchronisation of a
+/// wallet, the node's pool of transactions that wait for a block, which a
+/// public node sends a hundred at a time and the library asks for to the
+/// last before it goes on. Then blocks, and how fast they come is the
+/// speed of a download. Bytes fetched twice, by a helper that was left on
+/// the way or by one with nothing else to do, are counted with the rest,
+/// which is why the kilobytes a block are said too.
 struct Timing {
     /// How long it took, and what came back meanwhile.
     took: Duration,
     bytes: u64,
-    /// Where the wallet stood before: a report at or below it is of hashes.
+    /// Where the wallet stood before: a report at or below it is of hashes
+    /// or of blocks below it fetched again.
     begins: u64,
-    /// The last report of hashes, the first of blocks and the last: when,
-    /// what had come by then, and the height reported. Reports come about
-    /// once a second.
+    /// The last report before the start, the first of blocks above it and
+    /// the last: when, what had come by then, and the height reported.
+    /// Reports come about once a second.
     hashes: Option<Mark>,
     first: Option<Mark>,
     last: Option<Mark>,
@@ -384,10 +395,13 @@ impl std::fmt::Display for Timing {
             height: self.begins,
         };
         if let Some(hashes) = self.hashes {
+            let again_from = self.begins / FIRST_REFRESH_GRANULARITY * FIRST_REFRESH_GRANULARITY;
             write!(
                 f,
-                "hashes before block {}: {:.1} s, {:.1} MB; ",
+                "before block {}, hashes where there were any and the {} blocks from \
+                 block {again_from} fetched again: {:.1} s, {:.1} MB; ",
                 self.begins,
+                self.begins - again_from,
                 hashes.at.as_secs_f64(),
                 megabytes(hashes.bytes)
             )?;
@@ -1109,7 +1123,9 @@ struct Measured {
     apart: Option<i64>,
     /// How its blocks came to a copy of the wallet every candidate
     /// continues, which has the hashes before them: so its start is the
-    /// first answer of blocks, and what follows is its speed.
+    /// blocks from the last multiple of 1024 below where the copy stands,
+    /// which the first refresh of a wallet opened anew fetches again, and
+    /// the first answer of blocks; what follows is its speed.
     timing: Option<Timing>,
     /// Why it got no further, in the words of the error.
     failure: Option<String>,
