@@ -2211,7 +2211,10 @@ which would take an hour with twenty, moved from the `tor` level to the
 end of the `nodes` level. In a cloud session the `offline` level and
 `./check.sh --android offline` passed. Not run: anything with Tor, so
 neither the new list in a wallet nor the asking six at a time with real
-nodes, and no package was built.
+nodes. "Veil preview" was then built from that commit, `091999a`, by the
+owner's word (`c00b83c5adf9da88`): the first package with the twenty
+nodes and the week, its native parts the same files as in the package
+of `0475259`. It has not been on a phone.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
