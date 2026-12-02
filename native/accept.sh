@@ -3,14 +3,17 @@
 # after the other, and each only when the one before it has passed:
 #
 #   1. takes the latest commits of the branch that is checked out
-#   2. runs the checks as Linux programs          (./check.sh LEVELS)
+#   2. builds the wallet library again if it is not built from the
+#      patches of those commits                   (./check.sh library)
+#   3. runs the checks as Linux programs          (./check.sh LEVELS)
 #
 #   ./accept.sh                       the levels offline and regtest
 #   ./accept.sh offline regtest tor   the levels named
 #   ./accept.sh --no-pull ...         leaves the commits as they are
 #
 # The levels are those of check.sh. At the end, and wherever the run
-# stops, it names the logs to send. The app itself is accepted on a phone,
+# stops, it names the logs to send and says how long the run took; the
+# logs say how long each step did. The app itself is accepted on a phone,
 # from a package built for Android; this run starts no app.
 #
 # The app for the desktop is no longer developed (docs/concept.md,
@@ -21,8 +24,8 @@
 #                               programs (./check.sh --windows LEVELS;
 #                               `bridges` has no Windows form and is left
 #                               out)
-#   ./accept.sh --app ...       then starts the app for Linux that the
-#                               offline level has built
+#   ./accept.sh --app ...       builds the app for Linux after the checks
+#                               (./check.sh LEVELS app) and starts it
 #
 # For the owner's machine, inside WSL. It starts a Monero daemon and, with
 # the levels that say so, connects to Tor: never for hosted CI, and never
@@ -49,7 +52,8 @@ main() {
       # Given by this script to itself, once it has taken new commits.
       --pulled) pulled=1 ;;
       -h | --help | help)
-        sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
+        # The comment at the top of this file, as far as it goes.
+        awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
         exit 0
         ;;
       -*)
@@ -78,11 +82,24 @@ main() {
   echo
   echo "commit: $(git log -1 --format='%h %s')"
 
-  step "the checks as Linux programs (${levels[*]})"
+  # A library built from the patches before these commits would keep the
+  # levels that need it from running at all.
+  step "the wallet library, built again if it is not built from these patches"
   local before
   before="$(newest_log)"
-  ./check.sh "${levels[@]}"
+  ./check.sh library
   local status=$?
+  add_log "$before"
+  if [ "$status" != 0 ]; then
+    stopped "the wallet library could not be built"
+  fi
+
+  local for_linux=("${levels[@]}")
+  if [ "$app" = 1 ]; then for_linux+=(app); fi
+  step "the checks as Linux programs (${for_linux[*]})"
+  before="$(newest_log)"
+  ./check.sh "${for_linux[@]}"
+  status=$?
   add_log "$before"
   if [ "$status" != 0 ]; then
     stopped "the checks failed as Linux programs"
@@ -111,17 +128,6 @@ main() {
   say_logs
 
   if [ "$app" = 0 ]; then exit 0; fi
-  # The offline level is what builds the app. Without it the app that is
-  # there may be an older one, and an older app is worse than none: it
-  # shows what was, not what is being accepted.
-  case " ${levels[*]} " in
-    *" offline "*) ;;
-    *)
-      echo
-      echo "The app is not started: the offline level builds it, and it was not run."
-      exit 0
-      ;;
-  esac
   local built="$here/../app/build/linux/x64/release/bundle/veil"
   if [ ! -x "$built" ]; then
     echo
@@ -155,8 +161,15 @@ add_log() {
 }
 
 say_logs() {
-  if [ "${#logs[@]}" = 0 ]; then return; fi
   echo
+  # From where this script last started: after new commits, that is
+  # once they were taken.
+  if [ "$SECONDS" -ge 60 ]; then
+    echo "the run took $((SECONDS / 60)) min $((SECONDS % 60)) s"
+  else
+    echo "the run took $SECONDS s"
+  fi
+  if [ "${#logs[@]}" = 0 ]; then return; fi
   echo "logs to send:"
   local log
   for log in "${logs[@]}"; do

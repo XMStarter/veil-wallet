@@ -162,7 +162,12 @@ that cannot lose the user's funds.
     tests of the first two with every network call recorded, and `fuzz`,
     which runs the tests on made-up input for a minute each from a seed
     of the run's own) with a log;
-    `setup` prepares a machine;
+    `setup` prepares a machine, and `library` builds the wallet library
+    again only where it is not built from the patches of the checkout;
+    `regtest` runs only the tests that the `regtest` feature brings,
+    since `offline` has run the others; `offline` no longer builds the
+    app for the desktop, which `app` does; every step in a log says how
+    long it took;
     `daemons` is a diagnosis of the test daemon, not a check, and so is
     `nodes`, which measures candidates for the public nodes through Tor
     (`veil_core/tests/node-candidates.txt`). `stagenet`
@@ -200,11 +205,13 @@ that cannot lose the user's funds.
     machine's folders out of it; build the core for an app no other way.
     `docs/development.md`, "The same build twice".
   - `accept.sh`: the owner's acceptance run in one command, step after
-    step: the latest commits, `check.sh` as Linux programs, the logs to
-    send. `--windows` adds the checks as Windows programs and `--app`
-    the app for Linux, both kept and no part of a run. It starts a
-    daemon, so it is not for a cloud session, where only `--no-pull
-    offline` may be tried.
+    step: the latest commits, the wallet library built again if they
+    changed its patches (`check.sh library`), `check.sh` as Linux
+    programs, the logs to send and how long it took. `--windows` adds
+    the checks as Windows programs and `--app` builds and starts the app
+    for Linux, both kept and no part of a run. It starts a daemon, so it
+    is not for a cloud session, where only `--no-pull offline` may be
+    tried.
   - `windows-app.sh`: kept, and of no use while the app for the desktop
     is not developed; hosted CI no longer builds the file it takes. For the owner's machine, inside WSL. Takes the app
     hosted CI built for Windows (`veil-windows.zip`, downloaded from the
@@ -2341,6 +2348,35 @@ strips), the transport program came out the same file as before
 (`d86de391d03a7d16`), and `./check.sh --android offline` passed, all
 three builds with a test-only feature refused. It has not been on a
 phone.
+After that, by the owner's word, a faster acceptance run, on a branch of
+its own on top of that one (`claude/nifty-gates-67dw1w`), as proposed:
+no check is dropped, the run only stops doing what it did twice or for
+nobody. Every step in a log now says how long it took, and the summary
+how long each level and the whole run did, since nothing showed that
+before. The `offline` level no longer builds the app for the desktop,
+with the optimised build of the core for Linux that went with it: the
+desktop is not developed and nobody starts that app, and the check that
+a release refuses the test-only features runs with every build of the
+core for Android (`--android offline`, in hosted CI on every pull
+request). `./check.sh app` builds it, and `accept.sh --app` asks for
+that. The `regtest` level runs only the tests that the `regtest`
+feature brings, found by listing veil_core's tests with the feature and
+without (six now), and veil_wallet's file for a private chain (two);
+before, it ran every test of the two crates once more, about a hundred
+and thirty, in a build with the feature that no app is ever made from.
+And `accept.sh` builds the wallet library again, right after taking the
+latest commits, where they changed its patches (`./check.sh library`,
+which does nothing where the library is current). The run that showed
+the need: the owner ran `./check.sh setup` on `d912c2a`, before taking
+the commits with the helpers, and `accept.sh` then took them, so
+`regtest` and `tor` refused for a library built from the patches
+before; the `offline` level of that run passed, the test of the
+helpers' scheduler among them, under ThreadSanitizer too, and without
+the tests that need the library. Tried in a cloud session: the lists of
+tests with and without the feature, which give exactly the eight tests
+on a private chain, the `library` level and its refusals, and
+`accept.sh` against a stand-in for `check.sh`. How much time it saves
+the next run's log says.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

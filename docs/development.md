@@ -82,8 +82,10 @@ machine. The log of that run is the evidence that the step is done.
 
 | Level | What it runs | Where |
 |---|---|---|
-| `offline` | Format, lint, and every test that needs no network, the reliability tests against stand-ins among them. Uses the wallet library when it has been built. The tests of the part of Veil's changes to the wallet library that decides which node fetches which blocks (`native/wallet_lib/tests/parallel_fetch_test.cpp`), compiled with the system's C++ compiler twice, the second time with ThreadSanitizer. With Flutter installed it also runs the tests of the Dart side and of the app, and builds the app. | Anywhere, hosted CI included |
-| `regtest` | The wallet on a private chain, alone and behind a stand-in for Tor, with and without lost connections. Starts a Monero daemon. | The owner's machine |
+| `offline` | Format, lint, and every test that needs no network, the reliability tests against stand-ins among them. Uses the wallet library when it has been built. The tests of the part of Veil's changes to the wallet library that decides which node fetches which blocks (`native/wallet_lib/tests/parallel_fetch_test.cpp`), compiled with the system's C++ compiler twice, the second time with ThreadSanitizer. With Flutter installed it also runs the tests of the Dart side and of the app. It no longer builds the app for the desktop, which nobody starts: `app` does. | Anywhere, hosted CI included |
+| `regtest` | The wallet on a private chain, alone and behind a stand-in for Tor, with and without lost connections: the tests that are there only with the `regtest` feature, found by listing the tests with it and without it. Every other test has run in `offline`, in the build an app is made from. Starts a Monero daemon. | The owner's machine |
+| `library` | Not a check: builds the wallet library for Linux programs again where it is missing or was not built from the patches of this checkout, and does nothing otherwise. `accept.sh` runs it after taking the latest commits. | The owner's machine, or anywhere the library is built |
+| `app` | Not a check: the app for the desktop with its native parts, for stagenet where nothing is said. Nobody starts it any more; `accept.sh --app` builds it and starts it. | Where Flutter and the wallet library are |
 | `tor` | The tests that start the real Tor client, a connection to an onion service, and, on the main network with an empty wallet and no funds: a new wallet synchronising with one of the public nodes an app is built with, where such a wallet begins to scan, and every one of those nodes asked where it is and whether it agrees with the others: it fails when fewer than half answer. A new wallet scanning the newest thousand blocks with one of those nodes and three others serving blocks besides it, which says how fast that was. And the three sources of a price asked, through exit relays, what XMR costs: it fails when none names one. | The owner's machine |
 | `bridges` | Tor through obfs4 and Snowflake bridges, through obfs4 again on the same files after Snowflake, a bridge that does not exist, and a new, empty wallet on the main network synchronising through obfs4 bridges with one of the public nodes an app is built with. | The owner's machine |
 | `stagenet` | The command-line tool: a new wallet synchronises with a public stagenet node through Tor, and again through obfs4 bridges. Kept, and no part of a run: nothing is developed for stagenet any more. | The owner's machine |
@@ -91,6 +93,9 @@ machine. The log of that run is the evidence that the step is done.
 | `leaks` | The Rust tests of `offline` once more, with every network call of theirs recorded: none may name an address outside the machine. Needs the wallet library and `strace`; Linux only. | Any Linux machine with the wallet library |
 | `leaks-chain` | The same for the tests of `regtest`. Starts a Monero daemon, whose own calls are left out. | The owner's machine |
 | `fuzz` | The tests on made-up input once more, each for a minute and from a seed of this run's own. Uses the wallet library when it has been built. | Any machine; not hosted CI |
+
+Every step in a log says how long it took, and the summary at its end
+how long each level did and the whole run.
 
 The two `leaks` levels check the rule that nothing reaches the network
 except through Tor, from outside the programs. In the tests Tor is a
@@ -211,8 +216,10 @@ For each acceptance run, on the branch being accepted:
 ```
 
 It does a whole run in one command, each step only when the one before
-it has passed: it takes the branch's latest commits, runs the checks as
-Linux programs, and names the logs to send. Without arguments the levels
+it has passed: it takes the branch's latest commits, builds the wallet
+library again if those commits changed its patches (`./check.sh
+library`), runs the checks as Linux programs, and names the logs to send
+and how long the run took. Without arguments the levels
 are `offline` and `regtest`; others are named as for `check.sh`
 (`./accept.sh offline regtest tor` before a release, `bridges` when
 something about bridges changed). `--no-pull` leaves the commits as they
@@ -224,8 +231,8 @@ Android for the main network ("For Android" below), not by this run.
 
 Two steps the run took every time while the app for the desktop was
 developed are taken only when asked for now: `--windows` runs the same checks as
-Windows programs afterwards (next section), and `--app` starts the app
-for Linux that the `offline` level has built.
+Windows programs afterwards (next section), and `--app` builds the app
+for Linux after the checks (`./check.sh app`) and starts it.
 
 ### On Windows itself
 
