@@ -12,6 +12,11 @@
 //! wait for the session's thread. A null handle is accepted everywhere.
 //! Panics never cross this boundary.
 //!
+//! One function needs no handle: `veil_end_every_session` closes every
+//! session that is still going, for a caller that has lost its handles.
+//! On Android the app's Kotlin side calls it, through JNI, when the app's
+//! screen and with it the Dart side are gone while a wallet is open.
+//!
 //! The format is described in the crate's README, and the state as it
 //! crosses the interface is pinned by the files in `tests/fixtures`, which
 //! the Dart side reads in its own tests.
@@ -20,7 +25,7 @@ use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::ptr;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
@@ -32,6 +37,11 @@ use crate::{
     OnionNode, Phase, Problem, ProblemKind, SendState, Session, SessionConfig, SessionState,
     SyncState, WalletSource,
 };
+
+/// Every session started through this interface, for
+/// [`veil_end_every_session`]. A session closed through its handle is
+/// dropped, and its entry here goes nowhere.
+static STARTED: Mutex<Vec<Weak<Session>>> = Mutex::new(Vec::new());
 
 /// Opaque handle to a session.
 pub struct VeilSession {
@@ -498,9 +508,14 @@ pub(crate) fn start_with(
     hooks: Hooks,
 ) -> Result<*mut VeilSession, Problem> {
     let (config, source) = parse_start(config, phrase)?;
-    let session = Session::start_with(config, source, password, hooks);
+    let session = Arc::new(Session::start_with(config, source, password, hooks));
+    {
+        let mut started = STARTED.lock().unwrap_or_else(|e| e.into_inner());
+        started.retain(|earlier| earlier.strong_count() > 0);
+        started.push(Arc::downgrade(&session));
+    }
     Ok(Box::into_raw(Box::new(VeilSession {
-        session: Mutex::new(Some(Arc::new(session))),
+        session: Mutex::new(Some(session)),
     })))
 }
 
@@ -798,6 +813,61 @@ pub unsafe extern "C" fn veil_session_close(handle: *mut VeilSession) -> *mut c_
         Ok(Some(state)) => to_c(state),
         _ => ptr::null_mut(),
     }
+}
+
+/// Closes every session started through this interface that is still
+/// going, each as `veil_session_close` would: a synchronisation under way
+/// is stopped where it can be, what it scanned is saved, the wallet is
+/// closed and Tor is stopped. Returns how many sessions there were. Their
+/// handles stay valid and say that their session is closed.
+///
+/// For a caller that has lost its handles: on Android the app's screen,
+/// and with it the Dart side that holds them, can be gone while a wallet
+/// is open, when the app is taken off the list of recent apps. The
+/// process is ended then, and this lets what was scanned be saved first.
+/// Waits as long as closing takes, which is until the answer a node is
+/// sending has come. Safe from any thread, and more than once.
+#[no_mangle]
+pub extern "C" fn veil_end_every_session() -> u32 {
+    end_all(&take_started(|_| true))
+}
+
+/// Takes the sessions `which` picks out of those started through this
+/// interface and still going; entries of sessions that are gone are let go.
+pub(crate) fn take_started(which: impl Fn(&Session) -> bool) -> Vec<Arc<Session>> {
+    let mut taken = Vec::new();
+    STARTED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|entry| match entry.upgrade() {
+            Some(session) if which(&session) => {
+                taken.push(session);
+                false
+            }
+            Some(_) => true,
+            None => false,
+        });
+    taken
+}
+
+/// Closes `sessions`, as `veil_session_close` would, and says how many.
+pub(crate) fn end_all(sessions: &[Arc<Session>]) -> u32 {
+    for session in sessions {
+        let _ = catch_unwind(AssertUnwindSafe(|| session.end()));
+    }
+    u32::try_from(sessions.len()).unwrap_or(u32::MAX)
+}
+
+/// [`veil_end_every_session`] for the app's Kotlin side on Android, which
+/// calls it by this name through JNI, as `Core.endEverySession` in
+/// `app/android`. Neither argument is touched.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_io_github_xmstarter_veil_Core_endEverySession(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+) -> i32 {
+    i32::try_from(veil_end_every_session()).unwrap_or(i32::MAX)
 }
 
 /// Frees text returned by this interface, the recovery phrase excepted.

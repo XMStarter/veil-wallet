@@ -220,7 +220,7 @@ another language:
 |---|---|---|
 | `veil_wallet/src/wallet.rs` | 43, and 3 `unsafe impl` | Calls into the wallet library; the file lock; pointers handed to the thread that watches a synchronisation |
 | `veil_wallet/src/sys/mod.rs` | 6 | Loading the library and reading the strings it returns |
-| `veil_core/src/ffi.rs` | 17, in 13 functions that are `unsafe` to call | The C interface the app uses |
+| `veil_core/src/ffi.rs` | 17, in 13 functions that are `unsafe` to call | The C interface the app uses. Two more functions take no pointer and are not `unsafe`: `veil_end_every_session`, which closes every open session, and, on Android only, its JNI name for the app's Kotlin side, which touches neither of its arguments |
 | `veil_tor/src/ffi.rs` | 7, in 9 such functions | A C interface to Tor alone. The app does not call it, but its seven functions (`veil_tor_start` and the rest) are exported from the app's core library all the same, because the crate is part of it. |
 
 Counted with `grep -c 'unsafe {'`. Every block has a comment that begins

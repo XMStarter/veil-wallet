@@ -93,8 +93,11 @@ if, at build time, Arti cannot run bridges on Android.
   sleeping only while the wallet connects, synchronises or sends. It all
   ends when the wallet is locked, which it does by itself as on a
   desktop. Going back from the first screen puts the app behind the
-  others. Taking it off the list of recent apps ends it the way Android
-  ends any app, at once; the wallet is then as it was last saved. From
+  others. Taking it off the list of recent apps closes the wallet in
+  order, which saves what a synchronisation under way had scanned, and
+  then ends the app the way Android ends any app; should closing take
+  more than half a minute, the app ends all the same and the wallet is
+  as it was last saved. From
   Android 15 on, Android gives such an app six hours a day outside the
   screen; after them the wallet waits until the app is opened. A phone
   that is set to stop the app outside the screen is not argued with: Home

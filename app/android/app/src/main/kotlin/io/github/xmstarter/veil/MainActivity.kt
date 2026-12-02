@@ -212,7 +212,8 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         super.onDestroy()
         // With the screen goes the Dart side. A wallet that is open then
-        // has nobody left to talk to it; see `endWithoutScreen`.
+        // has nobody left to talk to it, and is closed in order before
+        // the process ends; see `endWithoutScreen`.
         WalletService.endWithoutScreen(this)
     }
 

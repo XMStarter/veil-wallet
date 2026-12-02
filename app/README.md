@@ -217,9 +217,13 @@ app looks for the core and the wallet library in its own folder, next to
   takes Back itself for that, because Android, left to deal with it,
   ends the screen of an app that was not started from the home screen. The app taken
   off the list of recent apps, or its screen destroyed by Android while
-  a wallet is open, ends the process at once, because the wallet cannot
-  be reached without the Dart side: the wallet is then as it was last
-  saved. Not known until a phone shows it: whether a synchronisation
+  a wallet is open, ends the process, because the wallet cannot be kept
+  without the Dart side; first the Kotlin side has the core close the
+  wallet in order (`Core.endEverySession`, the core's
+  `veil_end_every_session` through JNI), which saves what a
+  synchronisation under way had scanned, for half a minute at most.
+  Before 3 December 2026 the process ended at once and a scan lost what
+  it had done since its last save, up to ten minutes. Not known until a phone shows it: whether a synchronisation
   goes on with the screen off for long (Android's documents promise the
   network in its deep sleep only to apps the user has exempted from
   battery saving, which Veil does not ask for), and what the phone's

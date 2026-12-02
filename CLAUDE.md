@@ -241,7 +241,10 @@ that cannot lose the user's funds.
   a phrase, Share, a code read with the camera, the clipboard emptied,
   the app kept running while a wallet is open, which is
   `WalletService`, and the password kept by Android for a fingerprint or
-  a face, which is `Biometrics`).
+  a face, which is `Biometrics`). When the screen is gone with a wallet
+  open, the Kotlin side has the core close the wallet in order before
+  the process ends (`Core`, the one call it makes into the core, the
+  core's `veil_end_every_session` through JNI).
   So
   far the way to an open wallet (create, recovery phrase, restore, unlock),
   Home, the journal of every payment that Home leads to, the screen of
@@ -2865,6 +2868,31 @@ the nine. The check now takes 18081, 18089 and 80 for the main network.
 "Veil preview" was built from `255db7a` (`487c1e36572b675d`): the core
 inside names the sixty-one, the rest as in the package of `691859e`,
 over which it installs. It has not been on a phone.
+The owner then reported that a synchronisation's progress is lost when
+the app is swiped off the list of recent apps, and asked for it to be
+fixed. That was as built at step 4.4: with the screen goes the Dart
+side, which holds the session, and the process was ended at once, so a
+scan lost what it had done since its last save, up to ten minutes (the
+comment there still said two). Now the Kotlin side first has the core
+close every session that is still going, as locking would, which stops
+the scan where it can, saves what it scanned, lets the wallet go and
+stops Tor, and then ends the process; it waits half a minute at most,
+on a thread of its own, with the phone kept awake and the service still
+up. The core keeps a list of the sessions started through its C
+interface (`STARTED` in `ffi.rs`) and closes them on
+`veil_end_every_session`, which on Android has a JNI name for
+`Core.endEverySession` (`app/android/.../Core.kt`); the library is the
+one the Dart side has loaded, by the same name, so the sessions are the
+Dart side's. An offline test closes a session from outside it that way
+and opens the wallet again (`a_session_is_closed_in_order_from_outside_it`);
+it closes only its own, since the tests share a process. The Kotlin side
+has only been compiled: whether Android hands Kotlin the same library
+Dart loaded, which the reading of how Android loads libraries says it
+does, a phone has to show, and if it does not, the process ends as
+before. `./check.sh --android offline` passed, and "Veil preview" was
+built with it (`b13f5b62af8869df`): the core exports the JNI name and
+the package keeps `Core` and its method under their names. It has not
+been on a phone.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

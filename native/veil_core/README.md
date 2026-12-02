@@ -176,6 +176,7 @@ C functions (`src/ffi.rs`). What crosses them is text:
 | `veil_session_change_password(handle, old, new)` | A new password for whoever knows the current one |
 | `veil_check_bridges(request)` | Whether bridge lines can be used, without starting anything |
 | `veil_session_close(handle)` | Saves, closes, stops Tor, and returns the last state |
+| `veil_end_every_session()` | Closes every session still going, as `veil_session_close` would, for a caller that has lost its handles; the app's Kotlin side calls it through JNI on Android when the app's screen is gone with a wallet open |
 | `veil_string_free(text)` | Frees any other text the interface returned |
 
 Reading the revision or the state and giving a command never wait: not
