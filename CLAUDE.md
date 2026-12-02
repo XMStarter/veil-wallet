@@ -2854,6 +2854,14 @@ library for Android is the one of `25af302`, all three builds with a
 test-only feature refused, the same identifier and the same cloud
 session's key, so it installs over the package before. It has not been
 on a phone.
+The owner then kept the nine of the twenty as well, by an edit of the
+owner's own to `public_nodes.rs`, and, asked why the two nodes on port
+80 had been left out, was told that nothing but a check of Veil's own
+(`no_node_is_on_both_networks`, which held the main network to 18081
+and 18089 against a stagenet line pasted into the wrong list) had kept
+them out, and let port 80 in. So the list is sixty-one: the fifty, the
+two on port 80 (`4el55cip`, `gigachad`) in their places by speed, and
+the nine. The check now takes 18081, 18089 and 80 for the main network.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

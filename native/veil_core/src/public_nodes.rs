@@ -21,22 +21,25 @@ const PUBLIC_STAGENET_NODES: &[&str] = &[
     "ykqlrp7lumcik3ubzz3nfsahkbplfgqshavmgbxb4fauexqzat6idjad.onion:38089",
 ];
 
-/// Public nodes of the main network that are onion services, fifty, by
-/// the owner's choice of 2 December 2026 from `../check.sh nodes`
+/// Public nodes of the main network that are onion services, sixty-one,
+/// by the owner's choice of 2 December 2026 from `../check.sh nodes`
 /// (`tests/node-candidates.txt`, monero.fail's list, run on commit
-/// `707ad1a`): the fifty fastest in that one measurement of those that
-/// took a connection, agreed on where the chain ends and served the
-/// newest blocks to the end of their minute, one of each group of names
-/// that plainly belong to one operator (plowsof, doggett, ravfxmr; of a
-/// host on several ports, its fastest port of the main network's own),
-/// fastest first. Left out by that rule, though they had been on the
-/// list of twenty: HashVault, which took a connection and served no
-/// block in that run, and eight that took none or were slower than the
-/// fiftieth. Left out by the owner's word of 1 December: every name
-/// beginning `xmrnode`. A node only on port 80 is not on a port of the
-/// main network's own and is left out too. Who runs these is not known:
-/// a name that is no word tells nothing, and one operator may have
-/// several. A wallet asks a few of them at a time whether they are there
+/// `707ad1a`). The first fifty-two are the fastest in that one
+/// measurement of those that took a connection, agreed on where the chain
+/// ends and served the newest blocks to the end of their minute, one of
+/// each group of names that plainly belong to one operator (plowsof,
+/// doggett, ravfxmr; of a host on several ports, its fastest port),
+/// fastest first: the fifty chosen first, and two only on port 80, which
+/// the owner let in afterwards, in their places. A port of an onion
+/// service is whatever its operator chose and says nothing of the node.
+/// Every name beginning `xmrnode` is left out, by the owner's word of
+/// 1 December. The last nine
+/// are the nodes of the list of twenty that that rule left out: HashVault,
+/// which took a connection and served no block in that run, the node
+/// beginning `monerof5`, which took none, and seven slower than the
+/// fiftieth; the owner kept them. Who runs these is not known: a name
+/// that is no word tells nothing, and one operator may have several. A
+/// wallet asks a few of them at a time whether they are there
 /// ([`crate::ASK_AT_ONCE`]), in an order new each session, synchronises
 /// with one, takes blocks from others ([`crate::HELPERS_AT_ONCE`]) and
 /// hands its transactions to another.
@@ -62,6 +65,7 @@ const PUBLIC_MAINNET_NODES: &[&str] = &[
     "doggettmvrazr2i5yrkcszhkdrjyooi6efuaf37zcmg7uqqprrg7ymqd.onion:18089",
     "i4jsfwmw22yjzzmzkoc7aahiaqlyhnykn5wxel43u3o5ibz2k4275jqd.onion:18081",
     "l3pxmr2jv35mjpsatnhsyp7iv7iaz6fpzvk7pqr7h5nt2u5rxfil5lad.onion:18089",
+    "4el55cipdlrofyp3d4fewcajcrpukrqkyvv6qf64jmcv44asygy3c7id.onion:80",
     "thxbqz675dwyjmmb6avq4xczzp43iuo6quisg5jxhzopleq6llgblpyd.onion:18081",
     "irsdotgovszfg73zsmi5nqguhn66sysmas7u7iwftmcuaw6so2erwdqd.onion:18089",
     "4ryb45tawbhgmwk4j3vid3igldqnbnd3gr7hj2bxcqcoptzjsmohlwqd.onion:18081",
@@ -93,11 +97,23 @@ const PUBLIC_MAINNET_NODES: &[&str] = &[
     "5t4hp2ea6yi7v4yoexkansebpqvz2nwxw25rcsy6rlsr5rckn43h2aqd.onion:18081",
     "twiy7ceov5gskxlsqfsmlubbivse5duo3ro7xmrimrgfp3whwfmzi4id.onion:18081",
     "dtrnd4in2igrtfx2c45ghf2drns3doddmcsfy6b5gjw5iinukd33slqd.onion:18089",
+    "gigachadtqj4abhtjyuwhmduwfavnsgduyoepin7yslefpc2k465zaad.onion:80",
     "ulmlrardljg3r6urejlm6c2tikp3krvkupmdnueahmj33vl5ztez7jqd.onion:18081",
     "najws5d7tpmggnlnk5ixdpp2fxf6ihajvza7fvnapr7cxor4ryd5clad.onion:18089",
     "lalo2dsxidosy3qrgnph2il5lvxdeyuyva4zn5rejajwxhjzo2lz6kqd.onion:18081",
     "muuy3c4gpsspzv7h6rfrm26e2cowdvyieqsz3juucjd3fxhs7hddamad.onion:18089",
     "woknahuhkdag5yotwkw4shz2wrqwdwukvgpqxmsaixmc6fg3yssotjqd.onion:18089",
+    // The nine of the twenty that the rule left out, kept by the owner's
+    // word.
+    "hashvaultsvg2rinvxz7kos77hdfm6zrd5yco3tx2yh2linsmusfwyad.onion:18081",
+    "6ojekl3uqinseoiigf3zgfj7hvxvjld76fguygpn7u74cxbkvegtidid.onion:18089",
+    "kukfanqnxdq2aopgvpdf73t37a2ehxevkgtjnixjbco6z4olbeewy3qd.onion:18089",
+    "ymghg4dnbpxmws7kxk5y6mxpibbarrlxhd2yupleylzcujho2crzneid.onion:18089",
+    "r6zthpkidwohm5bjzes4bya5vq4uogisjtvzp5dggpfidsgvyamu5zid.onion:18089",
+    "xmrmu54zu4iyumqzlc5lrgfoej6krvrek577c5x2w7clvdobdam6hwyd.onion:18081",
+    "yzsivjqx4kue6znxmmgunwkdty3kslwn5texj626n3gxuq7nrcpbirid.onion:18089",
+    "2cnrtuprdw5ylmnusssmob5ia2tydg6bdtzjce7iyrtl3x4zgi52lrid.onion:18089",
+    "monerof5eqykw3hfrjmb66v7r4ft4hlilfzjw5q4huwolttutjuc5dyd.onion:18089",
 ];
 
 /// The public nodes of a network, as they are written here, or none: the
@@ -192,10 +208,10 @@ mod tests {
             got.dedup();
             assert_eq!(got.len(), list.len(), "a node is listed twice");
         }
-        // The main network's list is fifty services, each on a host of
-        // its own: a group of names of one operator gave one of them.
+        // The main network's list is sixty-one services, each on a host
+        // of its own: a group of names of one operator gave one of them.
         let mainnet = public_nodes(Network::Mainnet);
-        assert_eq!(mainnet.len(), 50);
+        assert_eq!(mainnet.len(), 61);
         let mut hosts: Vec<&str> = mainnet.iter().map(OnionNode::host).collect();
         hosts.sort_unstable();
         hosts.dedup();
@@ -209,13 +225,15 @@ mod tests {
     /// A node of one network answers a wallet of the other with a refusal
     /// at best. The two lists share no address, and each is on the ports
     /// its network's nodes listen on, which is how a line that was pasted
-    /// into the wrong list would show.
+    /// into the wrong list would show. A node of the main network may
+    /// also be on port 80, which onion services often use: the port of an
+    /// onion service is whatever its operator chose.
     #[test]
     fn no_node_is_on_both_networks() {
         for node in PUBLIC_MAINNET_NODES {
             assert!(!PUBLIC_STAGENET_NODES.contains(node));
             assert!(
-                node.ends_with(":18081") || node.ends_with(":18089"),
+                node.ends_with(":18081") || node.ends_with(":18089") || node.ends_with(":80"),
                 "{node} is not on a port of the main network"
             );
         }
