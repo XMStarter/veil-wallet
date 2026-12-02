@@ -2581,6 +2581,58 @@ hashes of the start in every figure, so they are to be chosen from the
 owner's next `nodes` run, by the rule the twenty were. Not run: anything
 with a daemon or Tor; the library for Android was not built again and no
 package was built.
+The owner then sent two runs. On `bd95dfe`, `tor` and `nodes`: the
+`tor` level passed, the newest thousand blocks with seven helpers in
+94.8 seconds, 61.2 MB, ten blocks of a new wallet in 29.7 seconds,
+19.4 MB, eighteen of the twenty public nodes, plowsof's and the one
+beginning `monerof5` not. The `nodes` level asked 157 candidates, of which
+137 took a connection in the first round and 149 by the third, after 173
+seconds, and then ended after 27 minutes with a fault of memory in the
+test program (SIGSEGV), 78 candidates timed, with no table. What it
+printed by then is no measurement of blocks, for two mistakes of the
+session's: every candidate was said to have taken no connection, which
+was the printing; and the wallet library reports the hashes it is given
+before a wallet's start as it reports blocks (`fast_refresh` calls
+`on_new_block` for each), so the wallet every candidate continued was
+stopped at its first report, of hashes, 24,383 blocks below the end of
+the chain, and each candidate was timed over the rest of the hashes, its
+first answer of blocks and some five hundred blocks together. The same
+mistake is in what the `tor` level's tests said that day: their "first
+blocks" were the first hashes. On `6704432` the library was built again
+by `accept.sh` (7 minutes, `dc8722e227862dc4`, the cloud session's file)
+and `offline`, `regtest` and `tor` passed, in 14 min 35 s: on a private
+chain the seven tests, the short way shared with helpers among them; the
+newest thousand blocks with twelve helpers in 48.8 seconds, 49.9 MB; ten
+blocks of a new wallet in 40.8 seconds, 20.0 MB; nineteen of the twenty
+public nodes, asked five at a time, in 34 seconds.
+Of the 20 MB for ten blocks, the hashes from the checkpoint are some
+1.5 MB and ten blocks a megabyte at most. The reading for the rest, not
+shown: a wallet's first answer of blocks in a session brings the node's
+pool of transactions that wait for a block, a public node sends a
+hundred of them and the library asks for the rest a hundred at a time,
+one request after the other, before it goes on to the next blocks or
+starts helpers (`process_pool_info_extent`). Blocks of the main network
+that afternoon held 130 to 140 transactions, some 300 kB, where 20 to 80
+kB is usual, and at 16:57 UTC a block explorer listed 56 waiting, so
+there may have been a queue of thousands, cleared by then. What is put
+right, in tests only: `Timing` tells reports at or below where a wallet
+began, hashes, from blocks, and says what came between the last hashes
+and the first blocks, the first answer with the waiting transactions;
+the wallet every candidate continues is stopped after its first blocks;
+each worker of the measurement is a process of its own
+(`candidate_nodes_timing_worker`, started by `candidate_nodes_are_measured`
+with the candidates it is to time), says which candidate it is timing,
+and prints its frames when it ends with a fault (`report_faults`, glibc's
+`backtrace_symbols_fd`, so that a frame in the wallet library can be
+named from the library's symbols, the same file in a cloud session),
+and a worker that ends costs only its candidate; a candidate is timed
+for a minute of blocks after its first ones and three minutes in all.
+Tried in a cloud session: a line of timing read back as written, a
+worker given an empty folder in place of the wallet, which fails each
+candidate before Tor, read by the test that starts it, and a worker sent
+a fault, which printed its frames. Not run: anything with Tor. Why the
+test program faulted is not known; the app has one wallet in a process,
+where the measurement had five.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

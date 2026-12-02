@@ -55,11 +55,14 @@ const TIMED_AT_ONCE: usize = 5;
 /// How far below the end of the chain the wallet begins that every
 /// candidate continues. It is stopped once its first blocks are scanned,
 /// with the hashes of the blocks before them in it, so that a candidate is
-/// timed over blocks alone, the three or four hundred newest.
-const TEMPLATE_BEGINS_BELOW: u64 = 500;
-/// How long one candidate may take over its blocks before it is stopped
-/// and timed by what had come.
-const TIMED_AT_MOST: Duration = Duration::from_secs(90);
+/// timed over blocks alone, the four or five hundred newest.
+const TEMPLATE_BEGINS_BELOW: u64 = 600;
+/// How long a candidate's blocks are timed after its first answer of
+/// blocks, and how long it may take in all: the first answer of a wallet
+/// opened anew brings the node's pool of waiting transactions with it,
+/// which can be large.
+const TIMED_FOR: Duration = Duration::from_secs(60);
+const TIMED_AT_MOST: Duration = Duration::from_secs(180);
 /// How many candidates are asked at once whether they are there, and how
 /// often those that said nothing are asked again. All of a hundred at once
 /// on a Tor that has just started is more than it answers in time; ten at
@@ -171,22 +174,29 @@ fn core_and_flow_on_the_main_network(
 
 /// How a synchronisation went, by what came back through Tor.
 ///
-/// Its start is set apart from its blocks. Before the first block is
-/// scanned a wallet asks the node where its chain ends and, when it is
-/// new, the hash of every block from the wallet library's last checkpoint
-/// to where the wallet begins, ten thousand to an answer and one answer
-/// after the other, and then waits for its first answer of blocks. What
-/// comes after that is blocks, and how fast it comes is the speed of a
-/// download. Bytes fetched twice, by a helper that was left on the way or
-/// by one with nothing else to do, are counted with the rest, which is why
-/// the kilobytes a block are said too.
+/// It is told in three parts. A wallet that begins later than it stands,
+/// a new one, first asks the node for the hash of every block from the
+/// wallet library's last checkpoint to where it begins, ten thousand to an
+/// answer and one answer after the other, and the library reports those
+/// as it would blocks: reports at or below where the wallet began are of
+/// hashes. Then the node's first answer of blocks comes, and with it, at
+/// the first synchronisation of a wallet, the node's pool of transactions
+/// that wait for a block, which a public node sends a hundred at a time
+/// and the library asks for to the last before it goes on. Then blocks,
+/// and how fast they come is the speed of a download. Bytes fetched twice,
+/// by a helper that was left on the way or by one with nothing else to do,
+/// are counted with the rest, which is why the kilobytes a block are said
+/// too.
 struct Timing {
     /// How long it took, and what came back meanwhile.
     took: Duration,
     bytes: u64,
-    /// The first report of progress and the last: when, what had come by
-    /// then, and the height the wallet had scanned to. Reports come about
-    /// once a second, from the first blocks scanned on.
+    /// Where the wallet stood before: a report at or below it is of hashes.
+    begins: u64,
+    /// The last report of hashes, the first of blocks and the last: when,
+    /// what had come by then, and the height reported. Reports come about
+    /// once a second.
+    hashes: Option<Mark>,
     first: Option<Mark>,
     last: Option<Mark>,
     /// Where the wallet stood at the end, if it ended well.
@@ -200,15 +210,39 @@ struct Mark {
     height: u64,
 }
 
+impl Mark {
+    fn to_text(mark: Option<Mark>) -> String {
+        match mark {
+            Some(mark) => format!("{},{},{}", mark.at.as_millis(), mark.bytes, mark.height),
+            None => "-".to_owned(),
+        }
+    }
+
+    fn from_text(text: &str) -> Option<Option<Mark>> {
+        if text == "-" {
+            return Some(None);
+        }
+        let mut parts = text.split(',');
+        let at = Duration::from_millis(parts.next()?.parse().ok()?);
+        let bytes = parts.next()?.parse().ok()?;
+        let height = parts.next()?.parse().ok()?;
+        Some(Some(Mark { at, bytes, height }))
+    }
+}
+
 impl Timing {
     /// Runs `sync`, handing it the report to give the core, and times it
-    /// by `flow`, the sync listener's count of what came back.
+    /// by `flow`, the sync listener's count of what came back. `begins` is
+    /// where the wallet stands before it, or where it is to begin, the
+    /// higher of the two.
     fn of(
         flow: &Flow,
+        begins: u64,
         sync: impl FnOnce(&mut (dyn FnMut(SyncProgress) + Send)) -> Result<SyncProgress, CoreError>,
     ) -> (Result<SyncProgress, CoreError>, Timing) {
         let began = Instant::now();
         let before = flow.received();
+        let mut hashes = None;
         let mut first = None;
         let mut last = None;
         let outcome = {
@@ -218,14 +252,20 @@ impl Timing {
                     bytes: flow.received() - before,
                     height: progress.wallet_height,
                 };
-                first.get_or_insert(mark);
-                last = Some(mark);
+                if mark.height <= begins {
+                    hashes = Some(mark);
+                } else {
+                    first.get_or_insert(mark);
+                    last = Some(mark);
+                }
             };
             sync(&mut report)
         };
         let timing = Timing {
             took: began.elapsed(),
             bytes: flow.received() - before,
+            begins,
+            hashes,
             first,
             last,
             end: outcome.as_ref().ok().map(|progress| progress.wallet_height),
@@ -233,8 +273,9 @@ impl Timing {
         (outcome, timing)
     }
 
-    /// The blocks after the start, the seconds they took and the bytes
-    /// they were: to the end where it ended well, else to the last report.
+    /// The blocks after the first that were reported, the seconds they took
+    /// and the bytes they were: to the end where it ended well, else to the
+    /// last report.
     fn after_the_start(&self) -> Option<(u64, f64, u64)> {
         let first = self.first?;
         let (at, bytes, height) = match self.end {
@@ -263,19 +304,72 @@ impl Timing {
         self.after_the_start()
             .map(|(blocks, seconds, _)| blocks as f64 / seconds)
     }
+
+    /// One line, for handing from one process to another.
+    fn to_line(&self) -> String {
+        format!(
+            "{} {} {} {} {} {} {}",
+            self.took.as_millis(),
+            self.bytes,
+            self.begins,
+            Mark::to_text(self.hashes),
+            Mark::to_text(self.first),
+            Mark::to_text(self.last),
+            self.end.map_or("-".to_owned(), |end| end.to_string())
+        )
+    }
+
+    fn from_line(line: &str) -> Option<Timing> {
+        let fields: Vec<&str> = line.split(' ').collect();
+        let [took, bytes, begins, hashes, first, last, end] = fields.as_slice() else {
+            return None;
+        };
+        Some(Timing {
+            took: Duration::from_millis(took.parse().ok()?),
+            bytes: bytes.parse().ok()?,
+            begins: begins.parse().ok()?,
+            hashes: Mark::from_text(hashes)?,
+            first: Mark::from_text(first)?,
+            last: Mark::from_text(last)?,
+            end: match *end {
+                "-" => None,
+                end => Some(end.parse().ok()?),
+            },
+        })
+    }
 }
 
 impl std::fmt::Display for Timing {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let megabytes = |bytes: u64| bytes as f64 / 1e6;
+        let mut done = Mark {
+            at: Duration::ZERO,
+            bytes: 0,
+            height: self.begins,
+        };
+        if let Some(hashes) = self.hashes {
+            write!(
+                f,
+                "hashes before block {}: {:.1} s, {:.1} MB; ",
+                self.begins,
+                hashes.at.as_secs_f64(),
+                megabytes(hashes.bytes)
+            )?;
+            done = hashes;
+        }
         match self.first {
             Some(first) => write!(
                 f,
-                "start, to the first blocks scanned, {:.1} s and {:.1} MB",
-                first.at.as_secs_f64(),
-                megabytes(first.bytes)
+                "the first answer of blocks, and of waiting transactions: {:.1} s, {:.1} MB",
+                (first.at - done.at).as_secs_f64(),
+                megabytes(first.bytes - done.bytes)
             )?,
-            None => write!(f, "no report of progress before the end")?,
+            None => write!(
+                f,
+                "after that, to the end, with no report of blocks: {:.1} s, {:.1} MB",
+                (self.took - done.at).as_secs_f64(),
+                megabytes(self.bytes - done.bytes)
+            )?,
         }
         if let Some((blocks, seconds, bytes)) = self.after_the_start() {
             write!(
@@ -405,8 +499,10 @@ fn a_new_wallet_synchronises_with_a_public_node_over_tor() {
         // last few blocks are enough to show that blocks arrive and are
         // scanned, and what comes before them is the start every new
         // wallet has: so long, it is the most of this.
-        core.set_restore_height(height.saturating_sub(BLOCKS_TO_SCAN));
-        let (synchronised, timing) = Timing::of(&flow, |report| core.sync_with_progress(report));
+        let begins = height.saturating_sub(BLOCKS_TO_SCAN);
+        core.set_restore_height(begins);
+        let (synchronised, timing) =
+            Timing::of(&flow, begins, |report| core.sync_with_progress(report));
         match synchronised {
             Ok(progress) => {
                 println!(
@@ -459,7 +555,8 @@ fn helpers_serve_a_thousand_blocks_through_tor() {
 
     let begins = height.saturating_sub(BLOCKS_WITH_HELPERS);
     core.set_restore_height(begins);
-    let (synchronised, timing) = Timing::of(&flow, |report| core.sync_with_any(&order, report));
+    let (synchronised, timing) =
+        Timing::of(&flow, begins, |report| core.sync_with_any(&order, report));
     let progress = synchronised.expect("no public node carried the synchronisation over Tor");
     println!(
         "{} blocks from {} with helpers {} and the next in their place: {timing}",
@@ -802,7 +899,8 @@ fn how_much_helpers_add() {
     order.rotate_left(position);
     let begins = height.saturating_sub(BLOCKS_WITH_HELPERS);
     core.set_restore_height(begins);
-    let (helped, with_helpers) = Timing::of(&flow, |report| core.sync_with_any(&order, report));
+    let (helped, with_helpers) =
+        Timing::of(&flow, begins, |report| core.sync_with_any(&order, report));
     let sync_node = core.nodes().sync().clone();
     match &helped {
         Ok(progress) => println!(
@@ -818,7 +916,7 @@ fn how_much_helpers_add() {
     core.set_nodes(Nodes::single(sync_node.clone())).unwrap();
     core.ask_helpers_at_once(0);
     core.set_restore_height(begins);
-    let (unhelped, alone) = Timing::of(&flow, |report| core.sync_with_progress(report));
+    let (unhelped, alone) = Timing::of(&flow, begins, |report| core.sync_with_progress(report));
     match &unhelped {
         Ok(progress) => println!(
             "{} blocks from {sync_node} alone: {alone}",
@@ -841,6 +939,46 @@ fn how_much_helpers_add() {
         helped.is_ok() || unhelped.is_ok(),
         "neither synchronisation ended"
     );
+}
+
+/// What a worker process of `../check.sh nodes` says of a timing is what
+/// the test that started it reads back. Needs no network.
+#[test]
+fn a_timing_crosses_from_one_process_to_another() {
+    let mark = |at, bytes, height| {
+        Some(Mark {
+            at: Duration::from_millis(at),
+            bytes,
+            height,
+        })
+    };
+    for timing in [
+        Timing {
+            took: Duration::from_millis(61_234),
+            bytes: 25_000_123,
+            begins: 3_818_700,
+            hashes: None,
+            first: mark(4_100, 1_200_000, 3_818_800),
+            last: mark(60_900, 24_900_000, 3_819_190),
+            end: Some(3_819_201),
+        },
+        Timing {
+            took: Duration::from_millis(40_800),
+            bytes: 20_000_000,
+            begins: 3_819_190,
+            hashes: mark(9_000, 1_500_000, 3_819_190),
+            first: None,
+            last: None,
+            end: None,
+        },
+    ] {
+        let line = timing.to_line();
+        let back = Timing::from_line(&line).expect("the line reads back");
+        assert_eq!(back.to_line(), line);
+        assert_eq!(back.to_string(), timing.to_string());
+    }
+    assert!(Timing::from_line("1 2 3").is_none());
+    assert!(Timing::from_line("1 2 3 - - - x").is_none());
 }
 
 /// The candidates `../check.sh nodes` measures: those in
@@ -1020,9 +1158,12 @@ fn candidate_nodes_are_measured() {
     );
 
     // Each that is there, timed over the newest blocks by a copy of one
-    // wallet that has the hashes before them, several at a time, each
-    // worker on a Tor of its own: where its chain ends, how soon its first
-    // answer of blocks came, and how fast the rest did.
+    // wallet that has everything before them, several at a time. Each
+    // worker is a process of its own with a Tor of its own: with several
+    // wallets of the wallet library at work in one process the first run
+    // of this ended after twenty-seven minutes with a fault of memory, on
+    // 2 December 2026, and a process that ends takes only the candidate it
+    // was timing along, and says where it was (`report_faults`).
     let template = root.join("template");
     let (stands, chain_end) = make_template(&lib, &root.join("tor-template"), &template);
     let at_once = std::env::var("VEIL_NODES_AT_ONCE")
@@ -1032,43 +1173,40 @@ fn candidate_nodes_are_measured() {
         .max(1);
     println!(
         "the wallet each candidate continues stands at block {stands}, {} below the end of \
-         the chain; {} candidates are timed {at_once} at a time, each for {:.0?} at most \
-         ({:.0?} since the start)",
+         the chain; {} candidates are timed {at_once} at a time, each for {:.0?} of blocks \
+         and {:.0?} in all at most ({:.0?} since the start)",
         chain_end - stands,
         there.len(),
+        TIMED_FOR,
         TIMED_AT_MOST,
         began.elapsed()
     );
-    let queue = Mutex::new(there.iter().rev().copied().collect::<Vec<usize>>());
+    let there_in: Vec<Option<Duration>> = found.iter().map(|m| m.there).collect();
     let results = Mutex::new(Vec::new());
     let timed_from = Instant::now();
     std::thread::scope(|scope| {
         for worker in 0..at_once {
-            let lib = lib.clone();
-            let (queue, results, list, root, template) =
-                (&queue, &results, &list, &root, &template);
-            scope.spawn(move || loop {
-                let Some(i) = queue.lock().unwrap().pop() else {
-                    break;
+            let share: Vec<usize> = there
+                .iter()
+                .copied()
+                .skip(worker)
+                .step_by(at_once)
+                .collect();
+            let (results, list, root, template, there_in) =
+                (&results, &list, &root, &template, &there_in);
+            scope.spawn(move || {
+                let job = TimingJob {
+                    tor: root.join(format!("tor-{worker}")),
+                    dir: root.join(format!("worker-{worker}")),
+                    template: template.clone(),
+                    begins: stands,
+                    began,
                 };
-                // One candidate that brings its worker down, a Tor that
-                // does not start say, is its own failure and nobody else's.
-                let measured = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    time_candidate(
-                        &lib,
-                        &root.join(format!("tor-{worker}")),
-                        template,
-                        &root.join(format!("candidate-{i}")),
-                        &list[i].0,
-                        began,
-                    )
-                }))
-                .unwrap_or_else(|_| Measured {
-                    failure: Some("the measurement itself failed; see above".to_owned()),
-                    ..Measured::default()
-                });
-                println!("{}: {}", list[i].0, describe(&measured));
-                results.lock().unwrap().push((i, measured));
+                for (i, mut measured) in job.time_in_processes(list, share) {
+                    measured.there = there_in[i];
+                    println!("{}: {}", list[i].0, describe(&measured));
+                    results.lock().unwrap().push((i, measured));
+                }
             });
         }
     });
@@ -1158,8 +1296,9 @@ fn candidate_nodes_are_measured() {
 /// Makes the wallet every candidate continues, in `dir`: a new wallet on
 /// the main network that begins [`TEMPLATE_BEGINS_BELOW`] blocks below the
 /// end of the chain, has had the hashes of the blocks before that from
-/// one of the app's own nodes, and was stopped once its first blocks were
-/// scanned. Returns where it stands and where the chain ended.
+/// one of the app's own nodes, and was stopped once its first blocks, not
+/// its first hashes, were scanned. Returns where it stands and where the
+/// chain ended.
 fn make_template(lib: &WalletLibrary, tor_root: &Path, dir: &Path) -> (u64, u64) {
     let nodes = veil_core::public_nodes(Network::Mainnet);
     let (mut core, _) = core_on_shared_tor(
@@ -1176,11 +1315,18 @@ fn make_template(lib: &WalletLibrary, tor_root: &Path, dir: &Path) -> (u64, u64)
     let first = core.nodes().sync().clone();
     let position = order.iter().position(|node| node == &first).unwrap();
     order.rotate_left(position);
-    core.set_restore_height(height - TEMPLATE_BEGINS_BELOW);
+    let begins = height - TEMPLATE_BEGINS_BELOW;
+    core.set_restore_height(begins);
     let scanned = AtomicBool::new(false);
-    let outcome = core.sync_with_any_until(&order, &|| scanned.load(Ordering::SeqCst), &mut |_| {
-        scanned.store(true, Ordering::SeqCst)
-    });
+    let outcome = core.sync_with_any_until(
+        &order,
+        &|| scanned.load(Ordering::SeqCst),
+        &mut |progress| {
+            if progress.wallet_height > begins {
+                scanned.store(true, Ordering::SeqCst);
+            }
+        },
+    );
     match outcome {
         Ok(_) | Err(CoreError::Wallet(veil_wallet::Error::SyncStopped)) => {}
         Err(error) => panic!("the wallet the candidates continue was not made: {error}"),
@@ -1188,17 +1334,261 @@ fn make_template(lib: &WalletLibrary, tor_root: &Path, dir: &Path) -> (u64, u64)
     let stands = core.sync_progress().wallet_height;
     core.close().unwrap();
     assert!(
-        height.saturating_sub(stands) >= TEMPLATE_BEGINS_BELOW / 3,
-        "the wallet the candidates continue scanned too far, to {stands} of {height}"
+        stands > begins && height.saturating_sub(stands) >= TEMPLATE_BEGINS_BELOW / 4,
+        "the wallet the candidates continue stands at {stands}, where it was to stand \
+         a little above {begins} and well below {height}"
     );
     (stands, height)
 }
 
+/// What a worker of [`candidate_nodes_are_measured`] is given: a Tor's
+/// folder, a folder of its own, the wallet every candidate continues and
+/// the block it stands at, and when the measurement began.
+struct TimingJob {
+    tor: PathBuf,
+    dir: PathBuf,
+    template: PathBuf,
+    begins: u64,
+    began: Instant,
+}
+
+impl TimingJob {
+    /// Times the candidates `share` names in processes of their own, one
+    /// after the other in each, and a new process where one ends before its
+    /// last: the candidate it was timing is then a failure of its own, with
+    /// how the process ended.
+    fn time_in_processes(
+        &self,
+        list: &[(OnionNode, bool)],
+        share: Vec<usize>,
+    ) -> Vec<(usize, Measured)> {
+        let mut done = Vec::new();
+        let mut left = share;
+        while !left.is_empty() {
+            let (timed, ended) = self.time_in_one_process(list, &left);
+            left.retain(|i| !timed.iter().any(|(timed, _)| timed == i));
+            done.extend(timed);
+            match ended {
+                Some((Some(i), how)) => {
+                    left.retain(|&other| other != i);
+                    done.push((
+                        i,
+                        Measured {
+                            failure: Some(format!("the measuring process ended: {how}")),
+                            ..Measured::default()
+                        },
+                    ));
+                }
+                Some((None, how)) => {
+                    for i in left.drain(..) {
+                        done.push((
+                            i,
+                            Measured {
+                                failure: Some(format!("not timed: the measuring process {how}")),
+                                ..Measured::default()
+                            },
+                        ));
+                    }
+                }
+                None => {}
+            }
+        }
+        done
+    }
+
+    /// One process of [`TimingJob::time_in_processes`]: what it timed, and,
+    /// where it ended before its last candidate, which one it was timing
+    /// and how it ended.
+    #[allow(clippy::type_complexity)]
+    fn time_in_one_process(
+        &self,
+        list: &[(OnionNode, bool)],
+        candidates: &[usize],
+    ) -> (Vec<(usize, Measured)>, Option<(Option<usize>, String)>) {
+        use std::io::BufRead;
+        let names: Vec<String> = candidates.iter().map(|&i| list[i].0.to_string()).collect();
+        let mut child = match std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "candidate_nodes_timing_worker",
+                "--include-ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env("VEIL_TIMING_CANDIDATES", names.join(","))
+            .env("VEIL_TIMING_TOR", &self.tor)
+            .env("VEIL_TIMING_DIR", &self.dir)
+            .env("VEIL_TIMING_TEMPLATE", &self.template)
+            .env("VEIL_TIMING_BEGINS", self.begins.to_string())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+        {
+            Ok(child) => child,
+            Err(error) => return (Vec::new(), Some((None, format!("did not start: {error}")))),
+        };
+        let index_of = |name: &str| {
+            candidates
+                .iter()
+                .copied()
+                .find(|&i| list[i].0.to_string() == name)
+        };
+        let since_began = self.began.elapsed();
+        let mut timed = Vec::new();
+        let mut timing_now = None;
+        for line in std::io::BufReader::new(child.stdout.take().unwrap())
+            .lines()
+            .map_while(Result::ok)
+        {
+            let fields: Vec<&str> = line.split('\t').collect();
+            match fields.as_slice() {
+                ["timing", name] => timing_now = index_of(name),
+                ["timed", name, height, failure, timing] => {
+                    let Some(i) = index_of(name) else { continue };
+                    timing_now = None;
+                    let height = height.split_once(',').and_then(|(height, at)| {
+                        Some((
+                            height.parse().ok()?,
+                            since_began + Duration::from_millis(at.parse().ok()?),
+                        ))
+                    });
+                    timed.push((
+                        i,
+                        Measured {
+                            height,
+                            timing: Timing::from_line(timing),
+                            failure: (!failure.is_empty()).then(|| failure.to_string()),
+                            ..Measured::default()
+                        },
+                    ));
+                }
+                _ => {}
+            }
+        }
+        let status = child.wait();
+        let finished = timed.len() == candidates.len();
+        match status {
+            Ok(status) if status.success() && finished => (timed, None),
+            Ok(status) => (timed, Some((timing_now, format!("{status}")))),
+            Err(error) => (
+                timed,
+                Some((timing_now, format!("could not be waited for: {error}"))),
+            ),
+        }
+    }
+}
+
+/// One worker of [`candidate_nodes_are_measured`], in a process of its
+/// own, which that test starts; started any other way it does nothing.
+/// For each candidate it is given it says that it is timing it, times it
+/// ([`time_candidate`]) and says what was found, one line each.
+#[test]
+#[ignore = "no check: started by candidate_nodes_are_measured as a process of its own"]
+fn candidate_nodes_timing_worker() {
+    let Ok(candidates) = std::env::var("VEIL_TIMING_CANDIDATES") else {
+        return;
+    };
+    veil_test_guard::refuse_in_hosted_ci("connecting to the Tor network");
+    report_faults();
+    let Some(lib) = library() else { return };
+    let path = |name: &str| PathBuf::from(std::env::var_os(name).expect(name));
+    let number = |name: &str| -> u64 {
+        std::env::var(name)
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .expect(name)
+    };
+    let (tor, dir, template) = (
+        path("VEIL_TIMING_TOR"),
+        path("VEIL_TIMING_DIR"),
+        path("VEIL_TIMING_TEMPLATE"),
+    );
+    let begins = number("VEIL_TIMING_BEGINS");
+    // Heights are told by the time since this process began, which the
+    // test that started it adds to the time it had been at work by then.
+    let began = Instant::now();
+    let say = |line: String| {
+        use std::io::Write;
+        let mut out = std::io::stdout().lock();
+        let _ = writeln!(out, "{line}");
+        let _ = out.flush();
+    };
+    // The test harness has written the test's name without ending its
+    // line; what this says begins on a line of its own.
+    say(String::new());
+    for name in candidates.split(',') {
+        let node: OnionNode = name.parse().expect("host.onion:port");
+        say(format!("timing\t{node}"));
+        let measured = time_candidate(&lib, &tor, &template, &dir, &node, began, begins);
+        let height = measured.height.map_or("-".to_owned(), |(height, at)| {
+            format!("{height},{}", at.as_millis())
+        });
+        let failure = measured
+            .failure
+            .unwrap_or_default()
+            .replace(['\t', '\n'], " ");
+        let timing = measured
+            .timing
+            .as_ref()
+            .map_or("-".to_owned(), Timing::to_line);
+        say(format!("timed\t{node}\t{height}\t{failure}\t{timing}"));
+    }
+}
+
+/// So that a fault of memory, in the wallet library or anywhere else,
+/// says where it was before the process ends: the frames, as glibc's
+/// `backtrace_symbols_fd` writes them to standard error, with the place in
+/// each library, which the library's symbols name. Only with glibc;
+/// elsewhere nothing is said.
+fn report_faults() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        extern "C" {
+            fn backtrace(buffer: *mut *mut libc::c_void, size: libc::c_int) -> libc::c_int;
+            fn backtrace_symbols_fd(
+                buffer: *const *mut libc::c_void,
+                size: libc::c_int,
+                fd: libc::c_int,
+            );
+        }
+        extern "C" fn report(signal: libc::c_int) {
+            let mut frames = [std::ptr::null_mut(); 64];
+            let text = b"\nthe measuring process ends with a fault; its frames:\n";
+            // SAFETY: only calls that write to a file descriptor or put the
+            // default handling back are made here, with a buffer of this
+            // frame's own; this runs once, as the process ends.
+            unsafe {
+                libc::write(2, text.as_ptr().cast(), text.len());
+                let count = backtrace(frames.as_mut_ptr(), frames.len() as libc::c_int);
+                backtrace_symbols_fd(frames.as_ptr(), count, 2);
+                libc::signal(signal, libc::SIG_DFL);
+                libc::raise(signal);
+            }
+        }
+        for signal in [
+            libc::SIGSEGV,
+            libc::SIGBUS,
+            libc::SIGABRT,
+            libc::SIGILL,
+            libc::SIGFPE,
+        ] {
+            // SAFETY: `report` is a plain function that stays for the life
+            // of the process.
+            unsafe {
+                libc::signal(
+                    signal,
+                    report as extern "C" fn(libc::c_int) as libc::sighandler_t,
+                );
+            }
+        }
+    }
+}
+
 /// Times `node` over the blocks after those of the wallet in `template`,
-/// with a copy of that wallet in `dir`, through a Tor that keeps what it
-/// learns in `tor_root`: where it says its chain ends (and when, since
-/// `began`), how soon its first answer of blocks comes, and how fast the
-/// rest does, for [`TIMED_AT_MOST`] at most.
+/// which stands at block `begins`, with a copy of that wallet in `dir`,
+/// through a Tor that keeps what it learns in `tor_root`: where it says
+/// its chain ends (and when, since `began`), how soon its first answer of
+/// blocks comes, and how fast the rest does, for [`TIMED_FOR`] after the
+/// first blocks and [`TIMED_AT_MOST`] in all.
 fn time_candidate(
     lib: &WalletLibrary,
     tor_root: &Path,
@@ -1206,6 +1596,7 @@ fn time_candidate(
     dir: &Path,
     node: &OnionNode,
     began: Instant,
+    begins: u64,
 ) -> Measured {
     let mut measured = Measured::default();
     let _ = std::fs::remove_dir_all(dir);
@@ -1226,13 +1617,31 @@ fn time_candidate(
     };
     let (mut core, flow) = core_on_tor_in(tor_root, wallet, Nodes::single(node.clone()), false);
     let started = Instant::now();
+    // When the first blocks were scanned, in milliseconds since `started`;
+    // nothing yet while it is zero.
+    let blocks_from = std::sync::atomic::AtomicU64::new(0);
+    let enough = || {
+        let from = blocks_from.load(Ordering::SeqCst);
+        (from != 0 && started.elapsed() >= Duration::from_millis(from) + TIMED_FOR)
+            || started.elapsed() >= TIMED_AT_MOST
+    };
     let mut told = None;
-    let (outcome, timing) = Timing::of(&flow, |report| {
+    let (outcome, timing) = Timing::of(&flow, begins, |report| {
         core.continue_sync_told(
             &mut SyncAttempt::through(std::slice::from_ref(node)),
-            &|| started.elapsed() >= TIMED_AT_MOST,
+            &enough,
             &mut |progress| told = Some((progress.node_height, began.elapsed())),
-            report,
+            &mut |progress| {
+                if progress.wallet_height > begins {
+                    let _ = blocks_from.compare_exchange(
+                        0,
+                        started.elapsed().as_millis().max(1) as u64,
+                        Ordering::SeqCst,
+                        Ordering::SeqCst,
+                    );
+                }
+                report(progress);
+            },
         )
     });
     measured.height = told;
@@ -1271,7 +1680,11 @@ fn describe(m: &Measured) -> String {
                 "; first blocks after {:.1} s, nothing timed after them",
                 first.at.as_secs_f64()
             ),
-            (None, _) => format!("; no blocks in {:.1} s", timing.took.as_secs_f64()),
+            (None, _) => format!(
+                "; no blocks in {:.1} s, {:.1} MB",
+                timing.took.as_secs_f64(),
+                timing.bytes as f64 / 1e6
+            ),
         },
         None => String::new(),
     };
