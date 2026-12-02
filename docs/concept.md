@@ -818,6 +818,25 @@ after 0.1.0 began.
   reaches nodes only as onion services, which encrypt the connection end
   to end and are authenticated by their name. A node that would take
   nothing but TLS can no longer be used.
+- **A wallet opened again asks for few blocks it has.** Decided on 2
+  December 2026. The first refresh of a wallet opened in a process,
+  through a node that is not trusted, which for Veil is every node,
+  asked for blocks from the last multiple of 1024 at or below where the
+  wallet stood, so that the node is not told exactly where that is; the
+  blocks from there to where it stood came again and were thrown away.
+  That was some five hundred blocks at every opening, 13 MB on average
+  and up to 27 at the size of the blocks measured that day, and up to
+  1023 more for a new wallet, which at the `tor` level was most of what
+  came before a new wallet's first blocks. A patch makes it 128
+  (`monero/0009`), some four hours of the main network: some sixty
+  blocks, under two megabytes. What is given up: the node a wallet
+  synchronises with learns at the start of a session where the wallet
+  stood, and so roughly when it last synchronised, to within some four
+  hours where it was some thirty-four, which makes it easier for a node
+  that served the session before to tie the two together. Also
+  considered: leaving it, taking the rounding out altogether, and
+  leaving it with the helpers sharing those blocks, which costs the same
+  bytes in less time.
 - **What does not change with any of this.** Which network an app is for
   has to be said when it is built: nothing makes an app for the main
   network by default, and the app's tests are built as they always were,

@@ -2718,6 +2718,27 @@ say. The tests now say it in those words, and `veil_wallet`'s README
 lists it among the library's behaviours. Nineteen of the twenty public
 nodes said where their chain ends, the one beginning `monerof5` not, and
 all three sources named a price, about 385 dollars.
+Of the four ways offered (leave it, round to 128, take the rounding out,
+or leave it and let the helpers share those blocks) the owner chose the
+second: a new patch, `monero/0009`, makes `FIRST_REFRESH_GRANULARITY`
+128, some four hours of the main network where 1024 was some
+thirty-four, so an opening fetches some sixty blocks it has on average,
+and the node a wallet synchronises with learns where the wallet stood,
+and so roughly when it last synchronised, to within those four hours
+(`docs/concept.md`, "A wallet opened again asks for few blocks it
+has"). The library for Linux was built again with it in a cloud session
+(`7cd7e18dbf0d240c`); the patch applies to the tree for Android as well,
+which was not built again, and no package was built. A new test on a
+private chain, `a_wallet_opened_again_asks_for_few_blocks_it_has` in
+`veil_wallet`, opens a wallet that stands at 1300 again behind a proxy
+of a few lines that keeps what the wallet sends, and reads the first
+hash of the history in its first request for blocks: the daemon has to
+name block 1279 for it, where the library's own rounding would give
+1023. The reading of that field was tried on a real request in a cloud
+session (a new wallet's history, the main network's first block); the
+test has not run. At the `tor` level what comes before a new wallet's
+start is now said with the number of blocks fetched again, which should
+be under 128.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

@@ -8,7 +8,10 @@
 
 mod common;
 
+use std::io::{Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use common::{wallet_library, RingDatabaseBefore, TempDir};
 use veil_test_guard::RegtestDaemon;
@@ -342,4 +345,180 @@ fn a_restore_finds_payments_past_long_runs_of_unused_addresses() {
     sync(&mut rebuilt, &daemon);
     assert_eq!(rebuilt.balance().total, xmr("5"));
     assert_eq!(rebuilt.receive_address().unwrap(), next);
+}
+
+/// Where the wallet of [`a_wallet_opened_again_asks_for_few_blocks_it_has`]
+/// stands: the last multiple of 128 at or below it is 1280, of 1024 it is
+/// 1024.
+const STANDS_AT: u64 = 1300;
+/// What Veil's patch `monero/0009` makes of the library's
+/// `FIRST_REFRESH_GRANULARITY`, which was 1024.
+const FIRST_REFRESH_GRANULARITY: u64 = 128;
+
+/// The first refresh of a wallet opened anew asks the node for blocks from
+/// the last multiple of 128 at or below where the wallet stands, and the
+/// blocks from there on, which the wallet has, come again and are thrown
+/// away. The library asked from the last multiple of 1024, so every opening
+/// of a wallet fetched some five hundred blocks it had, tens of megabytes
+/// on the main network (patch `monero/0009`). The request is read on its
+/// way to the daemon: the first hash of the history it carries is of the
+/// block just below where the node is to begin.
+#[test]
+fn a_wallet_opened_again_asks_for_few_blocks_it_has() {
+    veil_test_guard::refuse_in_hosted_ci("starting a Monero daemon");
+    let Some(lib) = wallet_library() else { return };
+    let Some(daemon) = RegtestDaemon::start() else {
+        return;
+    };
+    let dir = TempDir::new("regtest-first-refresh");
+    let path = dir.file("wallet");
+    assert_ne!(
+        STANDS_AT / FIRST_REFRESH_GRANULARITY * FIRST_REFRESH_GRANULARITY,
+        STANDS_AT / 1024 * 1024,
+        "the test has to tell the two apart"
+    );
+
+    let mut wallet = new_wallet(&lib, &path, &daemon);
+    let address = wallet.primary_address().unwrap();
+    // The chain begins with a block of its own, so it is one higher.
+    daemon.add_blocks(STANDS_AT - 1, &address);
+    sync(&mut wallet, &daemon);
+    assert_eq!(wallet.sync_progress().wallet_height, STANDS_AT);
+    wallet.close().unwrap();
+
+    let recorder = Recorder::start(daemon.rpc_port());
+    let mut wallet = Wallet::open(&lib, &path, PASSWORD, Network::Mainnet).unwrap();
+    // As for every wallet on this private chain, which the start height
+    // kept in the keys file lies far above.
+    wallet.set_restore_height(0);
+    wallet
+        .connect(&Node::LocalRegtest {
+            port: recorder.port,
+        })
+        .unwrap();
+    let progress = wallet.refresh().unwrap();
+    assert_eq!(progress.blocks_left(), 0);
+    assert_eq!(progress.wallet_height, STANDS_AT);
+
+    let asked = recorder.bodies("/getblocks.bin");
+    let first = asked.first().expect("the daemon was asked for blocks");
+    let below = first_block_id(first).expect("the request names the blocks the wallet has");
+    let answer = daemon
+        .rpc("getblockheaderbyhash", &format!(r#"{{"hash":"{below}"}}"#))
+        .expect("the daemon answers getblockheaderbyhash");
+    let height: u64 = answer
+        .split("\"height\": ")
+        .nth(1)
+        .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
+        .and_then(|digits| digits.parse().ok())
+        .unwrap_or_else(|| panic!("no height in {answer}"));
+    assert_eq!(
+        height + 1,
+        STANDS_AT / FIRST_REFRESH_GRANULARITY * FIRST_REFRESH_GRANULARITY,
+        "the wallet stands at {STANDS_AT} and asked for blocks after {height}; \
+         without the patch that would be {}",
+        STANDS_AT / 1024 * 1024 - 1
+    );
+}
+
+/// The first hash of the history a request for blocks carries, in hex:
+/// the field `block_ids` of the daemon's binary format, a string of
+/// hashes of 32 bytes, the newest first.
+fn first_block_id(body: &[u8]) -> Option<String> {
+    let mut key = vec![9u8];
+    key.extend_from_slice(b"block_ids");
+    key.push(0x0a);
+    let at = find(body, &key)? + key.len();
+    // The length, in the format's own varint: the low two bits of the first
+    // byte say how many bytes it has, and the rest is the number.
+    let width = 1usize << (body.get(at)? & 3);
+    let mut bytes = [0u8; 8];
+    bytes[..width].copy_from_slice(body.get(at..at + width)?);
+    let length = usize::try_from(u64::from_le_bytes(bytes) >> 2).ok()?;
+    let hashes = body.get(at + width..at + width + length)?;
+    let first = hashes.get(..32)?;
+    Some(first.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
+}
+
+/// What the wallet sent on one connection.
+type Sent = Arc<Mutex<Vec<u8>>>;
+
+/// A proxy on loopback in front of the daemon that keeps what the wallet
+/// sends, connection by connection.
+struct Recorder {
+    port: u16,
+    sent: Arc<Mutex<Vec<Sent>>>,
+}
+
+impl Recorder {
+    fn start(daemon_port: u16) -> Recorder {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let sent: Arc<Mutex<Vec<Sent>>> = Arc::default();
+        let connections = Arc::clone(&sent);
+        std::thread::spawn(move || {
+            for client in listener.incoming() {
+                let Ok(client) = client else { return };
+                let Ok(daemon) = TcpStream::connect(("127.0.0.1", daemon_port)) else {
+                    return;
+                };
+                let kept: Sent = Arc::default();
+                connections.lock().unwrap().push(Arc::clone(&kept));
+                let (Ok(mut from_client), Ok(mut to_daemon)) =
+                    (client.try_clone(), daemon.try_clone())
+                else {
+                    return;
+                };
+                std::thread::spawn(move || {
+                    let mut chunk = [0u8; 16384];
+                    while let Ok(read @ 1..) = from_client.read(&mut chunk) {
+                        kept.lock().unwrap().extend_from_slice(&chunk[..read]);
+                        if to_daemon.write_all(&chunk[..read]).is_err() {
+                            break;
+                        }
+                    }
+                    let _ = to_daemon.shutdown(Shutdown::Write);
+                });
+                let (mut from_daemon, mut to_client) = (daemon, client);
+                std::thread::spawn(move || {
+                    let _ = std::io::copy(&mut from_daemon, &mut to_client);
+                    let _ = to_client.shutdown(Shutdown::Write);
+                });
+            }
+        });
+        Recorder { port, sent }
+    }
+
+    /// The bodies of the requests for `path` the wallet sent, in the order
+    /// it sent them: its connections are one after the other.
+    fn bodies(&self, path: &str) -> Vec<Vec<u8>> {
+        let request = format!("POST {path} ");
+        let mut bodies = Vec::new();
+        for kept in self.sent.lock().unwrap().iter() {
+            let sent = kept.lock().unwrap();
+            let mut from = 0;
+            while let Some(at) = find(&sent[from..], request.as_bytes()).map(|at| from + at) {
+                let Some(end) = find(&sent[at..], b"\r\n\r\n").map(|end| at + end) else {
+                    break;
+                };
+                let headers = String::from_utf8_lossy(&sent[at..end]).to_ascii_lowercase();
+                let length: usize = headers
+                    .lines()
+                    .find_map(|line| line.strip_prefix("content-length:"))
+                    .and_then(|value| value.trim().parse().ok())
+                    .unwrap_or(0);
+                let body = end + 4;
+                let ends = (body + length).min(sent.len());
+                bodies.push(sent[body..ends].to_vec());
+                from = ends;
+            }
+        }
+        bodies
+    }
 }

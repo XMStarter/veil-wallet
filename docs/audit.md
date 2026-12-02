@@ -67,7 +67,7 @@ Counted with `wc -l` over the source files of each part.
 
 | What | Version | Pinned by | Veil's changes |
 |---|---|---|---|
-| Monero wallet library (`wallet2` behind `monero_c`) | `monero_c` at `a59deb81`, tag `v0.18.5.3-RC1`; the Monero release is that repository's submodule | commit, in `native/wallet_lib/build.sh` | Six patches to Monero and three to `monero_c`, a few lines each, and one for the Android build only. `native/wallet_lib/README.md`, "Veil's patches", says what each does and why. |
+| Monero wallet library (`wallet2` behind `monero_c`) | `monero_c` at `a59deb81`, tag `v0.18.5.3-RC1`; the Monero release is that repository's submodule | commit, in `native/wallet_lib/build.sh` | Nine patches to Monero and four to `monero_c`, a few lines each but the one for helpers, which brings a file of Veil's own, and one for the Android build only. `native/wallet_lib/README.md`, "Veil's patches", says what each does and why. |
 | Arti, the Tor client | 0.48 | `native/Cargo.lock`, 512 packages in all | None. |
 | The certificate authorities a price source's certificate is checked against | `webpki-roots` 1.0.12: Mozilla's list as of that package | `native/Cargo.lock` | None. The device's own list is not read. A list this old stops matching the web's certificates in time; it is renewed by raising the version. |
 | lyrebird, the transport program in the Android package | 0.10.0, commit `59ac7e40` | commit; its Go packages by its `go.sum`; Go by checksum | None. `native/transports/README.md`. |
@@ -133,7 +133,11 @@ a wallet was made, from where the wallet starts scanning, and when it is
 online. Every public node on the list is connected to, with nothing
 sent, when a wallet is about to synchronise for the first time after
 being opened or after a failure, so each learns that some wallet came
-online then; the connections are Tor's and say no more. Which node a
+online then; the connections are Tor's and say no more. The node a
+wallet synchronises with learns, from its first request for blocks in a
+session, where the wallet stood to within 128 blocks, some four hours,
+and so roughly when it last synchronised (patch `monero/0009`; the
+library's own rounding was 1024 blocks). Which node a
 wallet synchronises with changes from one opening to the next, the list
 being put in a random order each time, so no one node sees all of a
 wallet's sessions as a rule. See "Known to be weak" for what the node learns when a

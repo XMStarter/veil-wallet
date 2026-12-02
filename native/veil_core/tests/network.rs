@@ -80,8 +80,9 @@ const BLOCKS_TO_SCAN: u64 = 10;
 /// The wallet library's first refresh of a wallet opened in a process asks
 /// a node that is not trusted for blocks from the last multiple of this at
 /// or below where the wallet stands (`FIRST_REFRESH_GRANULARITY` in
-/// `wallet2.cpp`), and throws away those below it.
-const FIRST_REFRESH_GRANULARITY: u64 = 1024;
+/// `wallet2.cpp`, 128 by Veil's patch `monero/0009` where it was 1024),
+/// and throws away those below it.
+const FIRST_REFRESH_GRANULARITY: u64 = 128;
 /// How many of the newest blocks the test of helpers scans: ten answers of
 /// a node, a way long enough for every helper to have work.
 const BLOCKS_WITH_HELPERS: u64 = 1000;
@@ -185,9 +186,9 @@ fn core_and_flow_on_the_main_network(
 /// it begins, ten thousand to an answer and one answer after the other;
 /// and the first refresh of any wallet opened in a process, through a node
 /// that is not trusted, then asks for blocks from the last multiple of
-/// 1024 at or below where it stands (`FIRST_REFRESH_GRANULARITY` in
-/// `wallet2.cpp`), so that up to 1023 blocks it has already, or does not
-/// scan, come again and are thrown away. The library reports both as it
+/// [`FIRST_REFRESH_GRANULARITY`] at or below where it stands, so that up to
+/// 127 blocks it has already, or does not scan, come again and are thrown
+/// away. The library reports both as it
 /// would blocks it scans, every thousandth height: reports at or below
 /// where the wallet began are of those. Then the node's first answer of
 /// blocks above it comes, and with it, at the first synchronisation of a
@@ -1123,7 +1124,7 @@ struct Measured {
     apart: Option<i64>,
     /// How its blocks came to a copy of the wallet every candidate
     /// continues, which has the hashes before them: so its start is the
-    /// blocks from the last multiple of 1024 below where the copy stands,
+    /// blocks from the last multiple of 128 below where the copy stands,
     /// which the first refresh of a wallet opened anew fetches again, and
     /// the first answer of blocks; what follows is its speed.
     timing: Option<Timing>,
