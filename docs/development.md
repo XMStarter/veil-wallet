@@ -94,6 +94,13 @@ machine. The log of that run is the evidence that the step is done.
 | `leaks-chain` | The same for the tests of `regtest`. Starts a Monero daemon, whose own calls are left out. | The owner's machine |
 | `fuzz` | The tests on made-up input once more, each for a minute and from a seed of this run's own. Uses the wallet library when it has been built. | Any machine; not hosted CI |
 
+Tests are built with every dependency optimised and Veil's own crates
+as they were, with debug assertions (`native/Cargo.toml`,
+`[profile.dev.package."*"]`): unoptimised, the Tor client in the tests
+of the `tor` level had a speed limit of its own, which an app, whose
+core is an optimised build, does not have. The first build after the
+setting takes some minutes more.
+
 Every step in a log says how long it took, and the summary at its end
 how long each level did and the whole run.
 

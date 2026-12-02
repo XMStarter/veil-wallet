@@ -2463,6 +2463,14 @@ which the tests build without optimisation, as they build every
 dependency; the fastest of 112 nodes measured on 1 December, 758 kB/s,
 was near the same mark. Which of these it is was not found out. An app
 builds the core optimised, so the phone's numbers may differ.
+To find out, by the owner's word: builds for tests and checks now
+optimise every dependency, Veil's own crates left as they were, debug
+assertions included, so the refusal of the test-only features in an
+optimised build is untouched (`native/Cargo.toml`,
+`[profile.dev.package."*"]`). The first build after it took 6 min 33 s
+on the cloud session's four processors. If the `tor` level's helpers
+then fetch faster, the limit was the unoptimised Tor client; if not, it
+is Tor's first relay or the machine's line.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
