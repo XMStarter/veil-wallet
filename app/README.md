@@ -243,7 +243,10 @@ app looks for the core and the wallet library in its own folder, next to
   Hiding amounts is one switch for the two screens, owned by Home. The
   journal says when it may be behind (no synchronisation finished yet,
   or one under way) and when a payment in doubt may be missing from it.
-  No filter, no search. Not seen on a phone yet.
+  No filter, no search. Not seen on a phone yet. What the lists hold is
+  the core's to say: for a wallet restored on the device, only what came
+  after the restore (`docs/concept.md`, "A restored wallet's journal
+  begins with the restore").
 - A row, on Home or in the journal, leads to the payment
   (`lib/screens/payment_screen.dart`): its amount to the last place,
   when, the state, the fee of one that went out, the address one came

@@ -650,21 +650,36 @@ after 0.1.0 began.
   That reading of the owner's word was the session's, made from the
   code and not from what the owner saw on the phone; the owner
   confirmed it on 1 December 2026.
-  Nothing is done for restoring the journal from the chain, and nothing
-  needs to be: the history is not kept apart from the wallet. A wallet
-  restored from its phrase scans the chain from its creation date, and
-  the same scan that finds its balance finds its payments, received and
-  sent, with their amounts, fees and times, so the journal fills by
-  itself. What does not come back, because it was only ever in the
-  wallet's data file: sends that failed, the note of a send whose
-  outcome is unknown, and the user's own nodes; and for a phrase of 25
-  words restored from a height later than its first payment, the
-  payments before that height, which the balance then lacks as well.
-  That the balance and the next address of a restored wallet are those
-  of the original is tested on a private chain; that its list of
-  payments is the same entry for entry is not, and that outgoing
-  payments come back with the right amount and fee is known from how
-  the wallet library works, not from a test of Veil's.
+  What a restored wallet lists is in the next point.
+- **A restored wallet's journal begins with the restore.** Decided on
+  2 December 2026. A wallet restored from its phrase scans the chain
+  from its creation date, and the same scan that finds its balance would
+  find its payments too, received and sent; the journal on the device
+  it is restored to starts clean all the same, and lists only what came
+  after the restore. The balance is whole, as before. Where the journal
+  begins: with the block after the last one the first node asked after
+  the restore named as the end of its chain, which the wallet keeps in
+  its data file as a note (`veil.journal_from`); until a node has
+  answered, nothing in a block is listed. A payment in no block yet,
+  waiting or failed, is listed. A wallet made on the device lists
+  everything, and so does one restored before this was decided. What
+  this gives: the device a wallet is restored to shows nothing of what
+  the wallet did before, and nothing that came back half, a payment
+  without its payee or one to the wallet itself. What it costs: the
+  journal says nothing of where the balance came from, and the screen
+  of one payment cannot be had for a payment before the restore. A first
+  node that names a height above the real end of the chain keeps the
+  payments of the blocks between out of the journal, though not out of
+  the balance. A data file that has to be rebuilt from the keys loses
+  the note, and the journal then lists everything again. What never
+  came back anyway, being only in the old device's data file: sends that
+  failed, the note of a send whose outcome is unknown, and the user's
+  own nodes; and for a phrase of 25 words restored from a height later
+  than its first payment, the payments before that height are missing
+  from the balance as well. That the balance and the next address of a
+  restored wallet are those of the original is tested on a private
+  chain, and so is that its journal lists a payment after the restore
+  and none before it.
 - **A new wallet begins a week back.** Decided on 1 December 2026. The
   wallet library starts a new wallet a month before where it reckons,
   from the date, that the chain ends, as a margin for a clock that is

@@ -172,7 +172,10 @@ runtime.
    show amounts, and back. Amounts are hidden or shown here as on Home,
    and what is changed on one of the two screens holds on the other.
    There is no filter and no search. The list builds only the rows on
-   show, so a long history costs nothing to open.
+   show, so a long history costs nothing to open. A wallet restored on
+   the device lists only what came after the restore, here and on Home
+   (concept, "A restored wallet's journal begins with the restore"); the
+   balance is whole all the same.
 5. **Payment.** One payment, opened by pressing its row on Home or in
    the journal. Which way it went, in words, and its amount in the
    large type and the thread's colour, with its sign: the amount itself,

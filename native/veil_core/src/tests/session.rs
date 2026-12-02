@@ -245,6 +245,110 @@ fn a_wallet_restored_from_its_phrase_has_the_same_address() {
     assert_eq!(state.receive_address, address);
 }
 
+/// The journal of a restored wallet begins with the block after the one
+/// a node named as its last when first asked after the restore: what came
+/// in a block before that is left out, what came after it or is in no
+/// block yet stays. Until a node has been asked, only what is in no block
+/// stays; a wallet that was not restored here keeps everything. Needs no
+/// wallet library.
+#[test]
+fn the_journal_of_a_restored_wallet_begins_with_its_restore() {
+    use crate::session::{in_journal, JournalFrom};
+    use veil_wallet::{Direction, Transfer};
+    let transfer = |txid: &str, block_height: u64, pending: bool, failed: bool| Transfer {
+        txid: txid.to_owned(),
+        direction: Direction::Incoming,
+        amount: "1".parse().unwrap(),
+        fee: Amount::ZERO,
+        block_height,
+        confirmations: 0,
+        timestamp: 0,
+        pending,
+        failed,
+        address_indices: vec![1],
+    };
+    let history = vec![
+        transfer("long before", 3_700_000, false, false),
+        transfer("the last block before", 3_819_199, false, false),
+        transfer("the first block after", 3_819_200, false, false),
+        transfer("later", 3_819_300, false, false),
+        transfer("waiting", 0, true, false),
+        transfer("failed", 0, false, true),
+    ];
+    let names = |from| -> Vec<String> {
+        in_journal(history.clone(), from)
+            .into_iter()
+            .map(|transfer| transfer.txid)
+            .collect()
+    };
+    assert_eq!(names(JournalFrom::Everything).len(), history.len());
+    assert_eq!(
+        names(JournalFrom::Block(3_819_200)),
+        ["the first block after", "later", "waiting", "failed"]
+    );
+    assert_eq!(names(JournalFrom::TheRestore), ["waiting", "failed"]);
+}
+
+/// A restored wallet keeps, in its data file, that its journal begins with
+/// the restore, from the restore on, and the height the first node it
+/// asked named as the end of its chain once one has; a wallet made here
+/// keeps nothing of the kind.
+#[test]
+fn a_restored_wallet_keeps_where_its_journal_begins() {
+    use crate::session::{JOURNAL_FROM_NOTE, JOURNAL_FROM_RESTORED};
+    let dir = TempDir::new("session-journal-from");
+    let Some(made) = config(&dir, "made") else {
+        return;
+    };
+    let lib = super::wallet_library().unwrap();
+    let note_of = |path: &std::path::Path| {
+        let wallet = veil_wallet::Wallet::open(&lib, path, PASSWORD, Network::Mainnet).unwrap();
+        wallet.note(JOURNAL_FROM_NOTE).unwrap()
+    };
+    let stand_in = StandIn::start().unwrap();
+    let session = start(made.clone(), &stand_in, WalletSource::Create);
+    assert_eq!(opened(&session).phase, Phase::Ready);
+    let phrase = session.recovery_phrase().unwrap();
+    assert_eq!(session.close().phase, Phase::Closed);
+    assert_eq!(note_of(&made.wallet_path), "");
+
+    // Restored, and closed before any node was asked.
+    let restored = config(&dir, "restored").unwrap();
+    let session = start(
+        restored.clone(),
+        &stand_in,
+        WalletSource::Restore {
+            phrase,
+            restore_height: 0,
+        },
+    );
+    assert_eq!(opened(&session).phase, Phase::Ready);
+    assert_eq!(session.close().phase, Phase::Closed);
+    assert_eq!(note_of(&restored.wallet_path), JOURNAL_FROM_RESTORED);
+
+    // Opened again, it asks a node, which names the end of its chain. This
+    // fake has no blocks, so the synchronisation fails after that.
+    let height = 4_000_000;
+    let node = FakeNode::start(height);
+    stand_in.route(SYNC_HOST, SYNC_PORT, node.port());
+    let session = start(restored.clone(), &stand_in, WalletSource::Open);
+    assert_eq!(opened(&session).phase, Phase::Ready);
+    session.sync();
+    wait(&session, |state| state.syncs_ended >= 1);
+    assert_eq!(session.close().phase, Phase::Closed);
+    assert_eq!(note_of(&restored.wallet_path), height.to_string());
+
+    // And keeps it: a node that names another end changes nothing.
+    let later = FakeNode::start(height + 100);
+    stand_in.route(SYNC_HOST, SYNC_PORT, later.port());
+    let session = start(restored.clone(), &stand_in, WalletSource::Open);
+    assert_eq!(opened(&session).phase, Phase::Ready);
+    session.sync();
+    wait(&session, |state| state.syncs_ended >= 1);
+    assert_eq!(session.close().phase, Phase::Closed);
+    assert_eq!(note_of(&restored.wallet_path), height.to_string());
+}
+
 #[test]
 fn a_synchronisation_that_fails_says_why_and_the_session_goes_on() {
     let dir = TempDir::new("session-sync");
@@ -1379,13 +1483,31 @@ mod on_a_private_chain {
         );
         drop(locked);
 
-        // Opened again, it scans the rest and has the payment.
+        // Opened again, it scans the rest and has the payment in its
+        // balance. Its journal begins with the restore, by the owner's
+        // decision of 2 December 2026: the payment came before it and is
+        // not listed.
         stand_in.limit_replies(None);
         let session = start_on_chain(again, &stand_in, WalletSource::Open);
         assert_eq!(opened(&session).phase, Phase::Ready);
         let state = synchronised(&session);
         assert_eq!(state.balance.total, funded);
-        assert_eq!(state.history.len(), 1);
+        assert_eq!(state.history, [], "{:#?}", state.history);
+
+        // A payment after the restore is listed, and only that one.
+        funder.refresh().unwrap();
+        let later: Amount = "1".parse().unwrap();
+        funder
+            .prepare_send(&address, SendAmount::Exact(later))
+            .unwrap()
+            .commit()
+            .unwrap();
+        daemon.add_blocks(1, &funder_address);
+        let state = synchronised(&session);
+        assert_eq!(state.balance.total, funded.checked_add(later).unwrap());
+        assert_eq!(state.history.len(), 1, "{:#?}", state.history);
+        assert_eq!(state.history[0].direction, Direction::Incoming);
+        assert_eq!(state.history[0].amount, later);
         assert_eq!(session.close().phase, Phase::Closed);
     }
 

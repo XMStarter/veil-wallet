@@ -1114,6 +1114,7 @@ fn open(
     let path = &config.wallet_path;
     let nodes = nodes_for(&config.nodes)?;
     let start = hooks.transport;
+    let restored = matches!(source, WalletSource::Restore { .. });
     let transport;
     let mut wallet = match source {
         WalletSource::Open => {
@@ -1152,6 +1153,15 @@ fn open(
     };
     (hooks.wallet)(&mut wallet);
     let mut core = Core::with_transport(transport, wallet, nodes)?;
+    if restored {
+        // Kept at once, so that a session that ends before the first node
+        // has answered leaves no past on show either. A note that cannot
+        // be kept costs the journal its clean start and nobody any funds,
+        // so the restore goes on without it.
+        let _ = core
+            .set_note(JOURNAL_FROM_NOTE, JOURNAL_FROM_RESTORED)
+            .and_then(|()| core.save());
+    }
     core.leave_a_node_silent_for(hooks.silent_for);
     if !config.tor.bridges.is_empty() {
         core.ask_helpers_at_once(crate::HELPERS_AT_ONCE_WITH_BRIDGES);
@@ -1244,10 +1254,11 @@ struct Seen {
 
 impl Seen {
     fn of(core: &mut Core) -> Seen {
+        let from = journal_from(core);
         Seen {
             balance: core.balance(),
             address: core.receive_address(),
-            history: core.history(),
+            history: core.history().map(|history| in_journal(history, from)),
         }
     }
 
@@ -1261,6 +1272,68 @@ impl Seen {
             Ok(history) => state.history = history,
             Err(error) => state.last_problem = Some(error.into()),
         }
+    }
+}
+
+/// Where a wallet restored on this device keeps the block its journal
+/// begins at: the height a node gave as the end of its chain when it was
+/// first asked after the restore, or [`JOURNAL_FROM_RESTORED`] until then.
+/// A wallet made here has none, and its journal holds everything. By the
+/// owner's decision of 2 December 2026 (`docs/concept.md`, "A restored
+/// wallet's journal begins with the restore"): what the wallet did before
+/// it was restored is in its balance and not in its list of payments.
+pub(crate) const JOURNAL_FROM_NOTE: &str = "veil.journal_from";
+/// What [`JOURNAL_FROM_NOTE`] holds from the restore until a node has
+/// said where its chain ends.
+pub(crate) const JOURNAL_FROM_RESTORED: &str = "restored";
+
+/// Where a wallet's journal begins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum JournalFrom {
+    /// The beginning: a wallet made on this device, or restored before
+    /// the journal began with the restore.
+    Everything,
+    /// Restored, and no node has said where its chain ends yet.
+    TheRestore,
+    /// With the block at this height: the first block that came after
+    /// the restore.
+    Block(u64),
+}
+
+fn journal_from(core: &Core) -> JournalFrom {
+    match core.note(JOURNAL_FROM_NOTE) {
+        Ok(note) if note == JOURNAL_FROM_RESTORED => JournalFrom::TheRestore,
+        Ok(note) => match note.parse() {
+            Ok(height) => JournalFrom::Block(height),
+            Err(_) => JournalFrom::Everything,
+        },
+        Err(_) => JournalFrom::Everything,
+    }
+}
+
+/// The payments of `history` that belong in the journal from `from` on.
+/// Those that are not in a block yet, waiting or failed, came after any
+/// restore that the wallet has heard of, and stay.
+pub(crate) fn in_journal(history: Vec<Transfer>, from: JournalFrom) -> Vec<Transfer> {
+    match from {
+        JournalFrom::Everything => history,
+        JournalFrom::TheRestore => history
+            .into_iter()
+            .filter(|transfer| transfer.block_height == 0)
+            .collect(),
+        JournalFrom::Block(first) => history
+            .into_iter()
+            .filter(|transfer| transfer.block_height == 0 || transfer.block_height >= first)
+            .collect(),
+    }
+}
+
+/// Once a node has said that its chain ends at `height`, a wallet that was
+/// restored and has not yet heard that begins its journal with the next
+/// block. It reaches the disk with the next save.
+fn begin_journal_after_the_restore(core: &mut Core, height: u64) {
+    if journal_from(core) == JournalFrom::TheRestore {
+        let _ = core.set_note(JOURNAL_FROM_NOTE, &height.to_string());
     }
 }
 
@@ -1337,12 +1410,16 @@ fn sync(
                     .get()
                     .is_some_and(|since: &Instant| since.elapsed() >= save_every)
         };
+        let mut told = None;
         let outcome = core.continue_sync_told(
             &mut attempt,
             &stop,
             // A node has answered: how far there is to go is known, and
             // said, before the first blocks have come.
-            &mut |ahead| shared.update(|state| state.sync_ahead = Some(ahead)),
+            &mut |ahead| {
+                told = Some(ahead.node_height);
+                shared.update(|state| state.sync_ahead = Some(ahead))
+            },
             &mut |progress| {
                 scanning_since.get_or_init(Instant::now);
                 shared.update(|state| {
@@ -1352,6 +1429,9 @@ fn sync(
                 });
             },
         );
+        if let Some(height) = told {
+            begin_journal_after_the_restore(core, height);
+        }
         if !matches!(
             outcome,
             Err(CoreError::Wallet(veil_wallet::Error::SyncStopped))

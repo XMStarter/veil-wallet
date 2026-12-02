@@ -2633,6 +2633,28 @@ candidate before Tor, read by the test that starts it, and a worker sent
 a fault, which printed its frames. Not run: anything with Tor. Why the
 test program faulted is not known; the app has one wallet in a process,
 where the measurement had five.
+The owner then asked how the journal fills when a wallet is restored on
+a new device, was told that the scan which finds the balance finds the
+payments too, and decided that on a new device the journal starts clean
+and the balance stays as it is (`docs/concept.md`, "A restored wallet's
+journal begins with the restore"). The session keeps a note in a
+restored wallet's data file, `veil.journal_from`: "restored" at once,
+saved with the restore, and the height the first node asked afterwards
+names as the end of its chain in its place; the state's history then
+holds only what lies in a block from that height on, and what lies in
+none, waiting or failed (`in_journal`, `Seen::of`). Until a node has
+answered, nothing in a block is listed. A wallet made on the device, or
+restored before this, has no note and lists everything; a data file
+rebuilt from the keys loses the note. Only the core changed, and the
+app shows what the state holds. Tests: which payments are listed,
+without the library; the note against fake nodes, set on the restore,
+replaced by the first node's height and kept when a later node names
+another; and on a private chain, at the end of the long scan, a wallet
+restored after a payment has that payment in its balance and an empty
+journal, and then lists a payment made after the restore and only that
+one, which has not run. Seen on the way and not changed: the balance
+and the journal reach the screen only when a synchronisation ends, not
+during a long one.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
