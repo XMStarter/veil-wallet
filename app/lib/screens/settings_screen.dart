@@ -105,13 +105,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         : text.settingsNodeOwn,
                     onTap: () => _go(NodeScreen(backend: backend)),
                   ),
-                  _Line(
-                    title: text.settingsBridges,
-                    value: settings.bridges.isEmpty
-                        ? text.settingsBridgesNone
-                        : text.settingsBridgesSet(settings.bridges.length),
-                    onTap: () => _go(BridgesScreen(backend: backend)),
-                  ),
+                  if (backend.bridgesOffered)
+                    _Line(
+                      title: text.settingsBridges,
+                      value: settings.bridges.isEmpty
+                          ? text.settingsBridgesNone
+                          : text.settingsBridgesSet(settings.bridges.length),
+                      onTap: () => _go(BridgesScreen(backend: backend)),
+                    ),
                   _Line(
                     title: text.settingsPassword,
                     value: text.settingsPasswordChange,

@@ -102,10 +102,11 @@ runtime.
    with the screen's; in the dark theme the logo stands on a white card.
    Restore
    opens a form for the phrase and, for 25-word phrases, the creation date.
-   Under the two buttons a line of words says how the Tor bridges stand
-   and leads to where they are set; the screen that asks for the password
-   of a wallet has the same line. If the settings file could not be read,
-   a screen with a warning and two buttons comes before either: set
+   Where the app offers bridges, which it does not for now, a line of
+   words under the two buttons says how the Tor bridges stand and leads
+   to where they are set; the screen that asks for the password of a
+   wallet has the same line. If the settings file could not be read, a
+   screen with a warning and two buttons then comes before either: set
    bridges, or go on without.
    Above the buttons an app for stagenet says which network it is for:
    that this is the test network and that it does not work with real

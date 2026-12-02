@@ -2382,6 +2382,17 @@ library before: the difference is the key of 4096 bits that every
 pointing of the wallet at a node made. A node that takes nothing but
 TLS can no longer be used; the `tor` level, which asks all twenty public
 nodes where their chain ends, will show whether one does.
+And, by the owner's word, no bridges in the app for now, the core left
+as it is (`docs/concept.md`, "No bridges in the app, for now"). One
+switch, `WalletBackend.bridgesOffered`, off in `CoreBackend`: no screen
+shows bridges or leads to them, a wallet is opened without the bridges
+the settings file holds, which stay in it, and settings that cannot be
+read no longer stop the app before a wallet, since what made them matter
+was the bridges. The screens for bridges are kept and their tests run
+with a backend that offers them; `app/test/bridges_off_test.dart` holds
+the app as it is built, and a test on the real core shows that saved
+bridges that are no bridges keep nothing from starting. The app's 223
+tests pass in a cloud session.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

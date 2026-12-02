@@ -759,6 +759,16 @@ after 0.1.0 began.
   `veil_core` (`HELPERS_AT_ONCE`). With seven, the wallet may hold up to
   sixteen answers of a hundred blocks that it has not scanned yet, some
   eighty megabytes on the main network.
+- **No bridges in the app, for now.** Decided on 2 December 2026. No
+  screen of the app shows Tor bridges or leads to where they are set, and
+  a wallet is opened without the bridges the settings file may hold,
+  which stay in it as they are; settings that cannot be read are then no
+  reason to stop before a wallet is opened. Everything else about
+  bridges stays as it is: the core and the Tor component take them, the
+  package carries the transport program, and the app's screens for them
+  are kept behind one switch (`WalletBackend.bridgesOffered`) and tested
+  with it on. What is given up meanwhile: a user on a network that blocks
+  Tor cannot reach it from the app.
 - **No TLS on a node's connection.** Decided on 2 December 2026. The
   wallet library tried TLS on every connection to a node, although Veil
   asked it for none, and for that made a key of its own each time the

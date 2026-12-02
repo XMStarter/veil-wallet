@@ -242,8 +242,11 @@ class _VeilAppState extends State<VeilApp> {
           builder: (context, found) {
             if (!found.hasData) return const Scaffold();
             // Settings that could not be read are dealt with before
-            // anything that starts Tor is within reach.
-            if (widget.backend.settings.value.lost) {
+            // anything that starts Tor is within reach: the bridges may
+            // have been in them. Where the app offers no bridges, Tor
+            // starts without them either way.
+            if (widget.backend.bridgesOffered &&
+                widget.backend.settings.value.lost) {
               return SettingsLostScreen(backend: widget.backend);
             }
             return found.data!
