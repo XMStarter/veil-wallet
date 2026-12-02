@@ -2862,6 +2862,9 @@ and 18089 against a stagenet line pasted into the wrong list) had kept
 them out, and let port 80 in. So the list is sixty-one: the fifty, the
 two on port 80 (`4el55cip`, `gigachad`) in their places by speed, and
 the nine. The check now takes 18081, 18089 and 80 for the main network.
+"Veil preview" was built from `255db7a` (`487c1e36572b675d`): the core
+inside names the sixty-one, the rest as in the package of `691859e`,
+over which it installs. It has not been on a phone.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
