@@ -2332,6 +2332,15 @@ much faster it is has not been measured. In a cloud session the
 `offline` level passed with the library built from the new patches,
 without Flutter. The owner has to run `./check.sh
 setup` again. The phone's answers about `8025e74` are still to come.
+"Veil preview" was then built from `ab4abf0` by the owner's word
+(`1857e4d67abf915c`), the first package with helpers. For it the wallet
+library for Android was built with the new patches by the compiler of
+2018 that Monero's dependency build brings (`f596812ac7c27ec5`, the new
+call exported, as it is from the copy in the package, which Gradle
+strips), the transport program came out the same file as before
+(`d86de391d03a7d16`), and `./check.sh --android offline` passed, all
+three builds with a test-only feature refused. It has not been on a
+phone.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
