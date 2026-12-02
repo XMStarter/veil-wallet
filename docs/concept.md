@@ -714,14 +714,26 @@ after 0.1.0 began.
   measured; if the phone shows more, two hundred is the next to try.
 - **Blocks from several nodes at once.** Decided on 2 December 2026, where
   on 1 December it had been put off, and without the measurement that was
-  offered first. While a synchronisation has a long way to go, seven
-  other nodes of the list ("helpers", three as first decided and seven by
-  the owner's word of the same day) serve blocks at the same time as
-  the node synchronised with, each on a connection and a Tor circuit of
-  its own; with bridges one, since everything then goes through the one
-  bridge. Each takes the next hundred blocks nobody is fetching as soon
-  as it is done, so the faster fetch more, and none runs further ahead of
-  the wallet than two answers for each node at work. An answer the
+  offered first. While a synchronisation has a way to go, twelve other
+  nodes of the list ("helpers", three as first decided, seven by the
+  owner's word of the same day and twelve by a later one) serve blocks
+  at the same time as the node synchronised with, each on a connection
+  and a Tor circuit of its own; with bridges one, since everything then
+  goes through the one bridge. Each takes the next chunk of blocks
+  nobody is fetching as soon as it is done, so the faster fetch more, and
+  none runs further ahead of the wallet than two chunks for each node at
+  work, sixteen in all at most. A chunk is a hundred blocks where the
+  way is long, and fewer, twenty at the least, where it is short, so
+  that every node at work has two; and the first answer of the node
+  synchronised with is no larger than a chunk where helpers will come.
+  So a way of some hundred blocks or more, a wallet opened again after
+  three or four hours, is shared too, where at first only one of three
+  hundred or more was, and the node synchronised with alone fetched
+  whatever was shorter. As soon as that node has said that the way is
+  that long, the helpers that will be asked are asked whether they are
+  there, so that Tor has found its way to each when the wallet library
+  connects a moment later; they learn nothing by it that they would not
+  learn seconds later from serving. An answer the
   wallet waits for that is twice as late as usual is fetched once more
   by a node with nothing else to do. A helper that fetches at under a
   third of the others' median speed after two answers, says nothing for
@@ -747,8 +759,10 @@ after 0.1.0 began.
   it beyond its first answer, for a minute at most, because the wallet
   library undoes no more than a hundred blocks of another chain. The
   last twenty blocks before the top of the chain come from the node
-  synchronised with alone. What it costs: up to eight operators of the
-  list, not one, see that somebody synchronises and from about where. A
+  synchronised with alone. What it costs: up to thirteen operators of
+  the list, not one, see that somebody synchronises and from about where,
+  and with the short ways shared that is nearly every opening of a
+  wallet after a few hours, not only the long ones. A
   payment goes through a node that served none of the blocks wherever
   one answers. How much faster it is was not measured before it was
   written; by the speeds measured on 1 December, half the nodes at
@@ -756,10 +770,12 @@ after 0.1.0 began.
   where it took six to fifteen with one, if Tor's first relay, which all
   the circuits share, carries that much; with eight nodes at a time that
   first relay is the more likely limit. How many helpers is a constant of
-  `veil_core` (`HELPERS_AT_ONCE`). With seven, the wallet may hold up to
-  sixteen answers of a hundred blocks that it has not scanned yet, some
-  eighty megabytes on the main network. On the phone the owner found the
-  first synchronisation several times faster with the package that has
+  `veil_core` (`HELPERS_AT_ONCE`). The wallet holds up to sixteen chunks
+  that it has not scanned yet, some eighty megabytes on the main network
+  with chunks of a hundred blocks, however many helpers there are; with
+  twelve that is one or two for each node at work. On the phone the
+  owner found the first synchronisation several times faster with the
+  package that has
   seven helpers, answers of a hundred blocks and no TLS together: about
   two minutes for a new wallet, so for a week of blocks, some 210 to
   270 MB by the sizes the `tor` level measured, which is about two

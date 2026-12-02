@@ -417,6 +417,78 @@ fn a_node_is_asked_for_a_hundred_blocks_at_a_time() {
     assert_eq!(veil_wallet::BLOCKS_IN_ONE_ANSWER, 100);
 }
 
+/// The helpers the wallet library is to connect to are asked whether they
+/// are there as soon as the sync node has said that there is a long way to
+/// go, so that Tor has found its way to each by the time the library
+/// connects: the twelve it asks first and no more. With a short way to go
+/// nobody is asked, as the library asks no helper either.
+#[test]
+fn the_helpers_to_come_are_asked_whether_they_are_there() {
+    let Some(lib) = wallet_library() else { return };
+    let dir = TempDir::new("warm-helpers");
+    let stand_in = StandIn::start().unwrap();
+    let mut core = core_on(&lib, &dir, &stand_in);
+    let start = core.restore_height();
+    let helpers: Vec<OnionNode> = (0..20)
+        .map(|i| OnionNode::new(&format!("helper{i}.onion"), 18089).unwrap())
+        .collect();
+    let candidates: Vec<OnionNode> = [
+        OnionNode::new(SYNC_HOST, SYNC_PORT).unwrap(),
+        OnionNode::new(BROADCAST_HOST, BROADCAST_PORT).unwrap(),
+    ]
+    .into_iter()
+    .chain(helpers.iter().cloned())
+    .collect();
+    let asked_helpers = || -> Vec<String> {
+        stand_in
+            .asked_whether_there()
+            .into_iter()
+            .map(|request| request.host)
+            .filter(|host| host.starts_with("helper"))
+            .collect()
+    };
+
+    // A short way: the node is fifty blocks ahead. These fakes have no
+    // blocks, so every synchronisation fails; what counts is who was
+    // asked whether they are there before it did.
+    let near = FakeNode::start(start + 50);
+    stand_in.route(SYNC_HOST, SYNC_PORT, near.port());
+    let _ = core.continue_sync(
+        &mut SyncAttempt::through(&candidates),
+        &|| false,
+        &mut |_| {},
+    );
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(asked_helpers().is_empty(), "{:?}", asked_helpers());
+
+    // A long way: the first twelve, in the order of the list.
+    let far = FakeNode::start(start + BLOCKS_AHEAD);
+    stand_in.route(SYNC_HOST, SYNC_PORT, far.port());
+    let _ = core.continue_sync(
+        &mut SyncAttempt::through(&candidates),
+        &|| false,
+        &mut |_| {},
+    );
+    let asked_by = std::time::Instant::now() + Duration::from_secs(10);
+    while asked_helpers().len() < crate::HELPERS_AT_ONCE && std::time::Instant::now() < asked_by {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    let mut asked = asked_helpers();
+    asked.sort();
+    let mut expected: Vec<String> = helpers[..crate::HELPERS_AT_ONCE]
+        .iter()
+        .map(|helper| helper.host().to_owned())
+        .collect();
+    expected.sort();
+    assert_eq!(asked, expected);
+    // Through the sync listener's way, as the helpers' own connections go.
+    assert!(stand_in
+        .asked_whether_there()
+        .iter()
+        .all(|request| request.purpose == Purpose::Sync));
+}
+
 #[test]
 fn a_transaction_would_go_to_the_first_node_that_answers() {
     let Some(lib) = wallet_library() else { return };
@@ -524,24 +596,24 @@ fn the_candidates_after_the_two_nodes_are_helpers_and_send_last_but_one() {
     let dir = TempDir::new("helpers");
     let stand_in = StandIn::start().unwrap();
     let mut core = core_on(&lib, &dir, &stand_in);
-    // As many as the public list of the main network has.
-    let candidates: Vec<OnionNode> = (0..20)
+    // As many as the public list of the main network is meant to have.
+    let candidates: Vec<OnionNode> = (0..50)
         .map(|i| OnionNode::new(&format!("candidate{i}.onion"), 18089).unwrap())
         .collect();
 
     // The candidate at 1 synchronises and the one after it broadcasts; the
-    // thirteen after those, wrapping around, may serve blocks besides.
-    // Seven of them at a time, the others in their place one by one.
+    // eighteen after those, wrapping around, may serve blocks besides.
+    // Twelve of them at a time, the others in their place one by one.
     let nodes = Core::nodes_from(&candidates, 1).unwrap();
     assert_eq!(nodes.sync(), &candidates[1]);
     assert_eq!(nodes.broadcast(), &candidates[2]);
-    assert_eq!(nodes.helpers(), &candidates[3..16]);
-    assert_eq!(crate::HELPERS_AT_ONCE, 7);
+    assert_eq!(nodes.helpers(), &candidates[3..21]);
+    assert_eq!(crate::HELPERS_AT_ONCE, 12);
     assert_eq!(crate::HELPERS_AT_ONCE_WITH_BRIDGES, 1);
-    let nodes = Core::nodes_from(&candidates, 15).unwrap();
-    let wrapped: Vec<OnionNode> = candidates[17..20]
+    let nodes = Core::nodes_from(&candidates, 45).unwrap();
+    let wrapped: Vec<OnionNode> = candidates[47..50]
         .iter()
-        .chain(&candidates[0..10])
+        .chain(&candidates[0..15])
         .cloned()
         .collect();
     assert_eq!(nodes.helpers(), wrapped);
@@ -566,8 +638,8 @@ fn the_candidates_after_the_two_nodes_are_helpers_and_send_last_but_one() {
         .map(|(name, _)| name)
         .collect();
     let mut expected = vec![candidates[2].clone(), candidates[0].clone()];
-    expected.extend(candidates[16..20].iter().cloned());
-    expected.extend(candidates[3..16].iter().cloned());
+    expected.extend(candidates[21..50].iter().cloned());
+    expected.extend(candidates[3..21].iter().cloned());
     expected.push(candidates[1].clone());
     assert_eq!(route, expected);
 }

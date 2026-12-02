@@ -50,17 +50,18 @@
  
  extern "C"
  {
-@@ -1292,6 +1293,9 @@
+@@ -1292,6 +1293,10 @@
    m_has_ever_refreshed_from_node(false),
    m_allow_mismatched_daemon_version(false),
    m_max_block_count(0),
 +  m_helpers_at_once(0),
 +  m_helper_timeout_ms(0),
++  m_first_answer_blocks(0),
 +  m_helpers_disagree(false),
    m_polyseed(false)
  {
    set_rpc_client_secret_key(rct::rct2sk(rct::skGen()));
-@@ -1429,6 +1433,7 @@
+@@ -1429,6 +1434,7 @@
      m_rpc_version = 0;
      m_node_rpc_proxy.invalidate();
      m_pool_info_query_time = 0;
@@ -68,7 +69,7 @@
    }
  
    const std::string address = get_daemon_address();
-@@ -3254,8 +3259,525 @@
+@@ -3254,8 +3260,546 @@
    update_pool_state_from_pool_data(res.pool_info_extent == COMMAND_RPC_GET_BLOCKS_FAST::INCREMENTAL, res.removed_pool_txids, added_pool_txs, process_txs, refreshed);
  }
  //----------------------------------------------------------------------------------------------------
@@ -100,6 +101,10 @@
 +//  * The last blocks before the top of the chain are left to the daemon
 +//    and to the wallet's own way of asking it, which deals with a chain
 +//    that changes there.
++//  * A chunk has as many blocks as the daemon's answers where the way is
++//    long, and fewer where it is short, so that every source has a part
++//    of it; and the daemon's first answer is no larger than a chunk where
++//    helpers will come, so that they come sooner.
 +// The rest of a refresh does not change: the chunks are handed to it in
 +// order, as if the daemon had sent them.
 +namespace
@@ -108,6 +113,9 @@
 +  constexpr uint64_t HELPERS_LEAVE_AT_THE_TOP = 20;
 +  // A refresh with fewer chunks than this to go does without helpers.
 +  constexpr uint64_t HELPERS_FROM_CHUNKS = 3;
++  // The fewest blocks a chunk has: some fifty kilobytes a block on the main
++  // network, so a megabyte, against a round trip through Tor for each.
++  constexpr uint64_t HELPER_CHUNK_AT_LEAST = 20;
 +  constexpr const char HELPERS_DISAGREE[] = "the daemon's chain differs from that of other nodes";
 +
 +  struct helper_block
@@ -151,6 +159,16 @@
 +    if (last <= first_height)
 +      return 0;
 +    return (last - first_height) / (chunk_blocks - 1);
++  }
++
++  // How many blocks a chunk has with `to_go` blocks to go and `sources`
++  // nodes to fetch them: two chunks for each, of HELPER_CHUNK_AT_LEAST
++  // blocks at the least and `largest` at most.
++  uint64_t helper_chunk_blocks(uint64_t to_go, uint64_t sources, uint64_t largest)
++  {
++    const uint64_t smallest = std::min(HELPER_CHUNK_AT_LEAST, largest);
++    const uint64_t shares = 2 * std::max<uint64_t>(sources, 1);
++    return std::max(smallest, std::min(largest, (to_go + shares - 1) / shares));
 +  }
 +
 +  // Reads what a node sent for `chunk`, block by block, and says whether it
@@ -381,7 +399,7 @@
 +void wallet2::start_helpers(const std::list<crypto::hash> &short_chain_history, uint64_t blocks_start_height, const std::vector<cryptonote::block_complete_entry> &blocks, const std::vector<cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::block_output_indices> &o_indices, uint64_t current_height)
 +{
 +  end_helpers();
-+  const uint64_t chunk_blocks = m_max_block_count > 1 ? m_max_block_count : 100;
++  const uint64_t largest = m_max_block_count > 1 ? m_max_block_count : 100;
 +  if (m_helpers_at_once == 0 || m_background_syncing || blocks.size() < 2 || blocks.size() != o_indices.size() || short_chain_history.empty())
 +    return;
 +  std::vector<std::string> addresses{m_daemon_address};
@@ -401,6 +419,10 @@
 +  if (read != veil::fetch_verdict::good && read != veil::fetch_verdict::uncheckable)
 +    return;
 +  const uint64_t first_height = blocks_start_height + blocks.size() - 1;
++  if (current_height <= first_height)
++    return;
++  const uint64_t sources = std::min<uint64_t>(addresses.size(), 1 + m_helpers_at_once);
++  const uint64_t chunk_blocks = helper_chunk_blocks(current_height - first_height, sources, largest);
 +  if (chunks_in_plan(current_height - first_height, chunk_blocks, first_height, current_height) < HELPERS_FROM_CHUNKS)
 +    return;
 +  // The daemon's chain from the last block of its first answer on.
@@ -594,7 +616,18 @@
    cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::request req = AUTO_VAL_INIT(req);
    cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::response res = AUTO_VAL_INIT(res);
    req.block_ids = short_chain_history;
-@@ -3313,6 +3835,9 @@
+@@ -3268,7 +3812,9 @@
+   // At most this many blocks in one answer; zero leaves it to the daemon,
+   // which sends up to a thousand. A refresh is stopped only between two
+   // answers, so a smaller answer is a shorter wait for whoever stops it.
+-  req.max_block_count = m_max_block_count;
++  // Veil: the first answer of a refresh that helpers will share is no
++  // larger than one of their chunks (wallet2::refresh).
++  req.max_block_count = first && m_first_answer_blocks > 0 ? m_first_answer_blocks : m_max_block_count;
+ 
+   req.requested_info = (first && !m_background_syncing) ? COMMAND_RPC_GET_BLOCKS_FAST::BLOCKS_AND_POOL : COMMAND_RPC_GET_BLOCKS_FAST::BLOCKS_ONLY;
+   if (try_incremental && !m_background_syncing)
+@@ -3313,6 +3859,9 @@
      }
    }
  
@@ -604,7 +637,7 @@
  }
  //----------------------------------------------------------------------------------------------------
  void wallet2::pull_hashes(uint64_t start_height, uint64_t &blocks_start_height, const std::list<crypto::hash> &short_chain_history, std::vector<crypto::hash> &hashes)
-@@ -4213,6 +4738,9 @@
+@@ -4213,6 +4762,9 @@
    // pull the first set of blocks
    get_short_chain_history(short_chain_history, (m_first_refresh_done || trusted_daemon) ? 1 : FIRST_REFRESH_GRANULARITY);
    m_run.store(true, std::memory_order_relaxed);
@@ -614,6 +647,33 @@
    if (start_height > m_blockchain.size() || m_refresh_from_block_height > m_blockchain.size() || m_skip_to_height > m_blockchain.size()) {
      if (!start_height)
        start_height = std::max(m_refresh_from_block_height, m_skip_to_height);;
+@@ -4255,6 +4807,26 @@
+   // leak allowing a passive adversary with traffic analysis capability to
+   // infer when we get an incoming output
+ 
++  // Veil: when helpers will share the way to the daemon's height, its first
++  // answer is no larger than one of their chunks, so that they begin
++  // sooner (start_helpers). The daemon's height is the one the wallet was
++  // told a moment ago, kept by the proxy.
++  m_first_answer_blocks = 0;
++  if (m_helpers_at_once > 0 && !m_helper_daemons.empty() && !m_background_syncing && m_max_block_count > 1)
++  {
++    uint64_t daemon_height = 0;
++    const uint64_t wallet_height = m_blockchain.size();
++    if (!m_node_rpc_proxy.get_height(daemon_height) && daemon_height > wallet_height)
++    {
++      const uint64_t to_go = daemon_height - wallet_height;
++      const uint64_t sources = 1 + std::min<uint64_t>(m_helpers_at_once, m_helper_daemons.size());
++      const uint64_t chunk = helper_chunk_blocks(to_go, sources, m_max_block_count);
++      const uint64_t first_height = wallet_height + chunk - 1;
++      if (daemon_height > first_height && chunks_in_plan(daemon_height - first_height, chunk, first_height, daemon_height) >= HELPERS_FROM_CHUNKS)
++        m_first_answer_blocks = chunk;
++    }
++  }
++
+   bool first = true, last = false;
+   while(refresh_running() && blocks_fetched < max_blocks && m_refreshEnabled)
+   {
 --- a/src/wallet/wallet2.h
 +++ b/src/wallet/wallet2.h
 @@ -1546,6 +1546,14 @@
@@ -644,13 +704,16 @@
      bool fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height, std::list<crypto::hash> &short_chain_history, bool force = false, uint64_t max_pulls = 0);
      bool refresh_running() const { return m_run.load(std::memory_order_relaxed) && !m_stopped.load(std::memory_order_relaxed); }
      void pull_and_parse_next_blocks(bool first, bool try_incremental, uint64_t start_height, uint64_t &blocks_start_height, std::list<crypto::hash> &short_chain_history, const std::vector<cryptonote::block_complete_entry> &prev_blocks, const std::vector<parsed_block> &prev_parsed_blocks, std::vector<cryptonote::block_complete_entry> &blocks, std::vector<parsed_block> &parsed_blocks, bool &last, bool &error, std::exception_ptr &exception);
-@@ -2130,6 +2144,15 @@
+@@ -2130,6 +2144,18 @@
      bool m_enable_multisig;
      bool m_allow_mismatched_daemon_version;
      uint64_t m_max_block_count;
 +    std::vector<std::string> m_helper_daemons;
 +    size_t m_helpers_at_once;
 +    uint64_t m_helper_timeout_ms;
++    // How many blocks the daemon's first answer of this refresh is asked
++    // for when helpers will share the rest; zero for m_max_block_count.
++    uint64_t m_first_answer_blocks;
 +    // Helpers that sent something wrong; never asked again.
 +    std::set<std::string> m_wrong_helpers;
 +    // Helpers found another chain than the daemon's, until another daemon

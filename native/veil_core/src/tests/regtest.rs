@@ -501,7 +501,7 @@ fn helpers_share_a_long_download_and_one_on_another_chain_is_left() {
         .count();
     assert_eq!(incoming, 3);
 
-    // The four helpers were asked at once, seven being asked at a time,
+    // The four helpers were asked at once, twelve being asked at a time,
     // through the sync listener, and so was the sync node on a connection
     // of its own besides the wallet's; nothing went through the broadcast
     // listener.
@@ -538,6 +538,78 @@ fn helpers_share_a_long_download_and_one_on_another_chain_is_left() {
     sync_direct(&mut payee, &direct);
     assert_eq!(payee.balance().total, amount, "the payee was paid");
     assert!(!amount.is_zero());
+}
+
+/// A short way, three hundred blocks such as a wallet opened again after
+/// some hours has to go, is shared with helpers too. The sync node's first
+/// answer is no larger than a helper's chunk will be, and the chunks are
+/// as small as it takes for every source to have some (patch
+/// `monero/0007`). Before, the sync node's first answer of a hundred blocks
+/// left too little for any helper to be asked.
+#[test]
+fn a_short_way_is_shared_with_helpers_too() {
+    veil_test_guard::refuse_in_hosted_ci("starting a Monero daemon");
+    let Some(lib) = wallet_library() else { return };
+    let Some(daemon) = RegtestDaemon::start() else {
+        return;
+    };
+    let dir = TempDir::new("regtest-short-way");
+    let direct = Node::LocalRegtest {
+        port: daemon.rpc_port(),
+    };
+    let stand_in = StandIn::start().unwrap();
+    stand_in.route(SYNC_HOST, SYNC_PORT, daemon.rpc_port());
+    stand_in.route(BROADCAST_HOST, BROADCAST_PORT, daemon.rpc_port());
+    for host in &HELPER_HOSTS {
+        stand_in.route(host, HELPER_PORT, daemon.rpc_port());
+    }
+
+    let (mut funder, _) =
+        Wallet::create(&lib, &dir.file("funder"), PASSWORD, Network::Mainnet).unwrap();
+    funder.set_restore_height(0);
+    funder.connect(&direct).unwrap();
+    let funder_address = funder.primary_address().unwrap();
+    daemon.add_blocks(INITIAL_BLOCKS, &funder_address);
+
+    let (mut wallet, _) =
+        Wallet::create(&lib, &dir.file("user"), PASSWORD, Network::Mainnet).unwrap();
+    wallet.set_restore_height(0);
+    wallet.accept_regtest_chain();
+    let user_address = wallet.primary_address().unwrap();
+    let mut core = Core::with_transport(Box::new(stand_in.clone()), wallet, nodes()).unwrap();
+    let candidates = candidates_with_helpers();
+    core.sync_with_any(&candidates, &mut |_| {})
+        .expect("the wallet catches up");
+
+    // Some hours later: a payment, and three hundred blocks.
+    sync_direct(&mut funder, &direct);
+    let paid: Amount = "1".parse().unwrap();
+    pay(&mut funder, &user_address, paid);
+    daemon.add_blocks(300, &funder_address);
+
+    stand_in.clear_requests();
+    stand_in.limit_replies(Some(HELPERS_LINE));
+    let progress = core
+        .sync_with_any(&candidates, &mut |_| {})
+        .expect("the sync node and its helpers carry the synchronisation");
+    stand_in.limit_replies(None);
+    assert_eq!(progress.blocks_left(), 0);
+    assert_eq!(core.nodes().sync(), &candidates[0]);
+    assert_eq!(core.balance().total, paid);
+
+    let requests = stand_in.requests();
+    let helpers_asked = HELPER_HOSTS
+        .iter()
+        .filter(|host| {
+            requests
+                .iter()
+                .any(|r| r.host == **host && r.purpose == Purpose::Sync)
+        })
+        .count();
+    assert!(
+        helpers_asked >= 2,
+        "{helpers_asked} helpers asked over three hundred blocks: {requests:?}"
+    );
 }
 
 /// The sync node is on a chain of its own, and the helpers are on the

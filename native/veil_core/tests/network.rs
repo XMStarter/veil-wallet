@@ -45,6 +45,9 @@ const BLOCKS_APART: u64 = 10;
 /// The password of every wallet these tests make. Empty wallets only.
 const PASSWORD: &str = "not a real wallet";
 
+/// How many public nodes the `tor` level asks where their chain ends at
+/// once, each worker on a Tor of its own.
+const HEIGHTS_ASKED_AT_ONCE: usize = 5;
 /// How many candidates are timed at once, each on a Tor of its own;
 /// `VEIL_NODES_AT_ONCE` says otherwise. They share the machine's line,
 /// and the summary says how much of it they used together.
@@ -688,28 +691,62 @@ fn the_public_nodes_of_the_main_network_answer_and_agree() {
     let Some(lib) = library() else { return };
     let root: PathBuf =
         std::env::temp_dir().join(format!("veil-core-nodes-{}", std::process::id()));
-    let mut core = core_on_the_main_network(&lib, &root, Bridges::none());
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
     let nodes = candidates();
+    assert!(nodes.len() >= 2, "two nodes are needed");
 
-    let mut heights = Vec::new();
-    for (position, node) in nodes.iter().enumerate() {
-        let other = nodes[(position + 1) % nodes.len()].clone();
-        core.set_nodes(Nodes::separate(node.clone(), other).unwrap())
-            .unwrap();
-        let asked = Instant::now();
-        match core.node_height() {
-            Ok(height) => {
-                println!(
-                    "node {node} is at height {height} ({:.0?})",
-                    asked.elapsed()
+    // Several at a time, each worker with a wallet and a Tor of its own,
+    // so that a list of fifty is asked in about a minute; one after the
+    // other it took one to twenty seconds a node.
+    let began = Instant::now();
+    let queue = Mutex::new(nodes.iter().rev().cloned().collect::<Vec<OnionNode>>());
+    let heights = Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for worker in 0..HEIGHTS_ASKED_AT_ONCE.min(nodes.len()) {
+            let lib = lib.clone();
+            let (queue, heights, root, nodes) = (&queue, &heights, &root, &nodes);
+            scope.spawn(move || {
+                let wallet_dir = root.join(format!("wallet-{worker}"));
+                std::fs::create_dir_all(&wallet_dir).unwrap();
+                let (wallet, _) =
+                    Wallet::create(&lib, &wallet_dir.join("wallet"), PASSWORD, Network::Mainnet)
+                        .unwrap();
+                let (mut core, _) = core_on_tor_in(
+                    &root.join(format!("tor-{worker}")),
+                    wallet,
+                    Nodes::separate(nodes[0].clone(), nodes[1].clone()).unwrap(),
+                    false,
                 );
-                heights.push((node.clone(), height));
-            }
-            Err(error) => println!("node {node}: {error} ({:.0?})", asked.elapsed()),
+                loop {
+                    let Some(node) = queue.lock().unwrap().pop() else {
+                        break;
+                    };
+                    core.set_nodes(Nodes::single(node.clone())).unwrap();
+                    let asked = Instant::now();
+                    match core.node_height() {
+                        Ok(height) => {
+                            println!(
+                                "node {node} is at height {height} ({:.0?})",
+                                asked.elapsed()
+                            );
+                            heights.lock().unwrap().push((node, height));
+                        }
+                        Err(error) => println!("node {node}: {error} ({:.0?})", asked.elapsed()),
+                    }
+                }
+                core.close().unwrap();
+            });
         }
-    }
-    println!("{} of {} nodes answered", heights.len(), nodes.len());
-    core.close().unwrap();
+    });
+    let heights = heights.into_inner().unwrap();
+    println!(
+        "{} of {} nodes answered ({:.0?}, {} at a time)",
+        heights.len(),
+        nodes.len(),
+        began.elapsed(),
+        HEIGHTS_ASKED_AT_ONCE.min(nodes.len())
+    );
     let _ = std::fs::remove_dir_all(root);
 
     assert!(

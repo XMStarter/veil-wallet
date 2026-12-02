@@ -146,12 +146,12 @@ pub const ASK_AT_ONCE: usize = 6;
 
 /// How many other nodes serve blocks at the same time as the sync node
 /// while a synchronisation has a long way to go, by the owner's decisions
-/// of 2 December 2026: three at first, seven the same day
-/// (`docs/concept.md`, "Decided after the first release"). Each of them
-/// learns what the sync node learns from a synchronisation: that somebody
-/// synchronises, from about where. See
+/// of 2 December 2026: three at first, seven the same day, and twelve
+/// after that (`docs/concept.md`, "Decided after the first release").
+/// Each of them learns what the sync node learns from a synchronisation:
+/// that somebody synchronises, from about where. See
 /// [`veil_wallet::Wallet::set_helpers`] for what is checked of them.
-pub const HELPERS_AT_ONCE: usize = 7;
+pub const HELPERS_AT_ONCE: usize = 12;
 
 /// With bridges every connection goes through the one bridge Tor uses,
 /// whose own speed is the limit: one helper is as much as is worth asking.
@@ -166,6 +166,18 @@ pub const HELPER_REPLACEMENTS: usize = 6;
 /// The helpers named to the wallet: those that work and those that may
 /// take their place.
 pub const HELPERS_LISTED: usize = HELPERS_AT_ONCE + HELPER_REPLACEMENTS;
+
+/// How many blocks a synchronisation has to have to go before the wallet
+/// library shares them with helpers, by its own reckoning with the twelve
+/// helpers and the sync node: a first answer of its smallest chunk, twenty
+/// blocks, three more such chunks, and the twenty at the top it leaves to
+/// the sync node (patch `monero/0007`, `helper_chunk_blocks`). From there
+/// on the helpers that will be asked are asked whether they are there as
+/// soon as the sync node has said where its chain ends, so that Tor has
+/// found its way to each when the library connects a moment later; Tor
+/// keeps such a way for ten minutes after its last use. Below it nobody
+/// is asked: those helpers would not be either.
+const HELPERS_FROM_BLOCKS: u64 = 100;
 
 /// One synchronisation through a list of nodes, which can be stopped on the
 /// way and continued: see [`Core::continue_sync`].
@@ -497,6 +509,21 @@ impl Core {
         let flow = self.transport.sync_flow();
         let silent_for = self.silent_for;
         let began = Instant::now();
+        let transport = self.transport.as_ref();
+        let to_warm: Vec<(String, u16)> = self
+            .nodes
+            .helpers()
+            .iter()
+            .take(self.helpers_at_once)
+            .map(|helper| (helper.host().to_owned(), helper.port()))
+            .collect();
+        let mut answered = |progress: SyncProgress| {
+            if !to_warm.is_empty() && progress.blocks_left() >= HELPERS_FROM_BLOCKS {
+                // Nobody waits for the answers: the asking is what counts.
+                drop(transport.ask_whether_there(to_warm.clone()));
+            }
+            answered(progress);
+        };
         let done = AtomicBool::new(false);
         // The block the wallet stood at when it last moved, and when that
         // was, in milliseconds since `began`.
@@ -522,7 +549,7 @@ impl Core {
                     }
                 }
             });
-            let refreshed = wallet.refresh_told(stop, answered, &mut |progress| {
+            let refreshed = wallet.refresh_told(stop, &mut answered, &mut |progress| {
                 if stands_at.swap(progress.wallet_height, Ordering::SeqCst)
                     != progress.wallet_height
                 {

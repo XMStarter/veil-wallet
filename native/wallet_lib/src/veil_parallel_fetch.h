@@ -37,7 +37,8 @@
 // nobody is fetching, and takes the next as soon as it is done. Fast
 // sources therefore fetch more. The chunks handed to the wallet are
 // strictly in order, so a source may run ahead of the wallet, by at most
-// `chunks_per_source` chunks for each working source (the window). When
+// `chunks_per_source` chunks for each working source and `window_at_most`
+// in all, though never fewer than one for each (the window). When
 // the chunk the wallet waits for is still on its way after
 // `hedge_factor` times the usual time for a chunk, a source that has
 // nothing else to do fetches it as well, and the first good copy counts.
@@ -114,8 +115,13 @@ struct fetch_settings
   // Helpers working at a time, besides the main node.
   std::size_t at_once = 3;
   // How far the sources may run ahead of the wallet, in chunks for each
-  // working source.
+  // working source...
   std::size_t chunks_per_source = 2;
+  // ...and in all, so that more helpers do not mean more blocks held that
+  // the wallet has not scanned: with chunks of a hundred blocks on the
+  // main network, some eighty megabytes. Never fewer than one chunk for
+  // each working source, or a source would stand idle.
+  std::size_t window_at_most = 16;
   // A helper is left when it fetches at less than this part of the median
   // speed of the other sources...
   double slow_part = 1.0 / 3.0;
@@ -381,7 +387,9 @@ private:
 
   static uint64_t window(const state &s)
   {
-    return std::max<uint64_t>(2, s.settings.chunks_per_source * working(s));
+    const uint64_t sources = working(s);
+    const uint64_t wanted = std::min<uint64_t>(s.settings.chunks_per_source * sources, s.settings.window_at_most);
+    return std::max<uint64_t>({2, sources, wanted});
   }
 
   static double median(std::vector<double> values)

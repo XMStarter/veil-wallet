@@ -693,6 +693,43 @@ void sources_run_ahead_of_the_wallet_by_the_window_at_most()
   wait_until_closed(w);
 }
 
+// With many sources the window stops growing at `window_at_most`, but
+// gives every working source a chunk.
+void the_window_stops_growing_with_many_sources()
+{
+  auto w = std::make_shared<world>();
+  std::atomic<uint64_t> handed_out{0};
+  std::atomic<uint64_t> furthest_ahead{0};
+  w->answers = [&](std::size_t, uint64_t number) {
+    const uint64_t ahead = number + 1 - handed_out.load();
+    uint64_t most = furthest_ahead.load();
+    while (ahead > most && !furthest_ahead.compare_exchange_weak(most, ahead))
+    {
+    }
+    answer a;
+    a.delay = 1ms;
+    return a;
+  };
+  {
+    veil::fetch_settings settings = quick(12);
+    settings.window_at_most = 10;
+    fetch f(12, 80, opener(w), always_linked(), settings);
+    for (uint64_t number = 0; number < 80; ++number)
+    {
+      fetch::taken t = f.take(number, never);
+      CHECK(t.kind == fetch::taken_kind::chunk);
+      handed_out = number + 1;
+      std::this_thread::sleep_for(4ms);
+    }
+    // Thirteen sources at work: one chunk each, more than the ten asked
+    // for, and fewer than the twenty-six of two each.
+    CHECK(f.window() == 13);
+  }
+  CHECK(furthest_ahead.load() <= 13 + 1);
+  CHECK(furthest_ahead.load() >= 10);
+  wait_until_closed(w);
+}
+
 void more_chunks_can_be_planned_on_the_way()
 {
   auto w = std::make_shared<world>();
@@ -788,6 +825,7 @@ int main()
      a_chunk_that_is_late_is_fetched_once_more_by_a_source_with_nothing_to_do},
     {"sources_run_ahead_of_the_wallet_by_the_window_at_most",
      sources_run_ahead_of_the_wallet_by_the_window_at_most},
+    {"the_window_stops_growing_with_many_sources", the_window_stops_growing_with_many_sources},
     {"more_chunks_can_be_planned_on_the_way", more_chunks_can_be_planned_on_the_way},
     {"a_chunk_out_of_turn_is_not_handed_out", a_chunk_out_of_turn_is_not_handed_out},
     {"with_no_helpers_the_main_node_fetches_everything", with_no_helpers_the_main_node_fetches_everything},

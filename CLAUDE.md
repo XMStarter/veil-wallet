@@ -112,10 +112,12 @@ that cannot lose the user's funds.
     and after one that failed (`Core::first_to_answer`), leaves a node
     that has said nothing for forty seconds (`SILENT_FOR`, `refresh_watched`), saves every ten minutes
     of a scan, and goes on after a stop without pointing the wallet at
-    its node anew. While it has a long way to go, seven other nodes of
-    the list (one with bridges) serve blocks besides the sync node,
-    held to its blocks by the wallet library (`HELPERS_AT_ONCE`,
-    `Nodes::with_helpers`, `veil_wallet::Wallet::set_helpers`).
+    its node anew. While it has some hundred blocks or more to go,
+    twelve other nodes of the list (one with bridges) serve blocks
+    besides the sync node, held to its blocks by the wallet library
+    (`HELPERS_AT_ONCE`, `Nodes::with_helpers`,
+    `veil_wallet::Wallet::set_helpers`), and are asked whether they are
+    there as soon as the sync node has said so (`HELPERS_FROM_BLOCKS`).
   - `veil_cli`: `veil`, the command-line wallet on stagenet. Stagenet
     only; do not add another network to it. Nothing is developed for
     stagenet any more, so nothing is tried with it: it is kept, compiled
@@ -2545,6 +2547,40 @@ those of 1 December were not in it on 2 December and are kept, among
 them three of the app's twenty (`woknahuh`, `2cnrtupr` and `monerof5`),
 of which the first two said where their chain ends at the `tor` level
 that day; HashVault was never in it.
+Then, by the owner's word, twelve helpers in place of seven, a short
+way shared with them too, and fifty public nodes. Of the slowness with
+fewer than four hundred blocks to go the owner said no more than that;
+read in the library, that is where helpers began: only with three chunks
+of a hundred left after the sync node's first answer of a hundred, some
+417 blocks, so that a wallet opened again after hours went from the sync
+node alone, a hundred blocks at a time. Now a chunk is a hundred blocks
+where the way is long and fewer, twenty at the least, where it is short,
+so that every node at work has two, and the sync node's first answer is
+no larger than a chunk where helpers will come (`helper_chunk_blocks`,
+`m_first_answer_blocks` in patch `monero/0007`): with twelve helpers they
+begin with some hundred blocks to go. As soon as the sync node has said
+that the way is that long, the core asks the twelve whether they are
+there (`HELPERS_FROM_BLOCKS` in `veil_core`), so that Tor has found its
+way to each, which it keeps for ten minutes, when the library connects a
+moment later; they learn nothing that serving would not tell them. The
+scheduler holds sixteen chunks ahead of the wallet at most however many
+sources there are (`window_at_most`), so twelve helpers take no more
+memory than seven did, some eighty megabytes. The library for Linux was
+built again in a cloud session (`dc8722e227862dc4`). Tests: the
+scheduler's ceiling (`the_window_stops_growing_with_many_sources`, 301
+checks, under ThreadSanitizer and on one processor too), the twelve and
+no more asked whether there with a long way and none with a short one
+against fake nodes (`the_helpers_to_come_are_asked_whether_they_are_there`),
+and on a private chain a way of three hundred blocks that has to be
+shared with at least two helpers (`a_short_way_is_shared_with_helpers_too`),
+which fails without the change and has not run. The `tor` level's test
+of the public nodes asks them five at a time, so that fifty take about a
+minute. The fifty themselves are not chosen: the table of 1 December was
+in the log of another session, and the measurement of that day had the
+hashes of the start in every figure, so they are to be chosen from the
+owner's next `nodes` run, by the rule the twenty were. Not run: anything
+with a daemon or Tor; the library for Android was not built again and no
+package was built.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
