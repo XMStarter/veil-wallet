@@ -2902,6 +2902,24 @@ twenty-five minutes, and it was merged on the owner's word, given
 beforehand for the case that CI passed: `main` is `b132cb7`. The
 owner's run at the `tor` level has not been made with the sixty-one
 nodes.
+Asked what next, the owner said on 2 December 2026: no release until the
+owner has said so and the log of that run has been read; bridges stay
+out of the interface and ready to be offered again at short notice,
+which is the one switch they are behind (`docs/concept.md` now says how,
+and that the text of a release has to tell users of 0.1.0 who set
+bridges); and the password change that was reported as failed while the
+new password was in force is to be put right. It is. The library writes
+the keys file under the new password and then saves the data file, and
+reports a failure of either the same way. `Wallet::change_password` now
+reads the keys file before and after: another file means the new
+password is in force and the change is done; the same file, that it was
+not; a file that could not be read, that it is one of the two, a new
+error (`PasswordUncertain`, `password_uncertain` across the C interface)
+that Settings puts as "try the new one first", in both languages. A
+test puts a folder where the library writes each file first and shows
+both real outcomes with the wallet library; it fails without the change
+at the second, where the data file could not be saved. No patch to the
+library and nothing to rebuild.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

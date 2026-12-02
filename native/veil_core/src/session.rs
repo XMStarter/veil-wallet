@@ -99,6 +99,10 @@ pub enum ProblemKind {
     /// The wallet is open in another window of the app or another
     /// program. Nothing was touched.
     WalletInUse,
+    /// A new password was asked for and the change failed part of the
+    /// way: the wallet opens with the old password or the new one, and
+    /// which could not be told.
+    PasswordUncertain,
     /// The recovery phrase is not one: a wrong number of words, or words
     /// that do not belong together.
     InvalidPhrase,
@@ -159,6 +163,7 @@ impl From<veil_wallet::Error> for Problem {
             Error::WrongPassword => ProblemKind::WrongPassword,
             Error::WalletExists(_) => ProblemKind::WalletExists,
             Error::WalletInUse => ProblemKind::WalletInUse,
+            Error::PasswordUncertain => ProblemKind::PasswordUncertain,
             Error::SeedWordCount { .. } => ProblemKind::InvalidPhrase,
             Error::NodeUnreachable
             | Error::NodeIncompatible

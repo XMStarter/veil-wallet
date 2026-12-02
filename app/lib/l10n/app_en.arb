@@ -324,6 +324,7 @@
   "problemWrongPassword": "Wrong password.",
   "problemWalletExists": "There is already a wallet on this device. Nothing was changed.",
   "problemWalletInUse": "The wallet is already open, in another window of Veil or in another program. Close it there first.",
+  "problemPasswordUncertain": "Changing the password was interrupted. The wallet now opens with either the old password or the new one, and which could not be found out. Next time, try the new one first.",
   "problemInvalidPhrase": "This is not a recovery phrase: a word is wrong, or the words are in another order.",
   "problemTorFailed": "Tor could not start.",
   "problemTorNotReady": "Tor is not connected.",

@@ -625,6 +625,53 @@ fn the_password_can_be_checked_and_changed() {
     assert_eq!(reopened.receive_address().unwrap(), address);
 }
 
+/// The library reports a password change as failed when it could not
+/// save the data file after it had written the keys file under the new
+/// password, the same as when it could not write the keys file at all.
+/// Each failure is brought about here by a folder where the library
+/// writes a file first and then puts it in place: `w.keys.new` for the
+/// keys, `w.new` for the data file.
+#[test]
+fn a_password_change_that_fails_part_of_the_way_says_which_password_opens_the_wallet() {
+    let Some(lib) = wallet_library() else { return };
+    let dir = TempDir::new("change-password-fails");
+    let path = dir.file("w");
+    let new = "a new and longer password";
+    let (mut wallet, _) = Wallet::create(&lib, &path, PASSWORD, Network::Mainnet).unwrap();
+    let address = wallet.receive_address().unwrap();
+
+    // The keys file cannot be written: nothing has changed, and it says so.
+    let keys_in_the_way = dir.file("w.keys.new");
+    std::fs::create_dir(&keys_in_the_way).unwrap();
+    match wallet.change_password(new) {
+        Err(Error::Wallet(_)) => {}
+        Err(other) => panic!("unexpected error {other}"),
+        Ok(()) => panic!("the keys file could not be written"),
+    }
+    assert!(wallet.is_password(PASSWORD));
+    assert!(!wallet.is_password(new));
+    std::fs::remove_dir(&keys_in_the_way).unwrap();
+
+    // The keys file is written and the data file is not: the library says
+    // it failed, and the new password is in force all the same.
+    let data_in_the_way = dir.file("w.new");
+    std::fs::create_dir(&data_in_the_way).unwrap();
+    wallet.change_password(new).unwrap();
+    assert!(wallet.is_password(new));
+    assert!(!wallet.is_password(PASSWORD));
+    std::fs::remove_dir(&data_in_the_way).unwrap();
+    wallet.close().unwrap();
+
+    match Wallet::open(&lib, &path, PASSWORD, Network::Mainnet) {
+        Err(Error::WrongPassword) => {}
+        Err(other) => panic!("unexpected error {other}"),
+        Ok(_) => panic!("the old password must not open the wallet any more"),
+    }
+    let mut reopened = Wallet::open(&lib, &path, new, Network::Mainnet).unwrap();
+    assert!(!reopened.was_rebuilt_from_keys());
+    assert_eq!(reopened.receive_address().unwrap(), address);
+}
+
 #[test]
 fn a_restored_wallet_knows_its_password_too() {
     let Some(lib) = wallet_library() else { return };

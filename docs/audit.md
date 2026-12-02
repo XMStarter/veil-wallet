@@ -360,8 +360,13 @@ Each of these is known to the project and not put right.
 - **A transaction built twice for the same coin gets new decoys the
   second time**, which shows the node which coin is spent
   (`docs/concept.md`, "Known limitations").
-- **A password change that fails after the keys file was rewritten** is
-  reported as failed although the new password is in force.
+- **A password change whose outcome cannot be read.** When the wallet
+  library reports a new password as failed, `Wallet::change_password`
+  reads the keys file before and after to tell which password is in
+  force. Where the file cannot be read before or after, the user is told only
+  that it is one of the two (`PasswordUncertain`). That was a password
+  change reported as failed while the new password was in force, until
+  2 December 2026.
 - **`VEIL_CORE_LIB` and `VEIL_WALLET_LIB`** name the two libraries to
   load in a build for release as well as in a test. Whoever can set the
   app's environment can make it load another library; they can also do
