@@ -2675,6 +2675,14 @@ what had come: the library reports every thousandth height there,
 whether it is given hashes, ten thousand to an answer, or blocks it does
 not scan, a hundred to an answer, so how far the height moves between
 reports and what comes with it tells the two apart. Not run yet.
+"Veil preview" was then built from `49d1002` by the owner's word
+(`ab7fc767c939b23c`): the wallet library for Android built again with
+`monero/0007` as changed for short ways (`048f987513616fe4`), all three
+builds with a test-only feature refused, the same identifier and the
+same cloud session's key as the package of `b54d2e5`, so it installs
+over it. What it has that that package had not: twelve helpers, short
+ways shared with them and their ways through Tor found first, and the
+clean journal of a wallet restored with it. It has not been on a phone.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
