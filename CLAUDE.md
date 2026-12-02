@@ -2436,6 +2436,33 @@ wallet library for Android built again with `monero/0007` as changed and
 passed. It is signed with the same cloud session's key as the package of
 `ab4abf0` and installs over it, not over earlier ones. The package of
 `ab4abf0` is to be left aside. Neither has been on a phone.
+The owner then ran `./accept.sh offline regtest tor` twice on this
+branch, on `cc43ce0` (three helpers, the sync node's connection still
+with TLS) and on `160b604` (seven helpers, no TLS), and every level
+passed both times. Each time `accept.sh` built the wallet library again
+by itself (`./check.sh library`, 2 min 33 s and 2 min 34 s), and the
+library came out the same file as in the cloud session, `28bcdd8c` and
+`fb4d96c6`. On a private chain the four tests of this work passed: the
+helpers sharing a long download with one on another chain, a sync node
+on another chain left for the next, and the two tests put right for
+answers of a hundred blocks. The levels took, on `cc43ce0` and on
+`160b604`: `offline` 5 min 25 s and 3 min 43 s, `regtest` 7 min 25 s
+and 6 min 1 s, `tor` 5 min 30 s and 5 min 23 s, all of it 18 min 20 s
+and 15 min 7 s. Most of the difference is the key of 4096 bits that is
+no longer made: the Rust tests of `offline` went from 3 min 20 s to
+1 min 45 s, the tests of `veil_wallet` on a private chain from 62 s to
+27 s. Without TLS nineteen of the twenty public nodes said where their
+chain ends, and the twentieth served as a helper minutes before, so
+none of them wants TLS. The test of helpers through Tor scanned the
+newest thousand blocks, 44 MB, from HashVault and its helpers in 67
+seconds both times, at 655 and 664 kB/s: seven helpers fetched no faster
+than three, and no faster than HashVault alone had served on 1 December
+(648 kB/s). So something every connection shares sets the speed there:
+Tor's first relay, the machine's own line, or the Tor client itself,
+which the tests build without optimisation, as they build every
+dependency; the fastest of 112 nodes measured on 1 December, 758 kB/s,
+was near the same mark. Which of these it is was not found out. An app
+builds the core optimised, so the phone's numbers may differ.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
