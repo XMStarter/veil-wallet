@@ -222,7 +222,7 @@ app looks for the core and the wallet library in its own folder, next to
   wallet in order (`Core.endEverySession`, the core's
   `veil_end_every_session` through JNI), which saves what a
   synchronisation under way had scanned, for half a minute at most.
-  Before 3 December 2026 the process ended at once and a scan lost what
+  Until 2 December 2026 the process ended at once and a scan lost what
   it had done since its last save, up to ten minutes. Not known until a phone shows it: whether a synchronisation
   goes on with the screen off for long (Android's documents promise the
   network in its deep sleep only to apps the user has exempted from

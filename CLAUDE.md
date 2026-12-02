@@ -2891,8 +2891,11 @@ Dart loaded, which the reading of how Android loads libraries says it
 does, a phone has to show, and if it does not, the process ends as
 before. `./check.sh --android offline` passed, and "Veil preview" was
 built with it (`b13f5b62af8869df`): the core exports the JNI name and
-the package keeps `Core` and its method under their names. It has not
-been on a phone.
+the package keeps `Core` and its method under their names. The owner
+installed it and reported from the phone that it works: a
+synchronisation's progress is no longer lost when the app is swiped
+away. So Android hands Kotlin the library Dart loaded, as read; what
+was swiped away and when, and how far the scan had come, was not said.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
