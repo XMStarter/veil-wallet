@@ -18,6 +18,10 @@
 //!   and sends transactions through the other, which uses a new Tor circuit
 //!   for every connection, and by default through a different node
 //!   ([`Nodes::separate`]).
+//! * **Helpers are held to the sync node.** While a synchronisation has a
+//!   long way to go, other nodes serve blocks at the same time as the sync
+//!   node ([`HELPERS_AT_ONCE`]), through the same listener, and every block
+//!   they send has to be the sync node's.
 
 pub mod ffi;
 mod node;
@@ -99,6 +103,8 @@ pub struct Core {
     nodes: Nodes,
     /// See [`SILENT_FOR`]; tests wait less.
     silent_for: Duration,
+    /// See [`HELPERS_AT_ONCE`].
+    helpers_at_once: usize,
 }
 
 /// How long a node may say nothing in the middle of a synchronisation,
@@ -137,6 +143,28 @@ const ANSWERS_WITHIN: Duration = Duration::from_secs(25);
 /// only if nobody in that one answered. Six, so that a group in which no
 /// node answers is rare where most public nodes do.
 pub const ASK_AT_ONCE: usize = 6;
+
+/// How many other nodes serve blocks at the same time as the sync node
+/// while a synchronisation has a long way to go, by the owner's decision of
+/// 2 December 2026 (`docs/concept.md`, "Decided after the first release").
+/// Each of them learns what the sync node learns from a synchronisation:
+/// that somebody synchronises, from about where. See
+/// [`veil_wallet::Wallet::set_helpers`] for what is checked of them.
+pub const HELPERS_AT_ONCE: usize = 3;
+
+/// With bridges every connection goes through the one bridge Tor uses,
+/// whose own speed is the limit: one helper is as much as is worth asking.
+pub const HELPERS_AT_ONCE_WITH_BRIDGES: usize = 1;
+
+/// How many helpers may take the place of ones that were slow, silent or
+/// wrong in one synchronisation with one sync node. No node beyond them is
+/// asked, so that a bad network does not show the synchronisation to the
+/// whole list.
+pub const HELPER_REPLACEMENTS: usize = 6;
+
+/// The helpers named to the wallet: those that work and those that may
+/// take their place.
+pub const HELPERS_LISTED: usize = HELPERS_AT_ONCE + HELPER_REPLACEMENTS;
 
 /// One synchronisation through a list of nodes, which can be stopped on the
 /// way and continued: see [`Core::continue_sync`].
@@ -185,6 +213,7 @@ impl Core {
             transport,
             nodes,
             silent_for: SILENT_FOR,
+            helpers_at_once: HELPERS_AT_ONCE,
         };
         core.point_wallet_at_nodes()?;
         Ok(core)
@@ -196,6 +225,25 @@ impl Core {
         let broadcast = self.node_behind(Purpose::Broadcast);
         self.wallet.connect(&sync)?;
         self.wallet.set_broadcast_node(Some(broadcast))?;
+        self.point_wallet_at_helpers()
+    }
+
+    /// Tells the wallet which nodes may serve blocks besides the sync node,
+    /// behind the same listener.
+    fn point_wallet_at_helpers(&mut self) -> Result<(), CoreError> {
+        let socks_port = self.transport.socks_port(Purpose::Sync);
+        let helpers: Vec<Node> = self
+            .nodes
+            .helpers()
+            .iter()
+            .map(|helper| Node::Onion {
+                host: helper.host().to_owned(),
+                port: helper.port(),
+                socks_port,
+            })
+            .collect();
+        self.wallet
+            .set_helpers(&helpers, self.helpers_at_once, self.silent_for)?;
         Ok(())
     }
 
@@ -246,19 +294,24 @@ impl Core {
 
     /// The nodes to use when the candidate at `position` synchronises: the
     /// candidate after it, wrapping around, broadcasts. With no second onion
-    /// service among the candidates that one node does both.
+    /// service among the candidates that one node does both. The
+    /// candidates after those, in the same order, are the helpers
+    /// ([`Nodes::with_helpers`]).
     fn nodes_from(candidates: &[OnionNode], position: usize) -> Result<Nodes, CoreError> {
         let sync = &candidates[position];
-        let broadcast = candidates
-            .iter()
-            .cycle()
-            .skip(position + 1)
-            .take(candidates.len())
-            .find(|other| other.host() != sync.host());
-        match broadcast {
-            Some(broadcast) => Nodes::separate(sync.clone(), broadcast.clone()),
-            None => Ok(Nodes::single(sync.clone())),
-        }
+        let after = || {
+            candidates
+                .iter()
+                .cycle()
+                .skip(position + 1)
+                .take(candidates.len() - 1)
+        };
+        let broadcast = after().find(|other| other.host() != sync.host());
+        let nodes = match broadcast {
+            Some(broadcast) => Nodes::separate(sync.clone(), broadcast.clone())?,
+            None => Nodes::single(sync.clone()),
+        };
+        Ok(nodes.with_helpers(after().cloned()))
     }
 
     /// Goes through `candidates` in order and settles on the first node
@@ -485,6 +538,19 @@ impl Core {
     /// [`SILENT_FOR`], which is what a core starts with.
     pub fn leave_a_node_silent_for(&mut self, silent_for: Duration) {
         self.silent_for = silent_for;
+        // Cannot fail: the helpers were taken by the wallet before, behind
+        // the same listener, and only the time changes.
+        let _ = self.point_wallet_at_helpers();
+    }
+
+    /// How many helpers serve blocks at a time; see [`HELPERS_AT_ONCE`],
+    /// which is what a core starts with, and
+    /// [`HELPERS_AT_ONCE_WITH_BRIDGES`]. Zero synchronises with the sync
+    /// node alone.
+    pub fn ask_helpers_at_once(&mut self, at_once: usize) {
+        self.helpers_at_once = at_once;
+        // Cannot fail, as above.
+        let _ = self.point_wallet_at_helpers();
     }
 
     /// How many bytes nodes have sent back to the wallet through Tor
@@ -636,22 +702,28 @@ impl Core {
     /// `preferred` comes first, if there is one: the node the last send
     /// of the session went through. Then the broadcast node in place,
     /// then every other candidate that is another service than the sync
-    /// node. The sync node itself comes last: if nothing else answers,
-    /// the transaction goes through it, on a circuit of its own, rather
-    /// than not at all. A node synchronised with can tell that somebody
-    /// spends, which is what the separate node is there to prevent, but
-    /// a payment that cannot be sent is the worse failure.
+    /// node and the helpers, then the helpers. The sync node itself comes
+    /// last: if nothing else answers, the transaction goes through it, on
+    /// a circuit of its own, rather than not at all. A node synchronised
+    /// with can tell that somebody spends, which is what the separate node
+    /// is there to prevent, and a helper has served the same
+    /// synchronisation; but a payment that cannot be sent is the worse
+    /// failure.
     pub fn broadcast_route(
         &self,
         candidates: &[OnionNode],
         preferred: Option<&OnionNode>,
     ) -> Vec<(OnionNode, Node)> {
         let sync = self.nodes.sync();
+        let helpers = self.nodes.helpers();
+        let is_helper =
+            |node: &OnionNode| helpers.iter().any(|helper| helper.host() == node.host());
         let mut route: Vec<OnionNode> = Vec::new();
         let others = preferred
             .into_iter()
             .chain(std::iter::once(self.nodes.broadcast()))
-            .chain(candidates)
+            .chain(candidates.iter().filter(|node| !is_helper(node)))
+            .chain(helpers)
             .filter(|node| node.host() != sync.host());
         for node in others.chain(std::iter::once(sync)) {
             if !route.contains(node) {
@@ -867,6 +939,7 @@ fn is_the_nodes_fault(error: &veil_wallet::Error) -> bool {
         veil_wallet::Error::NodeUnreachable
             | veil_wallet::Error::NodeIncompatible
             | veil_wallet::Error::NodeSyncing { .. }
+            | veil_wallet::Error::NodeDisagrees
     )
 }
 

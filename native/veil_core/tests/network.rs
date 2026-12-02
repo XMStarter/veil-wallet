@@ -9,6 +9,9 @@
 //! exit relays: the one thing Veil asks of hosts outside the Tor network.
 //! It needs no wallet.
 //!
+//! One test scans a thousand blocks with a public node and three others
+//! serving blocks besides it, and says how fast that was.
+//!
 //! One test times each public node over the same stretch of blocks, and
 //! the asking of all of them at once: numbers for deciding how a wallet
 //! should choose its node, and no judgement of any node.
@@ -60,6 +63,9 @@ const HEIGHTS_COMPARED_WITHIN: Duration = Duration::from_secs(180);
 const BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(300);
 /// How many of the newest blocks the test wallet scans.
 const BLOCKS_TO_SCAN: u64 = 10;
+/// How many of the newest blocks the test of helpers scans: ten answers of
+/// a node, about 54 megabytes, where helpers are asked from three on.
+const BLOCKS_WITH_HELPERS: u64 = 1000;
 
 /// How often the bridged test goes through the nodes before it gives up.
 /// A Tor through bridges can call itself ready before it has a bridge to
@@ -268,6 +274,66 @@ fn a_new_wallet_synchronises_with_a_public_node_over_tor() {
     let (height, progress) = outcome.expect("no public node carried a synchronisation over Tor");
     assert_eq!(progress.blocks_left(), 0);
     assert!(progress.wallet_height >= height);
+    assert_eq!(core.balance().total, Amount::ZERO);
+    assert!(core.history().unwrap().is_empty());
+
+    core.close().unwrap();
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// Helpers through the real Tor: a new, empty wallet on the main network
+/// scans the newest thousand blocks with the first public node that
+/// answers, the next one kept for sending and the three after that
+/// serving blocks besides it (`veil_core::HELPERS_AT_ONCE`), every block
+/// held to the first node's. It says how long that took and how much came
+/// back through Tor; it fails only when no synchronisation ends. Nothing
+/// is sent.
+#[test]
+#[ignore = "needs the Tor network and public Monero nodes"]
+fn helpers_serve_a_thousand_blocks_through_tor() {
+    veil_test_guard::refuse_in_hosted_ci("connecting to the Tor network");
+    let Some(lib) = library() else { return };
+    let root: PathBuf =
+        std::env::temp_dir().join(format!("veil-core-helpers-{}", std::process::id()));
+    let mut core = core_on_the_main_network(&lib, &root, Bridges::none());
+    let nodes = candidates();
+
+    let asked = Instant::now();
+    let height = core.settle_on_nodes(&nodes).expect("a public node answers");
+    let first = core.nodes().sync().clone();
+    println!(
+        "node {first} is at height {height} ({:.0?})",
+        asked.elapsed()
+    );
+    let mut order = nodes.clone();
+    let position = order.iter().position(|node| node == &first).unwrap();
+    order.rotate_left(position);
+
+    core.set_restore_height(height.saturating_sub(BLOCKS_WITH_HELPERS));
+    let before = core.received_from_nodes();
+    let started = Instant::now();
+    let progress = core
+        .sync_with_any(&order, &mut |_| {})
+        .expect("no public node carried the synchronisation over Tor");
+    let took = started.elapsed();
+    let bytes = core.received_from_nodes() - before;
+    let helpers: Vec<String> = core
+        .nodes()
+        .helpers()
+        .iter()
+        .take(veil_core::HELPERS_AT_ONCE)
+        .map(|node| node.host().chars().take(8).collect())
+        .collect();
+    println!(
+        "{} blocks from {} with helpers {} and the next in their place, in {took:.0?}: \
+         {:.1} MB, {:.0} kB/s",
+        progress.wallet_height - height.saturating_sub(BLOCKS_WITH_HELPERS),
+        core.nodes().sync(),
+        helpers.join(", "),
+        bytes as f64 / 1e6,
+        bytes as f64 / 1e3 / took.as_secs_f64().max(0.001),
+    );
+    assert_eq!(progress.blocks_left(), 0);
     assert_eq!(core.balance().total, Amount::ZERO);
     assert!(core.history().unwrap().is_empty());
 

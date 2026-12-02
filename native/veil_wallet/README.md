@@ -106,6 +106,23 @@ through Tor, part of which the library hides by asking for the next answer
 while it reads the one before. That was reckoned, not measured. A node too
 old to know the field sends what it always did.
 
+### Helpers
+
+`Wallet::set_helpers` names other nodes that serve blocks, a hundred at a
+time, at the same time as the sync node while a refresh has a long way to
+go (Veil's patch `monero/0007`; `native/wallet_lib/README.md`). They are
+reached through the sync node's proxy and are onion services; the crate
+refuses anything else. The library holds every block a helper sends to
+the sync node's list of hashes and the numbers of its outputs to those
+before it, and leaves a helper that is slow, silent or wrong for the next
+one named. It cannot hold the bodies of the transactions to anything,
+from a helper or from the sync node. When two helpers find another chain
+than the sync node's, the refresh fails with a message of its own, which
+this crate reports as `Error::NodeDisagrees`, a fault of the node's like
+one that cannot be reached; the library then refuses every refresh
+through that node at once, until the wallet is pointed at another. Which
+nodes are helpers, and how many at a time, is `veil_core`'s to say.
+
 A consequence of keeping the stored start height: a new wallet's first sync
 scans everything from its start. The library starts a new wallet a month
 before the creation date to be safe against clock drift, and writes that

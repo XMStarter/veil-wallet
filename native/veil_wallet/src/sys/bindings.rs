@@ -116,6 +116,13 @@ pub struct MoneroC {
         unsafe extern "C" fn(wallet_ptr: *mut ::std::os::raw::c_void, enabled: bool),
     pub MONERO_Wallet_setMaxBlockCount:
         unsafe extern "C" fn(wallet_ptr: *mut ::std::os::raw::c_void, count: u64),
+    pub MONERO_Wallet_setHelperDaemons: unsafe extern "C" fn(
+        wallet_ptr: *mut ::std::os::raw::c_void,
+        addresses: *const ::std::os::raw::c_char,
+        separator: *const ::std::os::raw::c_char,
+        at_once: u64,
+        timeout_ms: u64,
+    ),
     pub MONERO_Wallet_balance:
         unsafe extern "C" fn(wallet_ptr: *mut ::std::os::raw::c_void, accountIndex: u32) -> u64,
     pub MONERO_Wallet_unlockedBalance:
@@ -333,6 +340,9 @@ impl MoneroC {
         let MONERO_Wallet_setMaxBlockCount = __library
             .get(b"MONERO_Wallet_setMaxBlockCount\0")
             .map(|sym| *sym)?;
+        let MONERO_Wallet_setHelperDaemons = __library
+            .get(b"MONERO_Wallet_setHelperDaemons\0")
+            .map(|sym| *sym)?;
         let MONERO_Wallet_balance = __library.get(b"MONERO_Wallet_balance\0").map(|sym| *sym)?;
         let MONERO_Wallet_unlockedBalance = __library
             .get(b"MONERO_Wallet_unlockedBalance\0")
@@ -443,6 +453,7 @@ impl MoneroC {
             MONERO_Wallet_setAllowMismatchedDaemonVersion,
             MONERO_Wallet_setBackgroundRefresh,
             MONERO_Wallet_setMaxBlockCount,
+            MONERO_Wallet_setHelperDaemons,
             MONERO_Wallet_balance,
             MONERO_Wallet_unlockedBalance,
             MONERO_Wallet_blockChainHeight,
@@ -728,6 +739,16 @@ impl MoneroC {
         count: u64,
     ) {
         (self.MONERO_Wallet_setMaxBlockCount)(wallet_ptr, count)
+    }
+    pub unsafe fn MONERO_Wallet_setHelperDaemons(
+        &self,
+        wallet_ptr: *mut ::std::os::raw::c_void,
+        addresses: *const ::std::os::raw::c_char,
+        separator: *const ::std::os::raw::c_char,
+        at_once: u64,
+        timeout_ms: u64,
+    ) {
+        (self.MONERO_Wallet_setHelperDaemons)(wallet_ptr, addresses, separator, at_once, timeout_ms)
     }
     pub unsafe fn MONERO_Wallet_balance(
         &self,

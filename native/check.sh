@@ -270,8 +270,9 @@ wallet_lib_state() {
   if [ "$android" = 1 ]; then
     patches+=(wallet_lib/patches/android/bc-ur/*.patch)
   fi
-  # And how the library is built at all, which is in the sum too.
-  wanted="$(cat "${patches[@]}" wallet_lib/built-how.txt | sha256sum | cut -d' ' -f1)"
+  # Then Veil's own source files the patches use, and how the library is
+  # built at all, which are in the sum too.
+  wanted="$(cat "${patches[@]}" wallet_lib/src/* wallet_lib/built-how.txt | sha256sum | cut -d' ' -f1)"
   if [ "$built" = "$wanted" ]; then echo current; else echo stale; fi
 }
 
@@ -344,10 +345,34 @@ level_offline() {
   step cargo fmt --check &&
     step cargo_for_target clippy --workspace --all-targets --all-features --locked -- -D warnings &&
     tests_of_the_workspace &&
+    parallel_fetch_side &&
     step "$here/signature-test.sh" &&
     notices_side &&
     dart_side &&
     app_side
+}
+
+# The part of Veil's changes to the wallet library that decides which node
+# fetches which blocks (wallet_lib/src/veil_parallel_fetch.h). It knows
+# nothing of Monero, so its tests need neither the library nor a node: they
+# make up sources that are slow, fail, lie or say nothing. Built twice, the
+# second time with ThreadSanitizer, which fails a run in which two threads
+# touch the same memory without a lock. That one runs with the program's
+# addresses laid out the same every time (setarch -R): with them laid out
+# at random, as some kernels do it, it may not start at all. As Linux
+# programs only: the C++ code is the same on every system.
+parallel_fetch_side() {
+  if [ "$windows" = 1 ] || on_windows; then
+    return 0
+  fi
+  local cxx="${CXX:-g++}" out="$here/target/parallel-fetch"
+  local source="$here/wallet_lib/tests/parallel_fetch_test.cpp"
+  local flags=(-std=c++17 -O1 -g -Wall -Wextra -Werror -pthread -I "$here/wallet_lib/src")
+  mkdir -p "$out" &&
+    step "$cxx" "${flags[@]}" "$source" -o "$out/test" &&
+    step "$out/test" &&
+    step "$cxx" "${flags[@]}" -fsanitize=thread "$source" -o "$out/test-with-tsan" &&
+    step setarch "$(uname -m)" -R "$out/test-with-tsan"
 }
 
 # What tells an app which commit it is built from, so that it can say

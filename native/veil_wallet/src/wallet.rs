@@ -734,6 +734,9 @@ impl Wallet {
         if lost_connection(&message) {
             return Err(Error::NodeUnreachable);
         }
+        if message.contains(HELPERS_DISAGREE) {
+            return Err(Error::NodeDisagrees);
+        }
         Err(Error::Wallet(non_empty(
             message,
             "the wallet library reported an error",
@@ -905,6 +908,68 @@ impl Wallet {
             node_addresses(node)?;
         }
         self.broadcast_node = node;
+        Ok(())
+    }
+
+    /// Other nodes that serve blocks at the same time as the sync node
+    /// while a synchronisation has a long way to go, each on a connection
+    /// of its own. The wallet library's part of it is Veil's patch
+    /// `monero/0007` with `wallet_lib/src/veil_parallel_fetch.h`.
+    ///
+    /// Every block a helper sends is held against the sync node's list of
+    /// block hashes, and the numbers of its outputs against those of the
+    /// blocks before it; the bodies of its transactions cannot be checked,
+    /// as they cannot be when the sync node sends them. A helper that
+    /// sends anything else is never asked again while the wallet is open.
+    /// When two helpers find another chain than the sync node's at one
+    /// height, the synchronisation fails with [`Error::NodeDisagrees`].
+    ///
+    /// `at_once` of them are asked at a time. One that is slow, says
+    /// nothing for `silent_for`, or is wrong is replaced by the next of
+    /// `helpers`; none beyond the list is ever asked. The last blocks
+    /// before the top of the chain come from the sync node alone. Helpers
+    /// are reached through the sync node's proxy: one behind another proxy
+    /// is refused, and so is one that is not an onion service. No helpers,
+    /// or `at_once` of zero, synchronises with the sync node alone.
+    ///
+    /// Contacts nothing. Needs [`Wallet::connect`] first.
+    pub fn set_helpers(
+        &mut self,
+        helpers: &[Node],
+        at_once: usize,
+        silent_for: Duration,
+    ) -> Result<(), Error> {
+        let mut addresses = Vec::with_capacity(helpers.len());
+        if !helpers.is_empty() {
+            let sync = self.sync_node.as_ref().ok_or(Error::InvalidArgument {
+                what: "helpers before a sync node",
+            })?;
+            let (_, proxy) = node_addresses(sync)?;
+            for helper in helpers {
+                let (address, behind) = node_addresses(helper)?;
+                if behind != proxy {
+                    return Err(Error::InvalidArgument {
+                        what: "helper behind another proxy than the sync node",
+                    });
+                }
+                addresses.push(address);
+            }
+        }
+        let list = c_string(&addresses.join(LIST_SEPARATOR), "helper addresses")?;
+        let separator = c_string(LIST_SEPARATOR, "separator")?;
+        let at_once = u64::try_from(at_once).unwrap_or(u64::MAX);
+        let timeout = u64::try_from(silent_for.as_millis()).unwrap_or(u64::MAX);
+        // SAFETY: live wallet object and valid strings, which the library
+        // copies before it returns.
+        unsafe {
+            self.lib.api.MONERO_Wallet_setHelperDaemons(
+                self.wallet,
+                list.as_ptr(),
+                separator.as_ptr(),
+                at_once,
+                timeout,
+            )
+        };
         Ok(())
     }
 
@@ -1725,6 +1790,10 @@ fn path_text(path: &Path) -> Result<&str, Error> {
 /// Whether the library's error text says that a request to the node got no
 /// usable answer: the connection could not be made, broke on the way, or
 /// carried something that is not a node's reply.
+/// What the wallet library says when helpers found another chain than the
+/// sync node's (`monero/0007`).
+const HELPERS_DISAGREE: &str = "the daemon's chain differs from that of other nodes";
+
 fn lost_connection(message: &str) -> bool {
     message.contains("no connection to daemon")
 }

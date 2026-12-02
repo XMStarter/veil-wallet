@@ -519,6 +519,58 @@ fn a_transaction_would_go_to_the_first_node_that_answers() {
 }
 
 #[test]
+fn the_candidates_after_the_two_nodes_are_helpers_and_send_last_but_one() {
+    let Some(lib) = wallet_library() else { return };
+    let dir = TempDir::new("helpers");
+    let stand_in = StandIn::start().unwrap();
+    let mut core = core_on(&lib, &dir, &stand_in);
+    let candidates: Vec<OnionNode> = (0..12)
+        .map(|i| OnionNode::new(&format!("candidate{i}.onion"), 18089).unwrap())
+        .collect();
+
+    // The candidate at 1 synchronises and the one after it broadcasts; the
+    // nine after those, wrapping around, may serve blocks besides. Three of
+    // them at a time, the others in their place one by one.
+    let nodes = Core::nodes_from(&candidates, 1).unwrap();
+    assert_eq!(nodes.sync(), &candidates[1]);
+    assert_eq!(nodes.broadcast(), &candidates[2]);
+    assert_eq!(nodes.helpers(), &candidates[3..12]);
+    assert_eq!(crate::HELPERS_AT_ONCE, 3);
+    assert_eq!(crate::HELPERS_AT_ONCE_WITH_BRIDGES, 1);
+    let nodes = Core::nodes_from(&candidates, 7).unwrap();
+    let wrapped: Vec<OnionNode> = candidates[9..12]
+        .iter()
+        .chain(&candidates[0..6])
+        .cloned()
+        .collect();
+    assert_eq!(nodes.helpers(), wrapped);
+    // Two candidates: no helper.
+    assert!(Core::nodes_from(&candidates[..2], 0)
+        .unwrap()
+        .helpers()
+        .is_empty());
+
+    // The wallet takes them, behind the sync listener.
+    core.set_nodes(Core::nodes_from(&candidates, 1).unwrap())
+        .unwrap();
+    core.ask_helpers_at_once(crate::HELPERS_AT_ONCE_WITH_BRIDGES);
+    core.leave_a_node_silent_for(Duration::from_secs(5));
+
+    // A transaction goes to a node that served no blocks if one answers:
+    // the broadcast node, the other candidates, then the helpers, and the
+    // node synchronised with last.
+    let route: Vec<OnionNode> = core
+        .broadcast_route(&candidates, None)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    let mut expected = vec![candidates[2].clone(), candidates[0].clone()];
+    expected.extend(candidates[3..12].iter().cloned());
+    expected.push(candidates[1].clone());
+    assert_eq!(route, expected);
+}
+
+#[test]
 fn a_network_lost_mid_sync_is_tors_fault_from_the_next_connection_on() {
     let Some(lib) = wallet_library() else { return };
     let dir = TempDir::new("tor-drops");

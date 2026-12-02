@@ -1,0 +1,36 @@
+--- a/monero_libwallet2_api_c/monero_libwallet2_api_c.exp
++++ b/monero_libwallet2_api_c/monero_libwallet2_api_c.exp
+@@ -163,6 +163,7 @@
+ _MONERO_Wallet_setAllowMismatchedDaemonVersion
+ _MONERO_Wallet_setBackgroundRefresh
+ _MONERO_Wallet_setMaxBlockCount
++_MONERO_Wallet_setHelperDaemons
+ _MONERO_Wallet_setProxy
+ _MONERO_Wallet_balance
+ _MONERO_Wallet_unlockedBalance
+--- a/monero_libwallet2_api_c/src/main/cpp/monero_wallet2_api_c.cpp
++++ b/monero_libwallet2_api_c/src/main/cpp/monero_wallet2_api_c.cpp
+@@ -1258,6 +1258,12 @@
+     return wallet->setMaxBlockCount(count);
+     DEBUG_END()
+ }
++void MONERO_Wallet_setHelperDaemons(void* wallet_ptr, const char* addresses, const char* separator, uint64_t at_once, uint64_t timeout_ms) {
++    DEBUG_START()
++    Monero::Wallet *wallet = reinterpret_cast<Monero::Wallet*>(wallet_ptr);
++    return wallet->setHelperDaemons(splitStringVector(std::string(addresses), std::string(separator)), at_once, timeout_ms);
++    DEBUG_END()
++}
+ void MONERO_Wallet_setBackgroundRefresh(void* wallet_ptr, bool enabled) {
+     DEBUG_START()
+     Monero::Wallet *wallet = reinterpret_cast<Monero::Wallet*>(wallet_ptr);
+--- a/monero_libwallet2_api_c/src/main/cpp/monero_wallet2_api_c.h
++++ b/monero_libwallet2_api_c/src/main/cpp/monero_wallet2_api_c.h
+@@ -584,6 +584,8 @@
+ extern ADDAPI void MONERO_Wallet_setBackgroundRefresh(void* wallet_ptr, bool enabled);
+ //     virtual void setMaxBlockCount(uint64_t count) = 0;
+ extern ADDAPI void MONERO_Wallet_setMaxBlockCount(void* wallet_ptr, uint64_t count);
++//     virtual void setHelperDaemons(const std::vector<std::string> &addresses, uint64_t atOnce, uint64_t timeoutMs) = 0;
++extern ADDAPI void MONERO_Wallet_setHelperDaemons(void* wallet_ptr, const char* addresses, const char* separator, uint64_t at_once, uint64_t timeout_ms);
+ //     virtual bool setProxy(const std::string &address) = 0;
+ extern ADDAPI bool MONERO_Wallet_setProxy(void* wallet_ptr, const char* address);
+ //     virtual uint64_t balance(uint32_t accountIndex = 0) const = 0;

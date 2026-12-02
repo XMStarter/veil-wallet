@@ -343,6 +343,57 @@ fn only_onion_nodes_are_accepted() {
     wallet.connect(&onion).unwrap();
 }
 
+#[test]
+fn helpers_are_onion_services_behind_the_sync_nodes_proxy() {
+    let Some(lib) = wallet_library() else { return };
+    let dir = TempDir::new("helpers");
+    let (mut wallet, _) = Wallet::create(&lib, &dir.file("w"), PASSWORD, Network::Mainnet).unwrap();
+    let onion = |host: &str, socks_port: u16| Node::Onion {
+        host: host.into(),
+        port: 18089,
+        socks_port,
+    };
+    let helper = onion(
+        "vww6ybal4bd7szmgncyruucpgfkqahzddi37ktceo3ah7ngmcopnpyyd.onion",
+        9050,
+    );
+    let silent = std::time::Duration::from_secs(40);
+
+    // Helpers serve the sync node's synchronisation: without one, none.
+    assert!(matches!(
+        wallet.set_helpers(std::slice::from_ref(&helper), 3, silent),
+        Err(Error::InvalidArgument { .. })
+    ));
+    wallet
+        .connect(&onion(
+            "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion",
+            9050,
+        ))
+        .unwrap();
+
+    // Through the sync node's listener, and onion services only.
+    assert!(matches!(
+        wallet.set_helpers(&[onion("node.example.com", 9050)], 3, silent),
+        Err(Error::NodeNotOnion)
+    ));
+    assert!(matches!(
+        wallet.set_helpers(
+            &[onion(
+                "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion",
+                9051
+            )],
+            3,
+            silent
+        ),
+        Err(Error::InvalidArgument { .. })
+    ));
+    wallet
+        .set_helpers(&[helper.clone(), helper], 3, silent)
+        .unwrap();
+    // None at all is the sync node alone again.
+    wallet.set_helpers(&[], 3, silent).unwrap();
+}
+
 /// Lists a wallet folder's file names, sorted.
 fn files_in(dir: &std::path::Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)

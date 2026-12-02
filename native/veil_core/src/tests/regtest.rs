@@ -385,3 +385,213 @@ fn lost_connections_lose_no_funds_and_hide_no_send() {
     sync_direct(&mut payee, &direct);
     assert_eq!(payee.balance().total, amount, "the payee was paid once");
 }
+
+/// Names for helpers: nodes that serve blocks besides the sync node.
+const HELPER_HOSTS: [&str; 4] = [
+    "helpera.onion",
+    "helperb.onion",
+    "helperc.onion",
+    "helperd.onion",
+];
+const HELPER_PORT: u16 = 18089;
+
+/// The sync node, the broadcast node and the four helpers, in the order a
+/// session would have them: the sync node first, the helpers after the
+/// broadcast node.
+fn candidates_with_helpers() -> Vec<OnionNode> {
+    let mut candidates = vec![
+        OnionNode::new(SYNC_HOST, SYNC_PORT).unwrap(),
+        OnionNode::new(BROADCAST_HOST, BROADCAST_PORT).unwrap(),
+    ];
+    candidates.extend(
+        HELPER_HOSTS
+            .iter()
+            .map(|host| OnionNode::new(host, HELPER_PORT).unwrap()),
+    );
+    candidates
+}
+
+/// A wallet that reaches `daemon` directly, made only to mine to: the
+/// blocks of a chain of its own are then not those of any other chain.
+fn miner(lib: &veil_wallet::WalletLibrary, dir: &TempDir, name: &str) -> String {
+    let (wallet, _) = Wallet::create(lib, &dir.file(name), PASSWORD, Network::Mainnet).unwrap();
+    wallet.primary_address().unwrap()
+}
+
+/// Helpers share a long download with the sync node, every block of it
+/// held against the sync node's list. The first helper is a daemon with a
+/// chain of its own: it is left, another takes its place, and the wallet
+/// ends up exactly as with the sync node alone. That the numbers of its
+/// outputs came through right shows in spending them: the wallet library
+/// asks the node for each output it spends by its number and refuses a
+/// transaction when the node's output there is another.
+#[test]
+fn helpers_share_a_long_download_and_one_on_another_chain_is_left() {
+    veil_test_guard::refuse_in_hosted_ci("starting a Monero daemon");
+    let Some(lib) = wallet_library() else { return };
+    let Some(daemon) = RegtestDaemon::start() else {
+        return;
+    };
+    let Some(elsewhere) = RegtestDaemon::start() else {
+        return;
+    };
+    let dir = TempDir::new("regtest-helpers");
+    let direct = Node::LocalRegtest {
+        port: daemon.rpc_port(),
+    };
+    let stand_in = StandIn::start().unwrap();
+    stand_in.route(SYNC_HOST, SYNC_PORT, daemon.rpc_port());
+    stand_in.route(BROADCAST_HOST, BROADCAST_PORT, daemon.rpc_port());
+    stand_in.route(HELPER_HOSTS[0], HELPER_PORT, elsewhere.rpc_port());
+    for host in &HELPER_HOSTS[1..] {
+        stand_in.route(host, HELPER_PORT, daemon.rpc_port());
+    }
+
+    let (mut funder, _) =
+        Wallet::create(&lib, &dir.file("funder"), PASSWORD, Network::Mainnet).unwrap();
+    funder.set_restore_height(0);
+    funder.connect(&direct).unwrap();
+    let funder_address = funder.primary_address().unwrap();
+    daemon.add_blocks(INITIAL_BLOCKS, &funder_address);
+
+    let (mut wallet, _) =
+        Wallet::create(&lib, &dir.file("user"), PASSWORD, Network::Mainnet).unwrap();
+    wallet.set_restore_height(0);
+    wallet.accept_regtest_chain();
+    let user_address = wallet.primary_address().unwrap();
+    let mut core = Core::with_transport(Box::new(stand_in.clone()), wallet, nodes()).unwrap();
+
+    // Three payments, each followed by a long stretch of blocks: whichever
+    // node serves a stretch, the wallet has to find what is in it.
+    let mut paid = Amount::ZERO;
+    for amount in ["1", "2", "3"] {
+        let amount: Amount = amount.parse().unwrap();
+        sync_direct(&mut funder, &direct);
+        pay(&mut funder, &user_address, amount);
+        daemon.add_blocks(400, &funder_address);
+        paid = paid.checked_add(amount).unwrap();
+    }
+    // The other chain is longer, so that the helper on it has every block
+    // it is asked for, and every one of them is another.
+    let stranger = miner(&lib, &dir, "stranger");
+    elsewhere.add_blocks(INITIAL_BLOCKS + 3 * 401 + 100, &stranger);
+
+    let candidates = candidates_with_helpers();
+    stand_in.clear_requests();
+    let progress = core
+        .sync_with_any(&candidates, &mut |_| {})
+        .expect("the sync node and its helpers carry the synchronisation");
+    assert_eq!(progress.blocks_left(), 0);
+    assert_eq!(core.nodes().sync(), &candidates[0]);
+    assert_eq!(core.balance().total, paid);
+    assert_eq!(core.balance().unlocked, paid);
+    let incoming = core
+        .history()
+        .unwrap()
+        .into_iter()
+        .filter(|t| t.direction == Direction::Incoming)
+        .count();
+    assert_eq!(incoming, 3);
+
+    // The three helpers were asked at once, through the sync listener;
+    // nothing went through the broadcast listener.
+    let requests = stand_in.requests();
+    for host in &HELPER_HOSTS[..3] {
+        assert!(
+            requests
+                .iter()
+                .any(|r| r.host == *host && r.purpose == Purpose::Sync),
+            "{host} was not asked: {requests:?}"
+        );
+    }
+    assert!(
+        through(&requests, Purpose::Broadcast).is_empty(),
+        "{requests:?}"
+    );
+
+    // Everything is spent in one payment, each output by its number.
+    let (mut payee, _) =
+        Wallet::create(&lib, &dir.file("payee"), PASSWORD, Network::Mainnet).unwrap();
+    payee.set_restore_height(0);
+    payee.connect(&direct).unwrap();
+    let payee_address = payee.receive_address().unwrap().address;
+    let pending = core
+        .prepare_send(&payee_address, SendAmount::Everything)
+        .expect("a transaction of the outputs the helpers' blocks brought builds");
+    let amount = pending.amount();
+    pending.commit().expect("the transaction is accepted");
+    daemon.add_blocks(UNLOCK_BLOCKS + 1, &funder_address);
+    sync_direct(&mut payee, &direct);
+    assert_eq!(payee.balance().total, amount, "the payee was paid");
+    assert!(!amount.is_zero());
+}
+
+/// The sync node is on a chain of its own, and the helpers are on the
+/// wallet's: two of them find other blocks than the sync node's, so the
+/// sync node is the one that is wrong. The synchronisation fails for that
+/// reason before the wallet has taken more than the sync node's first
+/// answer, and the next candidate carries it, from the wallet's chain.
+#[test]
+fn a_sync_node_on_another_chain_is_left_when_two_helpers_say_so() {
+    veil_test_guard::refuse_in_hosted_ci("starting a Monero daemon");
+    let Some(lib) = wallet_library() else { return };
+    let Some(daemon) = RegtestDaemon::start() else {
+        return;
+    };
+    let Some(elsewhere) = RegtestDaemon::start() else {
+        return;
+    };
+    let dir = TempDir::new("regtest-disagree");
+    let direct = Node::LocalRegtest {
+        port: daemon.rpc_port(),
+    };
+    let stand_in = StandIn::start().unwrap();
+    stand_in.route(SYNC_HOST, SYNC_PORT, elsewhere.rpc_port());
+    stand_in.route(BROADCAST_HOST, BROADCAST_PORT, daemon.rpc_port());
+    for host in &HELPER_HOSTS {
+        stand_in.route(host, HELPER_PORT, daemon.rpc_port());
+    }
+
+    let (mut funder, _) =
+        Wallet::create(&lib, &dir.file("funder"), PASSWORD, Network::Mainnet).unwrap();
+    funder.set_restore_height(0);
+    funder.connect(&direct).unwrap();
+    let funder_address = funder.primary_address().unwrap();
+    daemon.add_blocks(INITIAL_BLOCKS, &funder_address);
+    sync_direct(&mut funder, &direct);
+
+    let (mut wallet, _) =
+        Wallet::create(&lib, &dir.file("user"), PASSWORD, Network::Mainnet).unwrap();
+    wallet.set_restore_height(0);
+    wallet.accept_regtest_chain();
+    let user_address = wallet.primary_address().unwrap();
+    let mut core = Core::with_transport(Box::new(stand_in.clone()), wallet, nodes()).unwrap();
+    let paid: Amount = "2".parse().unwrap();
+    pay(&mut funder, &user_address, paid);
+    daemon.add_blocks(LONG_DOWNLOAD_BLOCKS + 150, &funder_address);
+    // The sync node's chain is shorter, so that the helpers have every
+    // block they are asked for, all of them others.
+    let stranger = miner(&lib, &dir, "stranger");
+    elsewhere.add_blocks(LONG_DOWNLOAD_BLOCKS, &stranger);
+
+    let candidates = candidates_with_helpers();
+    core.set_nodes(Core::nodes_from(&candidates, 0).unwrap())
+        .unwrap();
+    let outcome = core.sync();
+    assert!(
+        matches!(outcome, Err(CoreError::Wallet(Error::NodeDisagrees))),
+        "{outcome:?}"
+    );
+    // Nothing of the other chain counts.
+    assert!(core.balance().total.is_zero());
+
+    // The candidates in turn: the first again, which fails at once, then
+    // the next, whose chain the helpers share.
+    let progress = core
+        .sync_with_any(&candidates, &mut |_| {})
+        .expect("the next node carries the synchronisation");
+    assert_eq!(progress.blocks_left(), 0);
+    assert_eq!(core.nodes().sync(), &candidates[1]);
+    assert_eq!(core.balance().total, paid);
+    assert_eq!(core.balance().unlocked, paid);
+}

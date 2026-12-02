@@ -163,6 +163,7 @@ impl From<veil_wallet::Error> for Problem {
             Error::NodeUnreachable
             | Error::NodeIncompatible
             | Error::NodeSyncing { .. }
+            | Error::NodeDisagrees
             | Error::NoNodeToSendThrough { .. } => ProblemKind::NoNode,
             Error::InvalidAddress => ProblemKind::InvalidAddress,
             Error::ZeroAmount => ProblemKind::ZeroAmount,
@@ -1152,6 +1153,9 @@ fn open(
     (hooks.wallet)(&mut wallet);
     let mut core = Core::with_transport(transport, wallet, nodes)?;
     core.leave_a_node_silent_for(hooks.silent_for);
+    if !config.tor.bridges.is_empty() {
+        core.ask_helpers_at_once(crate::HELPERS_AT_ONCE_WITH_BRIDGES);
+    }
     Ok(core)
 }
 

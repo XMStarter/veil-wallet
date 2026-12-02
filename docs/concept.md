@@ -449,7 +449,10 @@ in them; step 7 is what holds since.
   wallet can take hours.
 - **A remote node cannot steal funds,** but it can delay transactions and try
   to feed the wallet distorted data. Choosing randomly among several nodes
-  reduces this. Running your own node removes it.
+  reduces this. Running your own node removes it. Helpers, the nodes that
+  serve blocks besides the one synchronised with, are held to its blocks
+  but not to the bodies of its transactions ("Blocks from several nodes
+  at once").
 - **A hot wallet is not protected against a compromised device.**
 - **A payment that is built twice can show a node which coin it spends.**
   A transaction hides the coin it spends among decoys, which the wallet
@@ -709,6 +712,50 @@ after 0.1.0 began.
   library built again. It costs a round trip through Tor for every
   hundred blocks, reckoned at a few per cent of a synchronisation and not
   measured; if the phone shows more, two hundred is the next to try.
+- **Blocks from several nodes at once.** Decided on 2 December 2026, where
+  on 1 December it had been put off, and without the measurement that was
+  offered first. While a synchronisation has a long way to go, three
+  other nodes of the list ("helpers") serve blocks at the same time as
+  the node synchronised with, each on a connection and a Tor circuit of
+  its own; with bridges one, since everything then goes through the one
+  bridge. Each takes the next hundred blocks nobody is fetching as soon
+  as it is done, so the faster fetch more, and none runs further ahead of
+  the wallet than two answers for each node at work. An answer the
+  wallet waits for that is twice as late as usual is fetched once more
+  by a node with nothing else to do. A helper that fetches at under a
+  third of the others' median speed after two answers, says nothing for
+  forty seconds, or sends anything wrong is left, and the next of the
+  list takes its place, six at most for one node synchronised with. The
+  list is the session's, in its random order; nothing of a node's speed
+  is kept. The node synchronised with is never left for being slow.
+  What is checked: every block a helper sends has to be the block of the
+  list of hashes the node synchronised with gives, and a block's hash
+  covers its header, its coinbase and the list of its transactions; the
+  numbers of the outputs, by which the wallet spends its own, have to go
+  on without a gap from those before them. What is not: the bodies of
+  the other transactions, which come pruned and without what would bind
+  them to their block, from every node, the one synchronised with
+  included. A helper could therefore hide a payment in the blocks it
+  serves, as that node can; it cannot take one or make one up, and a
+  restore or a synchronisation through other nodes finds what was
+  hidden. A check of samples of the helpers' answers against the node
+  synchronised with was offered and put off. Two helpers that find
+  another chain than the node synchronised with make that node the one
+  that is left, and the next candidate takes over; until a helper has
+  found that node's chain to be its own, the wallet takes nothing from
+  it beyond its first answer, for a minute at most, because the wallet
+  library undoes no more than a hundred blocks of another chain. The
+  last twenty blocks before the top of the chain come from the node
+  synchronised with alone. What it costs: up to four operators of the
+  list, not one, see that somebody synchronises and from about where. A
+  payment goes through a node that served none of the blocks wherever
+  one answers. How much faster it is was not measured before it was
+  written; by the speeds measured on 1 December, half the nodes at
+  323 kB/s or more, a week of blocks takes a few minutes with four nodes
+  where it took six to fifteen with one, if Tor's first relay, which all
+  the circuits share, carries that much. Up to six nodes at a time was
+  part of the plan; three helpers is a constant of `veil_core`
+  (`HELPERS_AT_ONCE`), and more wait for a measurement.
 - **What does not change with any of this.** Which network an app is for
   has to be said when it is built: nothing makes an app for the main
   network by default, and the app's tests are built as they always were,

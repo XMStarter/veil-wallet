@@ -112,7 +112,10 @@ that cannot lose the user's funds.
     and after one that failed (`Core::first_to_answer`), leaves a node
     that has said nothing for forty seconds (`SILENT_FOR`, `refresh_watched`), saves every ten minutes
     of a scan, and goes on after a stop without pointing the wallet at
-    its node anew.
+    its node anew. While it has a long way to go, three other nodes of
+    the list (one with bridges) serve blocks besides the sync node,
+    held to its blocks by the wallet library (`HELPERS_AT_ONCE`,
+    `Nodes::with_helpers`, `veil_wallet::Wallet::set_helpers`).
   - `veil_cli`: `veil`, the command-line wallet on stagenet. Stagenet
     only; do not add another network to it. Nothing is developed for
     stagenet any more, so nothing is tried with it: it is kept, compiled
@@ -129,7 +132,12 @@ that cannot lose the user's funds.
     built in; when the way it builds changes, say so in `built-how.txt`,
     and every work folder is built again from nothing. `--android` builds it
     for Android on 64-bit ARM from a source tree of its own, with a patch
-    only that build has (`patches/android`); the README says why.
+    only that build has (`patches/android`); the README says why. `src/`
+    holds a file of Veil's own that a patch uses, which `build.sh` copies
+    in and counts with the patches: `veil_parallel_fetch.h`, which decides
+    which node fetches which blocks and knows nothing of Monero. Its
+    tests, `tests/parallel_fetch_test.cpp`, are plain C++ and run in the
+    `offline` level, once with ThreadSanitizer.
   - `transports`: pinned build script for the transport program the app
     for Android brings along for bridges (the Tor Project's lyrebird,
     for obfs4, Snowflake and WebTunnel), and why it is built the way it
@@ -2252,6 +2260,78 @@ exported), `./check.sh --android offline` passed, and "Veil preview"
 was built from `8025e74` by the owner's word (`b3ee280672fb10c9`). It
 has not been on a phone, and nothing of the change has run with a real
 node.
+The owner then ran `./check.sh setup` and `./accept.sh offline regtest
+tor` on that commit, `d912c2a`. The `offline` level passed, 82 tests of
+`veil_core` and 217 of the app among them, with the library with the
+hundred blocks built on the owner's machine. The `tor` level passed:
+all twenty public nodes said where their chain ends, all at one height;
+a wallet made that day begins 4,923 blocks before it; its first node,
+HashVault, could not be reached within twenty seconds, and plowsof's
+(`plowsofe6`) carried its last ten blocks in 43 seconds; all three
+sources named a price, about 384 dollars. The `regtest` level failed in
+two tests of `veil_core`, both for what the tests took for granted
+about answers of a thousand blocks. In
+`lost_connections_lose_no_funds_and_hide_no_send` the balance after a
+cut in the middle of a download was 8 where 5 was expected: the second
+payment stood at the start of the download, and its hundred blocks had
+come and been scanned before the cut, where a thousand had not. What was
+found was real, and the test held that nothing would be. The payment now
+stands at the end of a long run of blocks. In
+`a_long_scan_is_saved_on_the_way_gives_way_and_misses_nothing` the copy
+of the data file taken on the way had 397 blocks where at least 500
+were asked for, a number made for answers of a thousand; it now asks
+for one answer's worth, a hundred. Both compile and have not run.
+After that, by the owner's word of the same day, blocks from several
+nodes at once, without the measurement of how much several connections
+through one Tor carry, which the owner said was not needed, and without
+checking samples of the helpers' answers against the sync node, which
+was offered and put off (`docs/concept.md`, "Blocks from several nodes
+at once", for what was decided). Three other nodes of the list, one with
+bridges, serve blocks besides the sync node while a synchronisation has
+a long way to go, each on its own connection through the sync listener.
+The wallet library does it, in a new pair of patches, `monero/0007` and
+`monero_c/0004` (`MONERO_Wallet_setHelperDaemons`; the bindings
+generated again, one function more), with a file of Veil's own,
+`native/wallet_lib/src/veil_parallel_fetch.h`. That file decides who
+fetches which hundred blocks: each source takes the next nobody has as
+soon as it is done, two per source at most ahead of the wallet, an
+answer twice as late as usual is fetched once more by a source with
+nothing else to do, and a helper that is under a third of the others'
+median speed after two answers, silent for forty seconds, or wrong is
+left for the next of the list, at most six more for one sync node.
+`wallet2` says what is checked: every block a helper sends has to be the
+one of the sync node's list of hashes (asked once with `gethashes.bin`),
+the numbers of its outputs have to go on from those before it, the sync
+node's first answer is the start and its last twenty blocks are its
+own; the bodies of transactions are not checked from anybody. Two
+helpers on another chain than the sync node's, at whatever heights,
+make the refresh fail with a message the crate reads as
+`Error::NodeDisagrees`, a fault of the node's, so `veil_core` goes on to
+the next candidate. Writing the tests showed two things in the plan as
+first written: two helpers on another chain had to agree on a height,
+which two that fetch different blocks never do; and the wallet could
+take two hundred blocks of a sync node on another chain before a helper
+had spoken, where the library undoes a hundred. Now the sync node's own
+blocks are held back until a helper has found its chain to be theirs,
+for a minute at most. In `veil_core` the helpers are the candidates
+after the sync and broadcast nodes (`Nodes::with_helpers`, nine at
+most), and a payment goes through them only after every other
+candidate. Tested in a cloud session: the C++ file on its own against
+made-up sources, 218 checks, under ThreadSanitizer and on one processor
+five times each; the patches applied from nothing and built, the
+library `7901a1cc9384c84c`; the offline tests of which nodes are
+helpers and of what the wallet accepts as one. Written and not run: two
+tests on a private chain, `helpers_share_a_long_download_and_one_on_
+another_chain_is_left`, which also spends what the helpers' blocks
+brought, and `a_sync_node_on_another_chain_is_left_when_two_helpers_say_
+so`, each with a second daemon whose chain is another; and one at the
+`tor` level, `helpers_serve_a_thousand_blocks_through_tor`, which says
+how fast that was and fails only when no synchronisation ends. Nothing
+of it has run with a real block, through Tor, or on a phone, and how
+much faster it is has not been measured. In a cloud session the
+`offline` level passed with the library built from the new patches,
+without Flutter. The owner has to run `./check.sh
+setup` again. The phone's answers about `8025e74` are still to come.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
