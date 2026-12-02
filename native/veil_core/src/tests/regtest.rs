@@ -25,8 +25,9 @@ const UNLOCK_BLOCKS: u64 = 10;
 /// The wallet library's own refresh thread wakes every ten seconds.
 const LONGER_THAN_THE_REFRESH_TIMER: Duration = Duration::from_secs(13);
 
-/// Enough blocks that downloading them is one long answer from the node:
-/// a block of this chain takes well over a hundred bytes.
+/// Enough blocks that downloading them takes several answers from the
+/// node, a hundred blocks each (`veil_wallet::BLOCKS_IN_ONE_ANSWER`): a
+/// block of this chain takes well over a hundred bytes.
 const LONG_DOWNLOAD_BLOCKS: u64 = 600;
 /// Where a download is cut. The answers that open an exchange with a node
 /// (its side of the encryption handshake, its version, its height) come to
@@ -264,14 +265,18 @@ fn lost_connections_lose_no_funds_and_hide_no_send() {
     assert_eq!(core.balance().unlocked, first);
 
     // --- The node disappears in the middle of the download ----------------
-    // A second payment arrives, far enough back that finding it is again a
-    // long download.
+    // A second payment arrives at the end of a long run of blocks, so that
+    // finding it is again a long download. It has to be at the end: the
+    // node hands out a hundred blocks at a time, the wallet keeps every
+    // answer it has scanned, and a payment early in the run would have
+    // been found before the cut.
     let second: Amount = "3".parse().unwrap();
     let second_address = core.receive_address().unwrap().address;
     assert_ne!(second_address, first_address);
+    daemon.add_blocks(LONG_DOWNLOAD_BLOCKS, &funder_address);
     sync_direct(&mut funder, &direct);
     pay(&mut funder, &second_address, second);
-    daemon.add_blocks(LONG_DOWNLOAD_BLOCKS, &funder_address);
+    daemon.add_blocks(UNLOCK_BLOCKS + 1, &funder_address);
 
     stand_in.cut_once(SYNC_HOST, SYNC_PORT, MID_DOWNLOAD, AfterCut::NodeGone);
     core.forget_node_state().unwrap();

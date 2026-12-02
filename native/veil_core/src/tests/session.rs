@@ -1185,12 +1185,12 @@ mod on_a_private_chain {
             .count()
     }
 
-    /// A chain long enough to arrive in several batches: a node hands out
-    /// a thousand blocks at a time.
+    /// A chain long enough to arrive in many batches: a node hands out a
+    /// hundred blocks at a time (`veil_wallet::BLOCKS_IN_ONE_ANSWER`).
     const LONG_CHAIN_BLOCKS: u64 = 3300;
     /// What the stand-in lets through in a second while a long scan is
     /// tested. A thousand blocks of this chain are a few hundred kilobytes,
-    /// so a batch takes seconds, as it does over Tor.
+    /// so the scan takes many seconds, as it does over Tor.
     const SLOW_LINE: usize = 64 * 1024;
     /// Longer than a scan of the long chain takes over the slow line.
     const A_WHILE: Duration = Duration::from_secs(300);
@@ -1339,12 +1339,13 @@ mod on_a_private_chain {
         assert_eq!(session.close().phase, Phase::Closed);
 
         // The copy taken on the way opens as a wallet that has part of the
-        // chain behind it: that much a kill would not have cost.
+        // chain behind it, at least a node's answer of it: that much a kill
+        // would not have cost.
         let killed = Wallet::open(&lib, &dir.file("killed"), PASSWORD, Network::Mainnet).unwrap();
         assert!(!killed.was_rebuilt_from_keys());
         let kept = killed.sync_progress().wallet_height;
         assert!(
-            kept >= 500 && kept < chain,
+            kept >= veil_wallet::BLOCKS_IN_ONE_ANSWER && kept < chain,
             "the copy has {kept} of {chain} blocks"
         );
         drop(killed);
