@@ -112,7 +112,13 @@ old to know the field sends what it always did.
 time, at the same time as the sync node while a refresh has a long way to
 go (Veil's patch `monero/0007`; `native/wallet_lib/README.md`). They are
 reached through the sync node's proxy and are onion services; the crate
-refuses anything else. The library holds every block a helper sends to
+refuses anything else. Their connections carry no TLS: inside a
+connection to an onion service it adds nothing, and a client of the
+library set up for it first makes a key of its own, RSA of 4096 bits,
+which took long enough that the helpers began one by one. The library
+does the same for the sync node's own connection whenever the wallet is
+pointed at a node, although Veil asks for no TLS there: the library
+leaves that wish unread (`WalletImpl::doInit`). That is not changed. The library holds every block a helper sends to
 the sync node's list of hashes and the numbers of its outputs to those
 before it, and leaves a helper that is slow, silent or wrong for the next
 one named. It cannot hold the bodies of the transactions to anything,
