@@ -107,8 +107,10 @@ What the session holds to, whatever the interface does:
   see the wallet session after session.
 - **Nodes are asked at once whether they are there.** Before the first
   synchronisation of a session, and after one that failed, the session
-  has Tor open a connection to every node of its list at the same time
-  and close it again with nothing sent (`Core::first_to_answer`). The
+  has Tor open a connection to the first six nodes of its list at the
+  same time and close it again with nothing sent
+  (`Core::first_to_answer`, `ASK_AT_ONCE`); the next six are asked only
+  when none of those took it. The
   list then begins with the first node in it that took the connection;
   when a later node answers before an earlier one, the earlier is given
   two seconds more. The wallet library gives a node twenty seconds to
@@ -309,7 +311,7 @@ node block until the node has answered.
 | The session on a long private chain over a slowed line: the scan is saved on the way, and the copy taken then opens with part of the chain behind it; the recovery phrase is handed out in the middle; the wallet is closed in the middle and a later session scans the rest; the payment is there each time | The wallet library and a Monero daemon | `../check.sh regtest` |
 | On a private chain: a download cut once is retried; a node that disappears is reported and another node finishes; a send whose answer is lost is reported as unknown and turns up in the history, paid once | The wallet library and a Monero daemon | `../check.sh regtest` |
 | A new wallet synchronises with a public onion node over the real Tor network | The wallet library and the Tor network | `../check.sh tor` |
-| Each public node timed over the same six hundred blocks, and all of them asked at once whether they are there: numbers, and a failure only when no node serves | The wallet library and the Tor network | `../check.sh tor` |
+| Each public node timed over the same six hundred blocks, and the first of them asked at once whether they are there: numbers, and a failure only when no node serves | The wallet library and the Tor network | `../check.sh nodes` |
 
 The ones that need a daemon or the Tor network run on a machine you control and never in hosted CI; on a CI
 runner they fail before starting anything.

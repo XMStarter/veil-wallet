@@ -21,26 +21,46 @@ const PUBLIC_STAGENET_NODES: &[&str] = &[
     "ykqlrp7lumcik3ubzz3nfsahkbplfgqshavmgbxb4fauexqzat6idjad.onion:38089",
 ];
 
-/// Public nodes of the main network that are onion services, each run by
-/// somebody else, by the names they give themselves: plowsof, Rucknium,
-/// HashVault, SupportXMR, and one whose operator is not known to us.
-/// They come from the public list at monero.fail. A wallet for real money
-/// synchronises with one of them and hands its transactions to another.
+/// Public nodes of the main network that are onion services, twenty, by
+/// the owner's choice of 2 December 2026 from `../check.sh nodes`
+/// (`tests/node-candidates.txt`, monero.fail's list): the twenty fastest
+/// in that one measurement of those that took a connection, agreed on
+/// where the chain ends and served the newest hundred blocks, one of each
+/// group of names that plainly belong to one operator (of a host on
+/// several ports, the port of the main network's own). HashVault was on
+/// the list before; plowsof is here under another of its names. Who runs
+/// the others is not known: a name that is no word tells nothing, and one
+/// operator may have several. A wallet asks a few of them at a time
+/// whether they are there ([`crate::ASK_AT_ONCE`]), in an order new each
+/// session, synchronises with one and hands its transactions to another.
 ///
 /// What a node can and cannot do is in `docs/concept.md`: it cannot take
 /// funds, it can hold back a transaction, give a wallet a wrong picture
 /// of the chain, and learn when a wallet behind Tor is in use. Nobody of
-/// this project has looked at how these are run. The owner chose these
-/// five after a run in which each of them had answered and agreed with
-/// the others; a sixth, which was not there in that run, was taken off.
-/// `../check.sh tor` asks every one of them whether it is there. A user's
-/// own node replaces them all.
+/// this project has looked at how these are run. `../check.sh tor` asks
+/// every one of them whether it is there. A user's own node replaces them
+/// all.
 const PUBLIC_MAINNET_NODES: &[&str] = &[
-    "plowsof3t5hogddwabaeiyrno25efmzfxyro2vligremt7sxpsclfaid.onion:18089",
-    "rucknium757bokwv3ss35ftgc3gzb7hgbvvglbg3hisp7tsj2fkd2nyd.onion:18081",
     "hashvaultsvg2rinvxz7kos77hdfm6zrd5yco3tx2yh2linsmusfwyad.onion:18081",
-    "supportxmrcnzyyl4gtmtvql446f4pdqfcrykwaltwsg3trj3ekn3fad.onion:18089",
-    "xmrnodei64luhuwm4qfi7jga2k3tdpy7l2ovbledihfjgt2xvvw3paad.onion:18089",
+    "plowsofe6cleftfmk2raiw5h2x66atrik3nja4bfd3zrfa2hdlgworad.onion:18089",
+    "thxbqz675dwyjmmb6avq4xczzp43iuo6quisg5jxhzopleq6llgblpyd.onion:18089",
+    "hrgzz4caeru4ylcxvfci6pcpbkdzpyowygutuwftjdm52pty2zn3isid.onion:18089",
+    "da3tvtujqb4bvhel52fy7tbyyr7zas2ahnifsfm4jziuzm3uakjzhsid.onion:18089",
+    "ydljxqi53xmnhrnwltqyakundfy6bhegut6m275zevaqqpvjvmq7h7yd.onion:18089",
+    "2ba4qlki7hfjieg67yhsqqhjillyqz3e67ue7ajm46xir5rqbceqayad.onion:18081",
+    "udvq7fj3geowm3xdajlliyi3aohkg3wf2wndjppuyv2sxsjbm4lkwpad.onion:18089",
+    "woknahuhkdag5yotwkw4shz2wrqwdwukvgpqxmsaixmc6fg3yssotjqd.onion:18089",
+    "yzsivjqx4kue6znxmmgunwkdty3kslwn5texj626n3gxuq7nrcpbirid.onion:18089",
+    "kukfanqnxdq2aopgvpdf73t37a2ehxevkgtjnixjbco6z4olbeewy3qd.onion:18089",
+    "6ojekl3uqinseoiigf3zgfj7hvxvjld76fguygpn7u74cxbkvegtidid.onion:18089",
+    "r6zthpkidwohm5bjzes4bya5vq4uogisjtvzp5dggpfidsgvyamu5zid.onion:18089",
+    "ymghg4dnbpxmws7kxk5y6mxpibbarrlxhd2yupleylzcujho2crzneid.onion:18089",
+    "xmrmu54zu4iyumqzlc5lrgfoej6krvrek577c5x2w7clvdobdam6hwyd.onion:18081",
+    "2cnrtuprdw5ylmnusssmob5ia2tydg6bdtzjce7iyrtl3x4zgi52lrid.onion:18089",
+    "waovyhgbeorma64p6cbomev4zfydua4s35gd3xdc5igtjqetzvwbtkyd.onion:18089",
+    "t2ylv6zgm6xauxz2sgazvpkazxgx4mdryrvuhxjcbgrhl2u4dy4hwlad.onion:18089",
+    "monerof5eqykw3hfrjmb66v7r4ft4hlilfzjw5q4huwolttutjuc5dyd.onion:18089",
+    "doggettmvrazr2i5yrkcszhkdrjyooi6efuaf37zcmg7uqqprrg7ymqd.onion:18089",
 ];
 
 /// The public nodes of a network, as they are written here, or none: the
@@ -135,6 +155,14 @@ mod tests {
             got.dedup();
             assert_eq!(got.len(), list.len(), "a node is listed twice");
         }
+        // The main network's list is twenty services, each on a host of
+        // its own: a group of names of one operator gave one of them.
+        let mainnet = public_nodes(Network::Mainnet);
+        assert_eq!(mainnet.len(), 20);
+        let mut hosts: Vec<&str> = mainnet.iter().map(OnionNode::host).collect();
+        hosts.sort_unstable();
+        hosts.dedup();
+        assert_eq!(hosts.len(), mainnet.len(), "two nodes on one host");
         // A node named by the user is used on any network, and alone.
         let named: Vec<OnionNode> = vec![PUBLIC_STAGENET_NODES[0].parse().unwrap()];
         assert_eq!(candidates(Network::Mainnet, named.clone()), named);

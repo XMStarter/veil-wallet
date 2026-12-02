@@ -930,6 +930,65 @@ fn nodes_are_asked_at_once_whether_they_are_there_and_nothing_else() {
     assert_eq!(core.tor_status().state, State::Lost);
 }
 
+/// A long list is not asked whole: six at a time in its order, and the
+/// next six only when nobody of those before said yes. Every node asked
+/// learns that a wallet is being opened.
+#[test]
+fn nodes_are_asked_six_at_a_time_and_no_more_than_needed() {
+    let Some(lib) = wallet_library() else { return };
+    let dir = TempDir::new("six-at-a-time");
+    let stand_in = StandIn::start().unwrap();
+    let core = core_on(&lib, &dir, &stand_in);
+    let there = FakeNode::start(10);
+    // Fourteen services: one host on fourteen ports, which the stand-in
+    // tells apart as Tor would tell fourteen hosts apart.
+    let candidates: Vec<OnionNode> = (1..=14)
+        .map(|port| OnionNode::new(THIRD_HOST, 1000 + port).unwrap())
+        .collect();
+    let ports_asked = |since: usize| -> Vec<u16> {
+        stand_in.asked_whether_there()[since..]
+            .iter()
+            .map(|request| request.port)
+            .collect()
+    };
+    let never = || false;
+    assert_eq!(crate::ASK_AT_ONCE, 6);
+
+    // Only the eighth is there: the first six say no, and the next six
+    // are asked after them; the last two never are.
+    stand_in.route(THIRD_HOST, 1008, there.port());
+    let before = stand_in.asked_whether_there().len();
+    assert_eq!(core.first_to_answer(&candidates, &never), Some(7));
+    let asked = ports_asked(before);
+    assert_eq!(asked.len(), 12, "{asked:?}");
+    let mut first: Vec<u16> = asked[..6].to_vec();
+    first.sort_unstable();
+    assert_eq!(first, (1001..=1006).collect::<Vec<u16>>(), "{asked:?}");
+    let mut second: Vec<u16> = asked[6..].to_vec();
+    second.sort_unstable();
+    assert_eq!(second, (1007..=1012).collect::<Vec<u16>>(), "{asked:?}");
+
+    // The third is there too: it is found among the first six, and
+    // nobody after them is asked at all.
+    stand_in.route(THIRD_HOST, 1003, there.port());
+    let before = stand_in.asked_whether_there().len();
+    assert_eq!(core.first_to_answer(&candidates, &never), Some(2));
+    let mut asked = ports_asked(before);
+    asked.sort_unstable();
+    assert_eq!(asked, (1001..=1006).collect::<Vec<u16>>());
+
+    // Nobody is there: every group is asked, each once, and the answer
+    // is none.
+    stand_in.unroute(THIRD_HOST, 1008);
+    stand_in.unroute(THIRD_HOST, 1003);
+    let before = stand_in.asked_whether_there().len();
+    assert_eq!(core.first_to_answer(&candidates, &never), None);
+    let mut asked = ports_asked(before);
+    asked.sort_unstable();
+    assert_eq!(asked, (1001..=1014).collect::<Vec<u16>>());
+    assert!(there.asked().is_empty(), "{:?}", there.asked());
+}
+
 mod fake_node;
 mod ffi;
 mod prices;

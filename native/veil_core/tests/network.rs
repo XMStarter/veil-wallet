@@ -465,12 +465,14 @@ fn the_price_of_xmr_is_asked_through_tor() {
 /// none is on a chain of its own: a node that is far behind the others
 /// shows a wallet a balance that is no longer true.
 ///
-/// It says what each node answered. It fails when fewer than two answer,
-/// since a transaction goes to another node than the one a wallet
-/// synchronises with, and when a node that answers is more than a few
-/// blocks behind the one that is furthest. A node that does not answer is
-/// said and is no failure: public nodes come and go, and the wallet passes
-/// over one that is not there.
+/// It says what each node answered. It fails when fewer than half of
+/// them answer: a wallet asks six at a time and goes on to the next six
+/// only when none of the first answers, and a list of which half is gone
+/// is one to choose again (`../check.sh nodes`). It fails as well when a
+/// node that answers is more than a few blocks behind the one that is
+/// furthest. A node that does not answer is said and is no failure by
+/// itself: public nodes come and go, and the wallet passes over one that
+/// is not there.
 #[test]
 #[ignore = "needs the Tor network and the public Monero nodes"]
 fn the_public_nodes_of_the_main_network_answer_and_agree() {
@@ -503,8 +505,10 @@ fn the_public_nodes_of_the_main_network_answer_and_agree() {
     let _ = std::fs::remove_dir_all(root);
 
     assert!(
-        heights.len() >= 2,
-        "fewer than two public nodes answered: a wallet could not send"
+        heights.len() >= 2 && heights.len() * 2 >= nodes.len(),
+        "{} of {} public nodes answered: fewer than half",
+        heights.len(),
+        nodes.len()
     );
     let furthest = heights.iter().map(|(_, height)| *height).max().unwrap();
     assert!(

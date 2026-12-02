@@ -126,8 +126,17 @@ const STAYS_POINTED: Duration = Duration::from_secs(30);
 /// synchronised with last: it is worth two seconds, not twenty.
 const WAIT_FOR_AN_EARLIER_NODE: Duration = Duration::from_secs(2);
 
-/// How long the nodes are given to say that they are there, all told.
+/// How long the nodes of one group are given to say that they are there,
+/// all told.
 const ANSWERS_WITHIN: Duration = Duration::from_secs(25);
+
+/// How many nodes are asked at once whether they are there
+/// ([`Core::first_to_answer`]). Every node asked learns that a wallet is
+/// being opened, so the public list is not asked whole: the first group
+/// of its order, which is new and random each session, and the next group
+/// only if nobody in that one answered. Six, so that a group in which no
+/// node answers is rare where most public nodes do.
+pub const ASK_AT_ONCE: usize = 6;
 
 /// One synchronisation through a list of nodes, which can be stopped on the
 /// way and continued: see [`Core::continue_sync`].
@@ -484,11 +493,13 @@ impl Core {
         self.transport.sync_flow().received()
     }
 
-    /// Asks every one of `candidates` at once whether it is there, and
-    /// returns the position of the one to synchronise with first: the
-    /// earliest in the list among those that said yes. `None` if none
-    /// did, if there are fewer than two to choose between, if Tor may not
-    /// be asked now, or if `stop` said to stop.
+    /// Asks `candidates` whether they are there, [`ASK_AT_ONCE`] at a
+    /// time in the order of the list, and returns the position of the one
+    /// to synchronise with first: the earliest in the list among those of
+    /// the first group in which any said yes. The next group is asked only
+    /// when nobody of the one before said yes. `None` if none did, if there
+    /// are fewer than two to choose between, if Tor may not be asked now,
+    /// or if `stop` said to stop.
     ///
     /// A connection is opened to each through Tor and closed again;
     /// nothing is sent, so a node learns no more than that somebody
@@ -498,9 +509,9 @@ impl Core {
     /// tried.
     ///
     /// The first in the list is the node the wallet prefers, so when it
-    /// says yes nothing else is waited for. When a later node says yes
-    /// first, those before it get [`WAIT_FOR_AN_EARLIER_NODE`] more to
-    /// say so too.
+    /// says yes nothing else is waited for. When a later node of the same
+    /// group says yes first, those before it get
+    /// [`WAIT_FOR_AN_EARLIER_NODE`] more to say so too.
     pub fn first_to_answer(
         &self,
         candidates: &[OnionNode],
@@ -509,14 +520,31 @@ impl Core {
         if candidates.len() < 2 || self.require_tor().is_err() {
             return None;
         }
+        for (number, group) in candidates.chunks(ASK_AT_ONCE).enumerate() {
+            if let Some(position) = self.first_of_group_to_answer(group, stop) {
+                return Some(number * ASK_AT_ONCE + position);
+            }
+            if stop() {
+                return None;
+            }
+        }
+        None
+    }
+
+    /// [`Core::first_to_answer`] for one group, all of it asked at once.
+    fn first_of_group_to_answer(
+        &self,
+        group: &[OnionNode],
+        stop: &dyn Fn() -> bool,
+    ) -> Option<usize> {
         let answers = self.transport.ask_whether_there(
-            candidates
+            group
                 .iter()
                 .map(|node| (node.host().to_owned(), node.port()))
                 .collect(),
         );
         let asked = Instant::now();
-        let mut there: Vec<Option<bool>> = vec![None; candidates.len()];
+        let mut there: Vec<Option<bool>> = vec![None; group.len()];
         let mut first_yes: Option<Instant> = None;
         loop {
             let waited = first_yes.is_some_and(|at| at.elapsed() >= WAIT_FOR_AN_EARLIER_NODE);

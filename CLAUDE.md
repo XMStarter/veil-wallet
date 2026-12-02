@@ -108,7 +108,7 @@ that cannot lose the user's funds.
     its one field, and puts the price into the state (`usd_price`); its
     tests need no wallet library and stand a few lines of test code on
     loopback in each source's place. A synchronisation: the session
-    asks all nodes at once whether they are there before the first one
+    asks six nodes at a time whether they are there before the first one
     and after one that failed (`Core::first_to_answer`), leaves a node
     that has said nothing for forty seconds (`SILENT_FOR`, `refresh_watched`), saves every ten minutes
     of a scan, and goes on after a stop without pointing the wallet at
@@ -2195,6 +2195,23 @@ Rucknium and SupportXMR took no connection in any round. Nothing tells
 who runs a node whose name is no word, and several names are plainly
 of one operator (four `doggett`, three of plowsof, two `ravfxmr`, one
 host on three ports).
+The owner then chose from that table: the twenty fastest of one group
+each, HashVault and plowsof (`plowsofe6`) among them, and Rucknium,
+SupportXMR and the node beginning `xmrnodei` taken off
+(`docs/concept.md`, "Decided after the first release"). One host was
+measured on three ports and the fastest was port 80; the list has it on
+18089, which also answered and served, because `no_node_is_on_both_networks`
+holds every node of the main network to its ports. `Core::first_to_answer`
+now asks six at a time (`ASK_AT_ONCE`) in the order of the list, which
+is new each session, and the next six only when none of those said yes;
+an offline test shows which are asked and which never are. The `tor`
+level asks all twenty where their chain ends and fails when fewer than
+half answer; the timing of each public node over six hundred blocks,
+which would take an hour with twenty, moved from the `tor` level to the
+end of the `nodes` level. In a cloud session the `offline` level and
+`./check.sh --android offline` passed. Not run: anything with Tor, so
+neither the new list in a wallet nor the asking six at a time with real
+nodes, and no package was built.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

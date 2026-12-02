@@ -637,7 +637,7 @@ level_tor() {
   step cargo_for_target test -p veil_tor --locked --lib -- --include-ignored &&
     step cargo_for_target test -p veil_tor --locked --test network -- --include-ignored --nocapture &&
     step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --test-threads=1 \
-      --skip through_bridges --skip candidate_nodes
+      --skip through_bridges --skip candidate_nodes --skip how_fast_each_public_node
 }
 
 level_nodes() {
@@ -647,10 +647,14 @@ level_nodes() {
   # app has now, asked through Tor whether it is there, where its chain
   # ends and how fast it serves the newest hundred blocks. It prints a
   # table, fastest first, and fails only when no candidate takes a
-  # connection at all. An empty wallet on the main network, no funds.
-  # With a hundred candidates it takes an hour or more.
+  # connection at all. Then each of the app's public nodes over six
+  # hundred blocks, on a Tor of its own, which the `tor` level did while
+  # the list was five long. An empty wallet on the main network, no
+  # funds. With a hundred candidates it takes two hours or more.
   step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --test-threads=1 \
-    candidate_nodes_are_measured
+    candidate_nodes_are_measured &&
+    step cargo_for_target test -p veil_core --locked --test network -- --include-ignored --nocapture --test-threads=1 \
+      how_fast_each_public_node_serves_blocks
 }
 
 level_stagenet() {

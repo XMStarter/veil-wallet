@@ -46,8 +46,8 @@ if, at build time, Arti cannot run bridges on Android.
   connection.
 - **Onion nodes only.** The app ships with a list of public `.onion`
   Monero nodes, each run by somebody else. Nobody of this project has
-  looked at how they are run; the owner chose the five for the main
-  network (see "Decided for the release"), and the owner's run asks every
+  looked at how they are run; the owner chose twenty for the main
+  network (see "Decided after the first release"), and the owner's run asks every
   node on the list whether it is there and whether it agrees with the
   others about where the chain ends. The app puts the list in an order
   made anew, at random, each time a wallet is opened, so that no node is
@@ -57,12 +57,13 @@ if, at build time, Arti cannot run bridges on Android.
   it, and the owner took that out again, because one operator would
   then have seen a wallet session after session. Before its first
   synchronisation after
-  being opened, and after one that failed, it asks all nodes of the list
-  at once whether they are there, by a connection through Tor that is
-  closed again with nothing sent, and begins with the first in the list
-  that is: a node that is down costs it no waiting. All five therefore
-  see, each on a circuit of its own, that somebody looked; only the one
-  chosen is asked anything. If that node stops answering in the middle
+  being opened, and after one that failed, it asks the first six of the
+  list at once whether they are there, by a connection through Tor that
+  is closed again with nothing sent, and begins with the first of them
+  that is: a node that is down costs it no waiting. Only when none of the
+  six is there are the next six asked, and so on. Those asked therefore
+  see, each on a circuit of its own, that somebody looked, and the rest
+  of the list sees nothing; only the one chosen is asked anything. If that node stops answering in the middle
   of a synchronisation, or says nothing for forty seconds, another one
   from the list continues it, and is the one asked first from then on.
   The user can set their own node, which is the most private option.
@@ -490,7 +491,8 @@ The owner decided these when the release step began.
   and `io.github.xmstarter.veil`. The identifier can never change once
   people have the app. That "Veil" is also the name of an existing
   cryptocurrency stays a risk the owner has taken.
-- **The public nodes of the main network are five.** A wallet without a
+- **The public nodes of the main network are five.** (Twenty since
+  2 December 2026: see "Decided after the first release".) A wallet without a
   node of the user's own goes to public ones that are onion services,
   each run by somebody else: plowsof, Rucknium, HashVault, SupportXMR,
   and one whose operator we do not know. They are from the public list
@@ -678,6 +680,24 @@ after 0.1.0 began.
   library itself says is far off. Also decided that day, and not taken
   up: choosing a node or a Tor circuit by measured speed, smaller
   batches of blocks, and synchronising a locked wallet.
+- **The public nodes of the main network are twenty, and a wallet asks
+  six of them at a time.** Decided on 2 December 2026, after the owner's
+  run of `./check.sh nodes`, which asked every onion node of the main
+  network in monero.fail's list through Tor whether it is there, where
+  its chain ends and how fast it serves blocks. The twenty are the
+  fastest of that one measurement among those that took a connection,
+  agreed with the others and served blocks, one of each group of names
+  that plainly belong to one operator. HashVault stays; plowsof stays
+  under another of its names, which answered at once where the old one
+  often did not; Rucknium and SupportXMR took no connection in that run
+  and had come and gone before, and are taken off, as is the node
+  beginning `xmrnodei`, by the owner's word. Who runs the other
+  seventeen is not known: an onion name that is no word tells nothing,
+  and one operator can have several. What is gained: each session asks
+  the first six of a list in an order new each time, so a given operator
+  sees about three openings in ten where each of the five saw every
+  one, and a group in which no node answers is rare. The next six are
+  asked only then.
 - **What does not change with any of this.** Which network an app is for
   has to be said when it is built: nothing makes an app for the main
   network by default, and the app's tests are built as they always were,
