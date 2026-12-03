@@ -14,7 +14,8 @@ address.
 > [Download](#download). Veil for the desktop is no longer developed:
 > its code for Windows and Linux is in this repository, and nobody tries
 > or releases it. Veil creates, restores, synchronises, receives and
-> sends through Tor, with bridges where Tor is blocked. Tests cover a
+> sends through Tor. The app offers no Tor bridges for now, so it does
+> not get through a network that blocks Tor. Tests cover a
 > killed process, a damaged wallet file, and connections lost in the
 > middle of a synchronisation or a send. Nobody outside the project has
 > audited any of it. Do not keep more in it than you can afford to lose,

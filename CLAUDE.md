@@ -3023,8 +3023,16 @@ owner asked the cloud session to make the release page itself, and
 GitHub refused it as for 0.1.0 ("Creating, editing, or deleting
 releases is not permitted for this session type"), so the owner makes
 it by hand from the text prepared here: tag `v0.2.0` on `d335530`, the
-signed file attached. Still to come: the page, and the entry in
-`docs/releases.md`.
+signed file attached. The owner published it on 3 December 2026: Veil
+0.2.0 for Android,
+<https://github.com/XMStarter/veil-wallet/releases/tag/v0.2.0>. Read
+back from GitHub: the tag `v0.2.0` stands on `d335530`, the file on the
+page, downloaded, has the checksum of the signed package and is signed
+by the recorded key, and the page's text is the one prepared but for an
+empty line at its end. It is the latest release there.
+`docs/releases.md` has the entry, with how each step of the order was
+met, and the README's status no longer says that the app has bridges.
+Those documents are on the session's branch and not yet on `main`.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
