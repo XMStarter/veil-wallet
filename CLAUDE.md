@@ -160,7 +160,9 @@ that cannot lose the user's funds.
     daemon; fails the test on a CI runner. A new test of that kind calls it
     too. It also starts the daemon for tests, one at a time, and when the
     daemon does not come up it says how it ended and shows the end of its
-    log. And it reads a record of network calls for anything that leaves
+    log; when it does not answer a test's request for blocks, it says
+    why, after how long, from which line of the test, whether the daemon
+    still runs, and the end of its log. And it reads a record of network calls for anything that leaves
     the machine (`trace.rs`, `veil-trace-check`), for the `leaks` levels.
     And it makes up input for the tests of whatever reads text or bytes
     from outside (`fuzz.rs`); such a test has `made_up` in its name, and
@@ -2947,6 +2949,90 @@ says `0.2.0+2`, so that Android takes it as an update of 0.1.0, number
 the Dart side of the core keep their own 0.1.0, which nothing in a
 package shows. The release is made in the order of `docs/development.md`,
 "Making a release", from the commit the pull request makes on `main`.
+Hosted CI passed on that pull request, 36, and it was merged on the
+owner's word, given beforehand for the case that CI passed: `main` is
+`d335530`, the commit 0.2.0 is to be built from. A cloud session built
+its unsigned release package (`VEIL_NETWORK=mainnet ./check.sh
+--android release`): `io.github.xmstarter.veil`, version 0.2.0, number
+2, 80 files, checksum
+`5e9e261d813a453d53ee4db358c80f1e8d5aa32720ad648210ed09c6b287c865`;
+its native parts the core `1554cdd898a4668b`, the wallet library
+`3946cab6ed9d6f19`, the transport program `d86de391d03a7d16`, the app's
+code `fe46ce0eb67bd17f` and Flutter's `86b660128f3a3b62`. Still to come,
+in that order: the owner's run on `d335530` with the `tor` level, the
+workflow `release` started by the owner on `main` and its checksum held
+against that one, the signature on the owner's machine, the comparison,
+the phone over 0.1.0, the page, and the entry in `docs/releases.md`.
+The owner then said that nobody has installed 0.1.0 and that the
+bridges were taken out safely, so the page says nothing to users of
+0.1.0 about bridges, and the concept no longer asks it to. GitHub
+counts two downloads of the file of 0.1.0.
+The owner's run on `d335530` passed at the `offline` and `tor` levels
+and failed at `regtest` in one test, in 14 min 24 s, the library found
+current. `a_long_scan_is_saved_on_the_way_gives_way_and_misses_nothing`
+panicked with "the daemon answers generateblocks", which was all the
+helper said: no answer came to a request for blocks, for a reason it
+did not keep. It failed last, and the test program ended after 353.7
+seconds; on `18730c4` and `758495d`, whose code is the same as
+`d335530`'s, the same test passed last and the program ended after
+346.6 and 350.9. So it was most likely the request for one block at the
+test's very end, after a payment made after the restore, and not one
+that waited its five minutes; which request it was the log does not
+say. If it was that one, every other check of the test had passed. The
+six other tests on a private chain passed. The cause is not known. The helper now says
+why no answer came, after how long, from which line of the test,
+whether the daemon still runs, and the end of its log
+(`veil_test_guard::regtest::ask`, and a test of it on loopback); that
+changes no test's outcome and is not in `d335530`. At the `tor` level 56
+of the 61 public nodes said where their chain ends, all at one height;
+`qepp36ii`, `hrgzz4ca`, `hq4lqqhb`, `t2ylv6zg` and `ngh3rm7u` could not
+be reached within twenty seconds. A wallet made that day begins 4,907
+blocks before the chain's end, its start took 4.0 seconds and 2.5 MB
+with 76 blocks fetched again, and the newest thousand blocks from
+`plowsofe6` with twelve helpers took 33.0 seconds and 46.9 MB. All
+three sources named a price, about 390 dollars.
+A cloud session then started the workflow `release` on `main`, by the
+owner's word, which it had asked for: run 47016101386, on `d335530`,
+passed in 17 minutes, all three builds with a test-only feature
+refused. Its unsigned package has the cloud session's checksum,
+`5e9e261d813a453d53ee4db358c80f1e8d5aa32720ad648210ed09c6b287c865`, and
+all 80 files are the same byte for byte; it is kept with the run as the
+artifact `veil-android-unsigned` until 17 December 2026.
+The owner ran the `regtest` level again on `d335530`, by itself, and it
+passed in 8 min 2 s: the three tests of `veil_wallet` and the seven of
+`veil_core` on a private chain, the long scan among them, which ended
+after 358.2 seconds. So the failure of the run before has happened once
+and did not come back; its cause is not known, and a run that passes
+does not show that nothing is wrong. Meanwhile the owner signed the
+unsigned package with the key for releases and sent the signed file.
+Held against the unsigned package in a cloud session (`release.sh
+compare`), it is the same but for the signature, and it is signed by
+the recorded key: `io.github.xmstarter.veil`, version 0.2.0, number 2,
+checksum
+`3c51384e4301ae3742c3bcaf7b9ea0d77e508690f4ef96c889a6c3ad2c71da51`.
+The owner also said not to make the scheduler count how long sources
+stand idle for its window, which had been offered after the owner asked
+whether a window of more than two chunks a source would make a
+synchronisation faster; the answer given was that with thirteen sources
+the limit in force is the sixteen chunks of the whole window, and that
+the measurements of `707ad1a` showed slow helpers, not the window,
+holding a download back. The owner installed the signed package on the
+phone over 0.1.0 and reported that everything works; what was asked
+for was that the wallet opens, synchronises and sends a payment. The
+owner asked the cloud session to make the release page itself, and
+GitHub refused it as for 0.1.0 ("Creating, editing, or deleting
+releases is not permitted for this session type"), so the owner makes
+it by hand from the text prepared here: tag `v0.2.0` on `d335530`, the
+signed file attached. The owner published it on 3 December 2026: Veil
+0.2.0 for Android,
+<https://github.com/XMStarter/veil-wallet/releases/tag/v0.2.0>. Read
+back from GitHub: the tag `v0.2.0` stands on `d335530`, the file on the
+page, downloaded, has the checksum of the signed package and is signed
+by the recorded key, and the page's text is the one prepared but for an
+empty line at its end. It is the latest release there.
+`docs/releases.md` has the entry, with how each step of the order was
+met, and the README's status no longer says that the app has bridges.
+Those documents are on the session's branch and not yet on `main`.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

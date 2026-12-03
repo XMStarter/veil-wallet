@@ -444,8 +444,10 @@ in them; step 7 is what holds since.
    release is made in the order of [development.md](development.md),
    "Making a release". The release after 0.1.0 is 0.2.0, by the
    owner's word of 3 December 2026: what is under "Decided after the
-   first release", the bridges out of the interface among it, which its
-   text tells those who set bridges in 0.1.0.
+   first release", the bridges out of the interface among it. Its text
+   says nothing about bridges to users of 0.1.0: the owner said the same
+   day that nobody has installed 0.1.0 and that the bridges were taken
+   out safely.
 
 ## Known limitations
 
@@ -841,8 +843,10 @@ after 0.1.0 began.
   they are to stay ready to be offered again at short notice: that is
   `bridgesOffered: true` where `app/lib/main.dart` makes the backend, and
   the tests of the screens for bridges run all the while so that the way
-  back is known to work. Someone who set bridges in 0.1.0 opens the
-  wallet without them after an update, which a release's text says.
+  back is known to work. Someone who set bridges in 0.1.0 would open
+  the wallet without them after an update; by the owner's word of 3
+  December 2026 nobody has installed 0.1.0, so the text of 0.2.0 does
+  not say it.
 - **No TLS on a node's connection.** Decided on 2 December 2026. The
   wallet library tried TLS on every connection to a node, although Veil
   asked it for none, and for that made a key of its own each time the
