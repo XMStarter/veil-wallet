@@ -2998,6 +2998,33 @@ refused. Its unsigned package has the cloud session's checksum,
 `5e9e261d813a453d53ee4db358c80f1e8d5aa32720ad648210ed09c6b287c865`, and
 all 80 files are the same byte for byte; it is kept with the run as the
 artifact `veil-android-unsigned` until 17 December 2026.
+The owner ran the `regtest` level again on `d335530`, by itself, and it
+passed in 8 min 2 s: the three tests of `veil_wallet` and the seven of
+`veil_core` on a private chain, the long scan among them, which ended
+after 358.2 seconds. So the failure of the run before has happened once
+and did not come back; its cause is not known, and a run that passes
+does not show that nothing is wrong. Meanwhile the owner signed the
+unsigned package with the key for releases and sent the signed file.
+Held against the unsigned package in a cloud session (`release.sh
+compare`), it is the same but for the signature, and it is signed by
+the recorded key: `io.github.xmstarter.veil`, version 0.2.0, number 2,
+checksum
+`3c51384e4301ae3742c3bcaf7b9ea0d77e508690f4ef96c889a6c3ad2c71da51`.
+The owner also said not to make the scheduler count how long sources
+stand idle for its window, which had been offered after the owner asked
+whether a window of more than two chunks a source would make a
+synchronisation faster; the answer given was that with thirteen sources
+the limit in force is the sixteen chunks of the whole window, and that
+the measurements of `707ad1a` showed slow helpers, not the window,
+holding a download back. The owner installed the signed package on the
+phone over 0.1.0 and reported that everything works; what was asked
+for was that the wallet opens, synchronises and sends a payment. The
+owner asked the cloud session to make the release page itself, and
+GitHub refused it as for 0.1.0 ("Creating, editing, or deleting
+releases is not permitted for this session type"), so the owner makes
+it by hand from the text prepared here: tag `v0.2.0` on `d335530`, the
+signed file attached. Still to come: the page, and the entry in
+`docs/releases.md`.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
