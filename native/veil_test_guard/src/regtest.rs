@@ -21,10 +21,14 @@ const START_TIMEOUT: Duration = Duration::from_secs(60);
 /// is started again on other ports; every failure is reported, with the
 /// end of the daemon's log, also when a later attempt works.
 const START_ATTEMPTS: usize = 3;
+/// How long a request of a test may wait for the daemon's answer.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// A regtest daemon that is killed, and its chain deleted, when dropped.
 pub struct RegtestDaemon {
-    child: Child,
+    /// Behind a lock so that a failed request can ask whether it still
+    /// runs, which needs the child mutably, from `&self`.
+    child: Mutex<Child>,
     rpc_port: u16,
     data_dir: PathBuf,
 }
@@ -111,8 +115,8 @@ impl RegtestDaemon {
             .stderr(Stdio::null())
             .spawn()
             .expect("monerod starts");
-        let mut daemon = RegtestDaemon {
-            child,
+        let daemon = RegtestDaemon {
+            child: Mutex::new(child),
             rpc_port,
             data_dir,
         };
@@ -121,7 +125,7 @@ impl RegtestDaemon {
             if daemon.rpc("get_info", "{}").is_some() {
                 return Ok(daemon);
             }
-            let ended = match daemon.child.try_wait() {
+            let ended = match daemon.lock_child().try_wait() {
                 Ok(Some(status)) => Some(format!("monerod ended by itself ({status})")),
                 _ if started.elapsed() > START_TIMEOUT => Some(format!(
                     "monerod was running and did not answer within {} seconds",
@@ -145,56 +149,45 @@ impl RegtestDaemon {
         self.rpc_port
     }
 
-    /// Calls a JSON-RPC method and returns the response body.
+    /// Calls a JSON-RPC method and returns the response body, or `None`
+    /// when no answer came; `ask` says why.
     pub fn rpc(&self, method: &str, params: &str) -> Option<String> {
-        let body = format!(r#"{{"jsonrpc":"2.0","id":"0","method":"{method}","params":{params}}}"#);
-        let mut stream = TcpStream::connect(("127.0.0.1", self.rpc_port)).ok()?;
-        stream
-            .set_read_timeout(Some(Duration::from_secs(300)))
-            .ok()?;
-        write!(
-            stream,
-            "POST /json_rpc HTTP/1.0\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
-            body.len(),
-            body
-        )
-        .ok()?;
-        // The daemon keeps the connection open, so read exactly the body
-        // that Content-Length announces instead of waiting for a close.
-        let mut response = Vec::new();
-        let mut chunk = [0u8; 4096];
-        loop {
-            if let Some(end) = find(&response, b"\r\n\r\n") {
-                let headers = String::from_utf8_lossy(&response[..end]).to_ascii_lowercase();
-                let length: usize = headers
-                    .lines()
-                    .find_map(|line| line.strip_prefix("content-length:"))
-                    .and_then(|value| value.trim().parse().ok())?;
-                let body_start = end + 4;
-                while response.len() < body_start + length {
-                    let read = stream.read(&mut chunk).ok()?;
-                    if read == 0 {
-                        return None;
-                    }
-                    response.extend_from_slice(&chunk[..read]);
-                }
-                let body = &response[body_start..body_start + length];
-                return Some(String::from_utf8_lossy(body).into_owned());
-            }
-            let read = stream.read(&mut chunk).ok()?;
-            if read == 0 {
-                return None;
-            }
-            response.extend_from_slice(&chunk[..read]);
+        ask(self.rpc_port, method, params).ok()
+    }
+
+    /// The child process, whatever a panic elsewhere left in the lock.
+    fn lock_child(&self) -> std::sync::MutexGuard<'_, Child> {
+        self.child.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Whether the daemon still runs, for a request it did not answer.
+    fn how_it_stands(&self) -> String {
+        match self.lock_child().try_wait() {
+            Ok(Some(status)) => format!("monerod has ended ({status})"),
+            Ok(None) => "monerod is still running".to_owned(),
+            Err(error) => format!("whether monerod still runs is not known: {error}"),
         }
     }
 
-    /// Asks the daemon to add `count` blocks, crediting `address`.
+    /// Asks the daemon to add `count` blocks, crediting `address`. A
+    /// failure names the test's line that asked, why no answer came, how
+    /// long it was waited for, whether the daemon still runs, and the end
+    /// of its log: a test once failed with no more than that it had not
+    /// answered, and it could not be told which request it was or why.
+    #[track_caller]
     pub fn add_blocks(&self, count: u64, address: &str) {
         let params = format!(r#"{{"amount_of_blocks":{count},"wallet_address":"{address}"}}"#);
-        let response = self
-            .rpc("generateblocks", &params)
-            .expect("the daemon answers generateblocks");
+        let asked = Instant::now();
+        let response = match ask(self.rpc_port, "generateblocks", &params) {
+            Ok(response) => response,
+            Err(why) => panic!(
+                "the daemon did not answer generateblocks for {count} blocks, after {:.1} s: \
+                 {why}; {}; its log ends:\n{}",
+                asked.elapsed().as_secs_f64(),
+                self.how_it_stands(),
+                end_of(&self.data_dir.join("monerod.log"))
+            ),
+        };
         assert!(
             response.contains("\"status\": \"OK\""),
             "generateblocks failed: {response}"
@@ -204,9 +197,81 @@ impl RegtestDaemon {
 
 impl Drop for RegtestDaemon {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        let child = self.child.get_mut().unwrap_or_else(|e| e.into_inner());
+        let _ = child.kill();
+        let _ = child.wait();
         let _ = std::fs::remove_dir_all(&self.data_dir);
+    }
+}
+
+/// Calls a JSON-RPC method of the daemon on `port` and returns the
+/// response body, or what kept it from coming.
+fn ask(port: u16, method: &str, params: &str) -> Result<String, String> {
+    let body = format!(r#"{{"jsonrpc":"2.0","id":"0","method":"{method}","params":{params}}}"#);
+    let mut stream = TcpStream::connect(("127.0.0.1", port))
+        .map_err(|error| format!("no connection to its RPC port {port}: {error}"))?;
+    stream
+        .set_read_timeout(Some(ANSWER_TIMEOUT))
+        .map_err(|error| format!("the connection's timeout could not be set: {error}"))?;
+    let request = format!(
+        "POST /json_rpc HTTP/1.0\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+        body.len(),
+        body
+    );
+    stream
+        .write_all(request.as_bytes())
+        .map_err(|error| format!("the request could not be sent: {error}"))?;
+    // The daemon keeps the connection open, so read exactly the body
+    // that Content-Length announces instead of waiting for a close.
+    let mut response = Vec::new();
+    let mut chunk = [0u8; 4096];
+    let mut read_more = |response: &mut Vec<u8>| match stream.read(&mut chunk) {
+        Ok(0) => Err(format!(
+            "the daemon closed the connection after {} bytes of an answer",
+            response.len()
+        )),
+        Ok(read) => {
+            response.extend_from_slice(&chunk[..read]);
+            Ok(())
+        }
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+            ) =>
+        {
+            Err(format!(
+                "no answer within {} seconds, {} bytes of one had come",
+                ANSWER_TIMEOUT.as_secs(),
+                response.len()
+            ))
+        }
+        Err(error) => Err(format!(
+            "reading the answer failed after {} bytes: {error}",
+            response.len()
+        )),
+    };
+    loop {
+        if let Some(end) = find(&response, b"\r\n\r\n") {
+            let headers = String::from_utf8_lossy(&response[..end]).to_ascii_lowercase();
+            let length: usize = headers
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:"))
+                .and_then(|value| value.trim().parse().ok())
+                .ok_or_else(|| {
+                    format!(
+                        "an answer without a length, beginning {:?}",
+                        headers.lines().next().unwrap_or("")
+                    )
+                })?;
+            let body_start = end + 4;
+            while response.len() < body_start + length {
+                read_more(&mut response)?;
+            }
+            let body = &response[body_start..body_start + length];
+            return Ok(String::from_utf8_lossy(body).into_owned());
+        }
+        read_more(&mut response)?;
     }
 }
 
@@ -263,6 +328,61 @@ mod tests {
         };
         assert!(failure.contains("ended by itself"), "{failure}");
         assert!(failure.contains("RPC port"), "{failure}");
+    }
+
+    /// A request that gets no answer says why, for each way it can fail
+    /// short of the timeout. No daemon is started: a few lines on loopback
+    /// stand in for one, each answering one connection in its own way.
+    #[test]
+    fn a_request_that_gets_no_answer_says_why() {
+        fn one_answer(reply: &'static [u8]) -> u16 {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+            let port = listener.local_addr().unwrap().port();
+            std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                // The whole request is read before the answer and the
+                // close: a socket closed with bytes unread resets the
+                // connection, which would be another failure than meant.
+                let mut request = Vec::new();
+                let mut chunk = [0u8; 4096];
+                while !request.ends_with(b"}}") {
+                    match stream.read(&mut chunk) {
+                        Ok(0) | Err(_) => break,
+                        Ok(read) => request.extend_from_slice(&chunk[..read]),
+                    }
+                }
+                let _ = stream.write_all(reply);
+            });
+            port
+        }
+
+        let nobody = free_port();
+        let why = ask(nobody, "get_info", "{}").unwrap_err();
+        assert!(why.starts_with("no connection to its RPC port"), "{why}");
+
+        let closes = one_answer(b"");
+        let why = ask(closes, "get_info", "{}").unwrap_err();
+        assert_eq!(
+            why,
+            "the daemon closed the connection after 0 bytes of an answer"
+        );
+
+        let cut_short = one_answer(b"HTTP/1.1 200 Ok\r\nContent-Length: 10\r\n\r\n{}");
+        let why = ask(cut_short, "get_info", "{}").unwrap_err();
+        assert!(
+            why.starts_with("the daemon closed the connection after"),
+            "{why}"
+        );
+
+        let no_length = one_answer(b"HTTP/1.1 500 Internal error\r\n\r\n");
+        let why = ask(no_length, "get_info", "{}").unwrap_err();
+        assert_eq!(
+            why,
+            r#"an answer without a length, beginning "http/1.1 500 internal error""#
+        );
+
+        let answers = one_answer(b"HTTP/1.1 200 Ok\r\nContent-Length: 2\r\n\r\n{}");
+        assert_eq!(ask(answers, "get_info", "{}").unwrap(), "{}");
     }
 
     /// How ports were picked when a daemon once failed to come up: one at

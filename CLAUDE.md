@@ -160,7 +160,9 @@ that cannot lose the user's funds.
     daemon; fails the test on a CI runner. A new test of that kind calls it
     too. It also starts the daemon for tests, one at a time, and when the
     daemon does not come up it says how it ended and shows the end of its
-    log. And it reads a record of network calls for anything that leaves
+    log; when it does not answer a test's request for blocks, it says
+    why, after how long, from which line of the test, whether the daemon
+    still runs, and the end of its log. And it reads a record of network calls for anything that leaves
     the machine (`trace.rs`, `veil-trace-check`), for the `leaks` levels.
     And it makes up input for the tests of whatever reads text or bytes
     from outside (`fuzz.rs`); such a test has `made_up` in its name, and
@@ -2965,6 +2967,30 @@ The owner then said that nobody has installed 0.1.0 and that the
 bridges were taken out safely, so the page says nothing to users of
 0.1.0 about bridges, and the concept no longer asks it to. GitHub
 counts two downloads of the file of 0.1.0.
+The owner's run on `d335530` passed at the `offline` and `tor` levels
+and failed at `regtest` in one test, in 14 min 24 s, the library found
+current. `a_long_scan_is_saved_on_the_way_gives_way_and_misses_nothing`
+panicked with "the daemon answers generateblocks", which was all the
+helper said: no answer came to a request for blocks, for a reason it
+did not keep. It failed last, and the test program ended after 353.7
+seconds; on `18730c4` and `758495d`, whose code is the same as
+`d335530`'s, the same test passed last and the program ended after
+346.6 and 350.9. So it was most likely the request for one block at the
+test's very end, after a payment made after the restore, and not one
+that waited its five minutes; which request it was the log does not
+say. If it was that one, every other check of the test had passed. The
+six other tests on a private chain passed. The cause is not known. The helper now says
+why no answer came, after how long, from which line of the test,
+whether the daemon still runs, and the end of its log
+(`veil_test_guard::regtest::ask`, and a test of it on loopback); that
+changes no test's outcome and is not in `d335530`. At the `tor` level 56
+of the 61 public nodes said where their chain ends, all at one height;
+`qepp36ii`, `hrgzz4ca`, `hq4lqqhb`, `t2ylv6zg` and `ngh3rm7u` could not
+be reached within twenty seconds. A wallet made that day begins 4,907
+blocks before the chain's end, its start took 4.0 seconds and 2.5 MB
+with 76 blocks fetched again, and the newest thousand blocks from
+`plowsofe6` with twelve helpers took 33.0 seconds and 46.9 MB. All
+three sources named a price, about 390 dollars.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
