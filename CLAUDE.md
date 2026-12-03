@@ -3059,6 +3059,14 @@ owner took out because the measurements of speed through them were not
 good enough. `docs/concept.md` has all of it under "Decided after the
 first release", and `docs/audit.md`, `docs/development.md` and the
 README say it where they spoke of these. Nothing but documents changed.
+That went to `main` as pull request 39, documents only and so without
+hosted CI, merged on the owner's word: `main` is `1120ec6`. The owner
+then asked how much it matters that the node a wallet synchronises with
+is also asked for the decoys of a transaction, and decided, the same
+day, that the concept's promise is to say what Veil does now, which it
+does under "Network and anonymity" and "Known limitations", and that it
+is put right in the release after 0.2.0: the transaction is to be built
+through the node it is sent through. Nothing of that is written yet.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

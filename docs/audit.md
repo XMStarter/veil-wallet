@@ -357,8 +357,11 @@ Each of these is known to the project and not put right.
 
 - **The node a wallet synchronises with is also asked for what a
   transaction is built from**, the decoys, although the transaction then
-  goes out through another node. The concept says no node can link the
-  two; this one can see that somebody it serves is about to spend.
+  goes out through another node. This one can see that somebody it
+  serves is about to spend, and which transaction that is. The concept
+  says so since 3 December 2026, where it had said that no node can link
+  the two, and the owner decided to have it put right in the release
+  after 0.2.0 (`docs/concept.md`, "Decided after the first release").
 - **A transaction built twice for the same coin gets new decoys the
   second time**, which shows the node which coin is spent
   (`docs/concept.md`, "Known limitations").

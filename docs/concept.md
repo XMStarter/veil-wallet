@@ -103,9 +103,24 @@ if, at build time, Arti cannot run bridges on Android.
   that is set to stop the app outside the screen is not argued with: Home
   says so, and where in Android's settings that is changed. The app does
   not ask to be left out of the phone's battery saving.
-- **Separate Tor circuits.** Synchronisation uses one node. A transaction is
-  broadcast through a different node on a separate circuit, so that no node
-  can link the sync history to the spend.
+- **Separate Tor circuits, and another node for sending.** Synchronisation
+  uses one node. A transaction is handed to a different node, where one
+  answers, on a circuit of its own, so that the node that is given the
+  payment is not the one that serves the wallet's synchronisation. What
+  this does not keep, as Veil is now: the transaction is built through
+  the node synchronised with, which is asked for the outputs its rings
+  are made of, the decoys with the coin that is spent among them. When
+  the transaction then appears in the network, that node can match its
+  rings with what it served and know that it was made by the session it
+  serves. It does not learn who the user is, which Tor hides, nor an
+  address or an amount; by the project's reading of the wallet library,
+  one such request does not show it which of a ring's coins is spent
+  either, while two do ("Known limitations"). What it learns is that
+  this session spent, and which transaction it made. Most wallets that
+  use a remote node give their one node all of that and the transaction
+  as well. To be put right in the release after 0.2.0: the transaction
+  is to be built through the node it is sent through, which is given it
+  anyway ("Decided after the first release").
 - **No third-party requests.** No analytics, no crash reports, no Google
   services, no push notifications. The one notice the app shows on a
   phone, that a wallet is open, is made on the phone and comes from
@@ -462,6 +477,10 @@ in them; step 7 is what holds since.
   serve blocks besides the one synchronised with, are held to its blocks
   but not to the bodies of its transactions ("Blocks from several nodes
   at once").
+- **The node a wallet synchronises with can tell which transaction is
+  the wallet's,** because the transaction is built through it; to be put
+  right in the release after 0.2.0 ("Network and anonymity", "Separate
+  Tor circuits, and another node for sending").
 - **A hot wallet is not protected against a compromised device.**
 - **A payment that is built twice can show a node which coin it spends.**
   A transaction hides the coin it spends among decoys, which the wallet
@@ -918,6 +937,20 @@ after 0.1.0 began.
   on the commit of 0.2.0, where the test daemon gave no answer to a
   request for blocks, is put off; its cause is not known, and if it comes
   back the test's helper says why no answer came.
+- **The promise of another node for sending says what it keeps, and is
+  to be kept whole in the next release.** Decided on 3 December 2026.
+  The concept said that no node can link the synchronisation to the
+  spend, and the node synchronised with can, since the transaction is
+  built through it ([audit.md](audit.md), "Known to be weak"). The owner
+  chose to have the promise say what Veil does now, and to have it put
+  right in the release after 0.2.0: the transaction built through the
+  node it is sent through, so that the node synchronised with learns
+  nothing of a spend. The wallet library is already pointed at that node
+  to be handed the transaction (`veil_wallet`, `set_broadcast_node`);
+  building it there as well is the change, and whether that needs a
+  patch to the library has not been looked into. Where only the node
+  synchronised with answers, a payment goes through it as before, and
+  that node then knows of the spend, as it does now.
 - **What does not change with any of this.** Which network an app is for
   has to be said when it is built: nothing makes an app for the main
   network by default, and the app's tests are built as they always were,
