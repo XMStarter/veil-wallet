@@ -2940,6 +2940,13 @@ comes from the sync node alone. The newest thousand blocks from
 `plowsofe6` with twelve helpers took 25.9 seconds and 47.0 MB, then
 41.3 seconds and 54.1 MB. All three sources named a price, about 388
 dollars.
+The owner then read that and said to open a pull request into `main`
+with the version 0.2.0, which is the next release: `app/pubspec.yaml`
+says `0.2.0+2`, so that Android takes it as an update of 0.1.0, number
+1, and `veilVersion` says the same, which a test holds. The crates and
+the Dart side of the core keep their own 0.1.0, which nothing in a
+package shows. The release is made in the order of `docs/development.md`,
+"Making a release", from the commit the pull request makes on `main`.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

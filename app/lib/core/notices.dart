@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 /// The version of this app, as `pubspec.yaml` has it. A test holds the
 /// two together.
-const veilVersion = '0.1.0';
+const veilVersion = '0.2.0';
 
 /// The commit this app was built from, if the build said (`check.sh`
 /// does, with `--dart-define=VEIL_COMMIT=...`). Empty if it did not.

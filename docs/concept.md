@@ -442,8 +442,10 @@ in them; step 7 is what holds since.
    release"). A change is accepted by the checks as Linux programs
    on the owner's machine and by the app on the owner's phone, and a
    release is made in the order of [development.md](development.md),
-   "Making a release". What the release after 0.1.0 contains is the
-   owner's to say and is not listed yet.
+   "Making a release". The release after 0.1.0 is 0.2.0, by the
+   owner's word of 3 December 2026: what is under "Decided after the
+   first release", the bridges out of the interface among it, which its
+   text tells those who set bridges in 0.1.0.
 
 ## Known limitations
 
