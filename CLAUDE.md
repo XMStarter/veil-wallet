@@ -2920,6 +2920,26 @@ test puts a folder where the library writes each file first and shows
 both real outcomes with the wallet library; it fails without the change
 at the second, where the data file could not be saved. No patch to the
 library and nothing to rebuild.
+The owner then ran `./accept.sh offline regtest tor` twice, on `18730c4`
+(`main` with the notes of the merge) and on `758495d` (the password
+fix), and both passed at all three levels, in 14 min 23 s and 15 min
+22 s, the library found current. On `758495d` both new tests of the
+password passed, the one with the wallet library among them, and the
+app's 224 tests. It was the first run of the `tor` level with the
+sixty-one nodes: 56 of them said where their chain ends on `18730c4`
+and 54 on `758495d`, all within two blocks of each other, in 69 and 83
+seconds five at a time. The two that answered neither time are of the
+fifty chosen from the measurement (`4ryb45ta`, eighteenth, and
+`ngh3rm7u`, thirty-ninth); `6ojekl3u`, of the nine kept, did not answer
+the second time, as on `091999a`. Nothing is changed for it. A wallet
+made that day begins 4,914 and 4,912 blocks before the chain's end. Its
+start took 52.3 seconds the first time and 10.1 the second, for the same
+2.5 MB: the hashes from the checkpoint and the 35 blocks fetched again
+came at some 45 kB/s from a node the test does not name, and that start
+comes from the sync node alone. The newest thousand blocks from
+`plowsofe6` with twelve helpers took 25.9 seconds and 47.0 MB, then
+41.3 seconds and 54.1 MB. All three sources named a price, about 388
+dollars.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
