@@ -84,7 +84,27 @@ This product is produced independently from the Tor® anonymity software and
 carries no guarantee from The Tor Project about quality, suitability or
 anything else.
 
-## 10. Limitation of liability
+## 10. Other people's software
+
+Veil is built with free and open-source software written by other people:
+among it the Monero wallet library, the Arti Tor client, Flutter, the Tor
+Project's transport program lyrebird, Rust and Go packages, Android
+libraries, and typefaces. Each is freely distributed under its own licence,
+and Veil uses each under that licence. Only Veil's own code is under the
+[MIT License](LICENSE); this disclaimer and that license do not change the
+terms of anything else.
+
+Veil is a non-commercial project. It is given away free of charge, and
+nothing in it is sold.
+
+All rights to other people's code remain with its authors and holders. Veil
+claims none of those rights, does not dispute them, and does not infringe
+them: every package of the app carries the licence texts of what it is built
+from and shows them under Settings, About Veil, and where a licence asks for
+the source of a build, the commit of this repository it was built from names
+it.
+
+## 11. Limitation of liability
 
 To the fullest extent permitted by law, the authors, copyright holders, and
 contributors are not liable for any claim, loss, or damage of any kind,
@@ -95,7 +115,7 @@ contract, tort, negligence, or any other theory, and even if the possibility
 of the damage was known. This includes, without limitation, loss of funds,
 loss of data, loss of profits, and loss of privacy.
 
-## 11. Builds from other people
+## 12. Builds from other people
 
 Anyone can modify and redistribute this software. The authors are not
 responsible for builds, forks, or copies distributed by others. Verify what

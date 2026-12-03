@@ -400,7 +400,8 @@ in them; step 7 is what holds since.
    3. *External audit.* What an auditor needs to begin: what is in scope,
       what the wallet defends against and what it does not, and how to
       build it and run its checks. It is [audit.md](audit.md). The audit
-      itself is the owner's to commission.
+      itself is the owner's to commission, and the owner put it off on
+      3 December 2026.
 6. **Release.** Open source, reproducible builds, signed APKs. The code
    has been public from the start. What is left, in six parts; what the
    owner decided for them is under "Decided for the release":
@@ -432,9 +433,10 @@ in them; step 7 is what holds since.
       the owner's decision: a release is a file to download.
    6. *The release.* A version, what it says about itself, where it is
       downloaded from, and where a finding about its security is sent.
-      For Android first, then for Windows. Version 0.1.0 for Android
-      was released on 27 November 2026 ([releases.md](releases.md)); a
-      release for Windows is put off.
+      For Android first, then for Windows, as first planned. Version
+      0.1.0 for Android was released on 27 November 2026 and 0.2.0 on
+      3 December 2026 ([releases.md](releases.md)); by the owner's
+      decision of that day there will be no release for Windows.
 7. **Android, the main network.** Since the first release the work goes
    into the app that is released: Veil for Android on the main network.
    The app for the desktop and everything for stagenet are no longer
@@ -516,7 +518,9 @@ The owner decided these when the release step began.
   `./check.sh tor` asks each whether it is there and whether it agrees
   with the rest; a node of the user's own replaces them all.
 - **The first release is for Android only; Windows is put off; F-Droid
-  is left out.** A release is a file on the repository's releases page.
+  is left out.** (There will be no release for Windows: see "Decided
+  after the first release".) A release is a file on the repository's
+  releases page.
   There is no release for Windows yet and no date for one: the app for
   Windows is built from source, and what a release of it would take is
   under "Open decisions", "Packages for the desktop". A listing in
@@ -532,7 +536,8 @@ The owner decided these when the release step began.
   `docs/development.md`, "Hosted CI and the hosting account".
 - **The first release goes out without anybody who knows licences having
   looked at it.** The owner had meant to ask first and decided to release
-  as it is; a release says so.
+  as it is; a release says so. (Nobody is to be asked: see "Decided after
+  the first release".)
 - **A finding about security goes through GitHub's private report** for
   the repository ([SECURITY.md](../SECURITY.md)), so that the owner
   publishes no address.
@@ -840,10 +845,18 @@ after 0.1.0 began.
   are kept behind one switch (`WalletBackend.bridgesOffered`) and tested
   with it on. What is given up meanwhile: a user on a network that blocks
   Tor cannot reach it from the app. On the owner's word of the same day
-  they are to stay ready to be offered again at short notice: that is
+  bridges are to stay ready to be offered again at short notice: that is
   `bridgesOffered: true` where `app/lib/main.dart` makes the backend, and
   the tests of the screens for bridges run all the while so that the way
-  back is known to work. Someone who set bridges in 0.1.0 would open
+  back is known to work. The owner's reason for taking them out, said on
+  3 December 2026, is that the measurements of speed through bridges
+  were not good enough; the project's own runs had found a
+  synchronisation through obfs4 bridges some three and a half times
+  slower than one without them. So the bridge lines the tests go through
+  are not kept up either: one of the four obfs4 lines,
+  `212.83.43.95:443`, is no longer among those the Tor Project serves,
+  and it stays in the list until bridges come back and the `bridges`
+  level fails for it. Someone who set bridges in 0.1.0 would open
   the wallet without them after an update; by the owner's word of 3
   December 2026 nobody has installed 0.1.0, so the text of 0.2.0 does
   not say it.
@@ -875,6 +888,36 @@ after 0.1.0 began.
   considered: leaving it, taking the rounding out altogether, and
   leaving it with the helpers sharing those blocks, which costs the same
   bytes in less time.
+- **No audit from outside, for now.** Decided on 3 December 2026. It is
+  put off, without a date; 0.2.0 went out without one, as 0.1.0 did, and
+  [audit.md](audit.md) stays what an auditor would begin with.
+- **Nobody who knows licences is asked; the disclaimer says where Veil
+  stands.** Decided on 3 December 2026, where for the first release the
+  owner had meant to ask and then released without asking. The
+  [disclaimer](../DISCLAIMER.md) has a section of its own, "Other
+  people's software": Veil is built with free and open-source software
+  of others, each part freely distributed under its own licence and used
+  under it; the project is non-commercial; and all rights to that code
+  remain with its authors, which Veil claims none of, does not dispute
+  and does not infringe, with the licence texts in every package and the
+  commit of the source named. What it costs: how a package hands on the
+  wallet library, in part under the GNU Lesser General Public License,
+  and the transport program, under the GNU General Public License, is
+  the project's own reading of those licences, and nobody who knows them
+  has checked it.
+- **No app for the desktop, only for Android.** Decided on 3 December
+  2026. There will be no release for Windows and no package for Linux,
+  complete in itself or not; what "Open decisions" asked about packages
+  for the desktop is closed with it. Their code stays where it is, as
+  decided on 29 November ("Nothing is taken out of the code").
+- **Two faults seen in the tests are left as they are.** Decided on 3
+  December 2026. The damaged heap that a test program of `veil_core`
+  ended with twice as a Windows program is not looked into, since nothing
+  is developed for Windows ([audit.md](audit.md), "Known to be weak").
+  The one failure of `a_long_scan_is_saved_on_the_way_gives_way_and_misses_nothing`
+  on the commit of 0.2.0, where the test daemon gave no answer to a
+  request for blocks, is put off; its cause is not known, and if it comes
+  back the test's helper says why no answer came.
 - **What does not change with any of this.** Which network an app is for
   has to be said when it is built: nothing makes an app for the main
   network by default, and the app's tests are built as they always were,
@@ -903,7 +946,7 @@ after 0.1.0 began.
   work side by side. Building Monero's dependencies with the current
   compiler would mean maintaining that build ourselves, which has not
   been tried.
-- **A package for Linux.** Not open any more: the app for the desktop is no longer developed. The wallet library for Linux is linked against
+- **A package for Linux.** Not open any more: there is to be no app for the desktop ("Decided after the first release"). The wallet library for Linux is linked against
   the distribution's own Boost, OpenSSL and the rest, so the app for
   Linux runs where those are installed in the versions of the machine
   that built it, and is the same build only there. Monero's dependency
@@ -912,7 +955,7 @@ after 0.1.0 began.
   Linux needs an answer: a package for one distribution, built on it; a
   build of Monero's dependencies kept up by ourselves; or no package for
   Linux at first. See `docs/development.md`, "The same build twice".
-- **Packages for the desktop.** Not open any more: the app for the desktop is no longer developed. A release for Android can be built by
+- **Packages for the desktop.** Not open any more: there is to be no app for the desktop ("Decided after the first release"). A release for Android can be built by
   anybody and is signed by the owner (`docs/development.md`, "Signed
   packages"). For the desktop there is nothing of the kind. The app for
   Windows is built by hosted CI only, which builds for trying; nothing
@@ -920,7 +963,7 @@ after 0.1.0 began.
   carries no signature, so its checksum would have to be signed with a
   key of its own. The app for Linux is not complete in itself, as said
   above. A first release for Android alone needs none of this decided.
-- **Antivirus on Windows.** Not open any more: the app for the desktop is no longer developed. An antivirus on the test machine reported the
+- **Antivirus on Windows.** Not open any more: there is to be no app for the desktop ("Decided after the first release"). An antivirus on the test machine reported the
   wallet library as a potentially unwanted application, a "coin miner", the
   first time a program opened it, and it has to be allowed by hand. The
   library does not mine; the detection is of Monero code as such, and the

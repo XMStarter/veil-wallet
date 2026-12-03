@@ -3,9 +3,10 @@
 Veil is a hot Monero wallet for Android, on the Monero main network.
 By the owner's decisions of 29 November 2026 the app for the desktop
 (Linux and Windows) is no longer developed and neither is anything for
-stagenet. Nothing of either is taken out of the code: it stays as it
-is, no run asks for it, and no work goes into it unless the owner says
-so. Do not delete it. The tests are left as they are, except those that
+stagenet; by those of 3 December 2026 there will be no app for the
+desktop at all, only for Android. Nothing of either is taken out of the
+code: it stays as it is, no run asks for it, and no work goes into it
+unless the owner says so. Do not delete it. The tests are left as they are, except those that
 are about the desktop directly. There is one package to build and try,
 the app for Android for the main network (`docs/concept.md`, "Decided
 after the first release").
@@ -3042,6 +3043,22 @@ licences, a release for Windows and a package for Linux that is
 complete in itself, the damaged heap seen twice as Windows programs,
 the one failure of the long scan on `d335530`, and the bridge in the
 tests' list that the Tor Project no longer serves.
+The owner decided about each of them on 3 December 2026. The audit from
+outside is put off. Nobody who knows licences is asked; instead
+`DISCLAIMER.md` has a section of its own, "Other people's software":
+Veil is built with free and open-source software of others, each part
+used under its own licence, the project is non-commercial, and all
+rights to that code remain with its authors, which Veil claims none of,
+does not dispute and does not infringe. There will be no release for
+Windows and no package for Linux: there will be no app for the desktop,
+only for Android, its code kept where it is. The damaged heap is not
+looked into, since Windows is no longer developed. The one failure of
+the long scan is put off. And the bridge the Tor Project no longer
+serves stays in the tests' list: the app offers no bridges, which the
+owner took out because the measurements of speed through them were not
+good enough. `docs/concept.md` has all of it under "Decided after the
+first release", and `docs/audit.md`, `docs/development.md` and the
+README say it where they spoke of these. Nothing but documents changed.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

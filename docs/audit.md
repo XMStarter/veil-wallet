@@ -6,9 +6,10 @@ and whom it does not, where input from outside comes in, how to build it
 and run its checks, and what is known to be weak or untried. It points
 into the code and the other documents instead of repeating them.
 
-Veil has one release, 0.1.0, for Android and for the main network
-([releases.md](releases.md)), signed with the key for releases. It went
-out without an audit before it, by the owner's decision. Every other
+Veil has two releases, 0.1.0 and 0.2.0, for Android and for the main
+network ([releases.md](releases.md)), signed with the key for releases.
+They went out without an audit before them, by the owner's decision, and
+on 3 December 2026 the owner put an audit off without a date. Every other
 build of the app is for stagenet unless the build says the main
 network, and is signed with a debug key; the command-line tool knows
 stagenet only. Nothing here has been examined by anybody outside the
@@ -16,7 +17,8 @@ project.
 
 Since that release the work is on the app for Android on the main
 network alone. The app for the desktop and everything for stagenet are
-no longer developed, and nothing of them is taken out of the code
+no longer developed, there will be no app for the desktop, and nothing
+of them is taken out of the code
 ([concept.md](concept.md), "Decided after the first release"): their
 code is here and is described below as it stands, nothing is built for
 Android for stagenet, the checks run as
@@ -411,9 +413,10 @@ Each of these is known to the project and not put right.
   program of `veil_core` twice, in the program's first second. That was
   put down to this fault and is not shown to come from it: the new test
   passed on the library as it was before, thirty processes long. So the
-  cause of the damaged heap is open, and whether there are other faults
-  of the kind is not known: nothing runs the library under a tool that
-  would see them.
+  cause of the damaged heap is open, and with nothing developed for
+  Windows it is not looked for, by the owner's decision of 3 December
+  2026. Whether there are other faults of the kind is not known: nothing
+  runs the library under a tool that would see them.
 - **A helper is held to the sync node's blocks, not to its transactions.**
   The bodies of the transactions in a block come pruned, without what
   would bind them to the block's list of transaction hashes, from any
@@ -429,7 +432,10 @@ Each of these is known to the project and not put right.
   GNU Lesser General Public License and the transport program in the
   Android package under the GNU General Public License; a package
   carries their texts and names its source (`native/notices.sh`,
-  `docs/concept.md`, "Decided for the release").
+  `docs/concept.md`, "Decided for the release"). By the owner's decision
+  of 3 December 2026 nobody who knows licences is to be asked; the
+  [disclaimer](../DISCLAIMER.md), "Other people's software", says where
+  the project stands.
 
 ## Never tried
 
