@@ -3032,7 +3032,16 @@ by the recorded key, and the page's text is the one prepared but for an
 empty line at its end. It is the latest release there.
 `docs/releases.md` has the entry, with how each step of the order was
 met, and the README's status no longer says that the app has bridges.
-Those documents are on the session's branch and not yet on `main`.
+Those documents, with the helper that says why the test daemon gave no
+answer, went to `main` as pull request 37; hosted CI passed on it, its
+Linux job in thirty-two minutes, and the owner asked for it to be
+merged: `main` is `d310456`. That completes the release of 0.2.0 for
+Android. What the release after it contains has not been said. Still
+open, and nobody's task yet: an audit from outside, somebody who knows
+licences, a release for Windows and a package for Linux that is
+complete in itself, the damaged heap seen twice as Windows programs,
+the one failure of the long scan on `d335530`, and the bridge in the
+tests' list that the Tor Project no longer serves.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
