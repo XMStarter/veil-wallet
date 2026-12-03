@@ -11,15 +11,15 @@ address.
 
 > **Status: first releases, not audited.** Veil for Android is released
 > for the Monero main network, where coins are real money; see
-> [Download](#download). Veil for the desktop is no longer developed:
-> its code for Windows and Linux is in this repository, and nobody tries
-> or releases it. Veil creates, restores, synchronises, receives and
-> sends through Tor. The app offers no Tor bridges for now, so it does
-> not get through a network that blocks Tor. Tests cover a
-> killed process, a damaged wallet file, and connections lost in the
-> middle of a synchronisation or a send. Nobody outside the project has
-> audited any of it. Do not keep more in it than you can afford to lose,
-> and read the [disclaimer](DISCLAIMER.md).
+> [Download](#download). There is no Veil for the desktop and there
+> will be none: its code for Windows and Linux stays in this repository,
+> and nobody develops, tries or releases it. Veil creates, restores,
+> synchronises, receives and sends through Tor. The app offers no Tor
+> bridges for now, so it does not get through a network that blocks Tor.
+> Tests cover a killed process, a damaged wallet file, and connections
+> lost in the middle of a synchronisation or a send. Nobody outside the
+> project has audited any of it. Do not keep more in it than you can
+> afford to lose, and read the [disclaimer](DISCLAIMER.md).
 
 ## Download
 
@@ -100,6 +100,8 @@ and in the app for Android the transport program for Tor bridges, under
 the GNU General Public License ([native/transports](native/transports/README.md)).
 Their texts, and those of everything else a package is built from, are
 in [app/assets/licences](app/assets/licences) and are shown in the app.
+Veil is non-commercial; all rights to other people's code remain with
+its authors, as the [disclaimer](DISCLAIMER.md) says.
 
 ## Notices
 

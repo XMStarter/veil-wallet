@@ -600,7 +600,9 @@ says that it left them as they are. In hosted CI that is always so.
 
 The tool reads no licence and judges none: it does not lose the texts.
 Whether what a package does with them is enough is a question for
-somebody who knows licences, and has not been put to anybody.
+somebody who knows licences, and by the owner's decision of 3 December
+2026 it is put to nobody; the [disclaimer](../DISCLAIMER.md), "Other
+people's software", says where the project stands.
 
 The app built for Windows by hosted CI carries three libraries of
 Microsoft's C++ runtime (`msvcp140.dll`, `vcruntime140.dll`,
@@ -719,7 +721,8 @@ last file, which is allowed for and nothing else is.
 
 What this does not give: packages for the desktop. Nothing signs the app
 for Windows or for Linux, and neither is built in a way a release could
-be made of (`docs/concept.md`, "Open decisions"). And the key itself is
+be made of; there will be none (`docs/concept.md`, "Decided after the
+first release"). And the key itself is
 only as good as the machine it lies on and the password it has.
 
 ### Making a release
@@ -874,7 +877,8 @@ files on another machine:
   same, and a package for Linux needs them installed. Monero's dependency
   build does not compile for a current Linux
   (`wallet_lib/README.md`). A package for Linux that is complete in
-  itself is not there yet.
+  itself is not there, and none is to be made: there will be no app for
+  the desktop (`docs/concept.md`, "Decided after the first release").
 - **The app for Windows** is built by hosted CI with Microsoft's compiler
   and is not compared with anything.
 - **What is downloaded already built**: Flutter's engine, the Android
