@@ -442,8 +442,10 @@ in them; step 7 is what holds since.
    release"). A change is accepted by the checks as Linux programs
    on the owner's machine and by the app on the owner's phone, and a
    release is made in the order of [development.md](development.md),
-   "Making a release". What the release after 0.1.0 contains is the
-   owner's to say and is not listed yet.
+   "Making a release". The release after 0.1.0 is 0.2.0, by the
+   owner's word of 3 December 2026: what is under "Decided after the
+   first release", the bridges out of the interface among it, which its
+   text tells those who set bridges in 0.1.0.
 
 ## Known limitations
 
@@ -835,7 +837,12 @@ after 0.1.0 began.
   package carries the transport program, and the app's screens for them
   are kept behind one switch (`WalletBackend.bridgesOffered`) and tested
   with it on. What is given up meanwhile: a user on a network that blocks
-  Tor cannot reach it from the app.
+  Tor cannot reach it from the app. On the owner's word of the same day
+  they are to stay ready to be offered again at short notice: that is
+  `bridgesOffered: true` where `app/lib/main.dart` makes the backend, and
+  the tests of the screens for bridges run all the while so that the way
+  back is known to work. Someone who set bridges in 0.1.0 opens the
+  wallet without them after an update, which a release's text says.
 - **No TLS on a node's connection.** Decided on 2 December 2026. The
   wallet library tried TLS on every connection to a node, although Veil
   asked it for none, and for that made a key of its own each time the

@@ -2896,6 +2896,57 @@ installed it and reported from the phone that it works: a
 synchronisation's progress is no longer lost when the app is swiped
 away. So Android hands Kotlin the library Dart loaded, as read; what
 was swiped away and when, and how far the scan had come, was not said.
+All of this branch, from what a synchronisation says to the swipe, went
+to `main` as pull request 35. Hosted CI passed on it, its Linux job in
+twenty-five minutes, and it was merged on the owner's word, given
+beforehand for the case that CI passed: `main` is `b132cb7`. The
+owner's run at the `tor` level has not been made with the sixty-one
+nodes.
+Asked what next, the owner said on 2 December 2026: no release until the
+owner has said so and the log of that run has been read; bridges stay
+out of the interface and ready to be offered again at short notice,
+which is the one switch they are behind (`docs/concept.md` now says how,
+and that the text of a release has to tell users of 0.1.0 who set
+bridges); and the password change that was reported as failed while the
+new password was in force is to be put right. It is. The library writes
+the keys file under the new password and then saves the data file, and
+reports a failure of either the same way. `Wallet::change_password` now
+reads the keys file before and after: another file means the new
+password is in force and the change is done; the same file, that it was
+not; a file that could not be read, that it is one of the two, a new
+error (`PasswordUncertain`, `password_uncertain` across the C interface)
+that Settings puts as "try the new one first", in both languages. A
+test puts a folder where the library writes each file first and shows
+both real outcomes with the wallet library; it fails without the change
+at the second, where the data file could not be saved. No patch to the
+library and nothing to rebuild.
+The owner then ran `./accept.sh offline regtest tor` twice, on `18730c4`
+(`main` with the notes of the merge) and on `758495d` (the password
+fix), and both passed at all three levels, in 14 min 23 s and 15 min
+22 s, the library found current. On `758495d` both new tests of the
+password passed, the one with the wallet library among them, and the
+app's 224 tests. It was the first run of the `tor` level with the
+sixty-one nodes: 56 of them said where their chain ends on `18730c4`
+and 54 on `758495d`, all within two blocks of each other, in 69 and 83
+seconds five at a time. The two that answered neither time are of the
+fifty chosen from the measurement (`4ryb45ta`, eighteenth, and
+`ngh3rm7u`, thirty-ninth); `6ojekl3u`, of the nine kept, did not answer
+the second time, as on `091999a`. Nothing is changed for it. A wallet
+made that day begins 4,914 and 4,912 blocks before the chain's end. Its
+start took 52.3 seconds the first time and 10.1 the second, for the same
+2.5 MB: the hashes from the checkpoint and the 35 blocks fetched again
+came at some 45 kB/s from a node the test does not name, and that start
+comes from the sync node alone. The newest thousand blocks from
+`plowsofe6` with twelve helpers took 25.9 seconds and 47.0 MB, then
+41.3 seconds and 54.1 MB. All three sources named a price, about 388
+dollars.
+The owner then read that and said to open a pull request into `main`
+with the version 0.2.0, which is the next release: `app/pubspec.yaml`
+says `0.2.0+2`, so that Android takes it as an update of 0.1.0, number
+1, and `veilVersion` says the same, which a test holds. The crates and
+the Dart side of the core keep their own 0.1.0, which nothing in a
+package shows. The release is made in the order of `docs/development.md`,
+"Making a release", from the commit the pull request makes on `main`.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes

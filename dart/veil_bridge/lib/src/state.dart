@@ -34,6 +34,7 @@ abstract final class ProblemKind {
   static const wrongPassword = 'wrong_password';
   static const walletExists = 'wallet_exists';
   static const walletInUse = 'wallet_in_use';
+  static const passwordUncertain = 'password_uncertain';
   static const invalidPhrase = 'invalid_phrase';
   static const torNotReady = 'tor_not_ready';
   static const torFailed = 'tor_failed';
@@ -57,6 +58,7 @@ abstract final class ProblemKind {
     wrongPassword,
     walletExists,
     walletInUse,
+    passwordUncertain,
     invalidPhrase,
     torNotReady,
     torFailed,

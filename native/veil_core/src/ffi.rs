@@ -270,6 +270,7 @@ fn kind_name(kind: ProblemKind) -> &'static str {
         ProblemKind::WrongPassword => "wrong_password",
         ProblemKind::WalletExists => "wallet_exists",
         ProblemKind::WalletInUse => "wallet_in_use",
+        ProblemKind::PasswordUncertain => "password_uncertain",
         ProblemKind::InvalidPhrase => "invalid_phrase",
         ProblemKind::TorNotReady => "tor_not_ready",
         ProblemKind::TorFailed => "tor_failed",

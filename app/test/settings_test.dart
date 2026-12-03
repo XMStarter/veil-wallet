@@ -175,6 +175,29 @@ void main() {
     expect(find.text('The password is changed.'), findsOneWidget);
   });
 
+  testWidgets('a password change that cannot be told to have worked says so', (
+    tester,
+  ) async {
+    final backend = await openSettings(tester, 'en');
+    backend.passwordChangeFails = const Problem(
+      ProblemKind.passwordUncertain,
+      'the password change failed part of the way',
+    );
+    await openLine(tester, 'Password');
+    await type(tester, 'Current password', testPassword);
+    await type(tester, 'Password', 'a new password');
+    await type(tester, 'Repeat the password', 'a new password');
+    await press(tester, 'Change the password');
+    // Neither "changed" nor "not changed": the user is told that one of
+    // the two opens the wallet, and which to try first.
+    expect(
+      find.textContaining('Changing the password was interrupted'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('try the new one first'), findsOneWidget);
+    expect(find.text('The password is changed.'), findsNothing);
+  });
+
   testWidgets('the recovery phrase is shown again only for the password', (
     tester,
   ) async {

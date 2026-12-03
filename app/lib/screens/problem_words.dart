@@ -20,6 +20,7 @@ String problemWords(
     ProblemKind.wrongPassword => text.problemWrongPassword,
     ProblemKind.walletExists => text.problemWalletExists,
     ProblemKind.walletInUse => text.problemWalletInUse,
+    ProblemKind.passwordUncertain => text.problemPasswordUncertain,
     // With what the wallet library said about it, in English: a phrase
     // can be refused for more than one reason, and which it was is what
     // helps to put it right.

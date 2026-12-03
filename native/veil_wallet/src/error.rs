@@ -51,6 +51,16 @@ pub enum Error {
     #[error("wrong password")]
     WrongPassword,
 
+    /// A new password was asked for and the change failed part of the
+    /// way, and whether the wallet now opens with the old password or the
+    /// new one could not be told ([`crate::Wallet::change_password`]).
+    /// One of the two does.
+    #[error(
+        "the password change failed part of the way; the wallet opens with the old \
+         password or the new one, and which could not be told"
+    )]
+    PasswordUncertain,
+
     /// The wallet is open already: in another window of the app, or in
     /// another wallet program. Nothing was touched.
     #[error("the wallet is open in another program; close it there first")]

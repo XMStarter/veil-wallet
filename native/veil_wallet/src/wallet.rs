@@ -276,6 +276,35 @@ fn unmark(path: &Path, mark: std::fs::File) {
 /// The file in which the library writes a wallet's primary address as
 /// plain text, next to a wallet it creates or restores on any network but
 /// the main one.
+/// The keys file of the wallet at `path`, as the library names it.
+fn keys_file_name(path: &Path) -> PathBuf {
+    let mut keys_file = path.as_os_str().to_owned();
+    keys_file.push(".keys");
+    PathBuf::from(keys_file)
+}
+
+/// What a password change the library said had failed did to the keys
+/// file ([`Wallet::change_password`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum KeysFile {
+    /// Written again, so under the new password.
+    Rewritten,
+    /// Not touched, so the old password still opens it.
+    AsItWas,
+    /// It could not be read before or after.
+    NotKnown,
+}
+
+/// Which password is in force after a change that failed, from the keys
+/// file as read before and after it.
+fn after_a_failed_change(before: Option<&[u8]>, after: Option<&[u8]>) -> KeysFile {
+    match (before, after) {
+        (Some(before), Some(after)) if before == after => KeysFile::AsItWas,
+        (Some(_), Some(_)) => KeysFile::Rewritten,
+        _ => KeysFile::NotKnown,
+    }
+}
+
 fn address_file_name(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(".address.txt");
@@ -465,9 +494,7 @@ impl Wallet {
         // Marked as open before the library is asked for anything, if
         // there is a wallet to mark: a place without one gets no file of
         // ours, and the library says what is missing.
-        let mut keys_file = path.as_os_str().to_owned();
-        keys_file.push(".keys");
-        let mark = if Path::new(&keys_file).is_file() {
+        let mark = if keys_file_name(path).is_file() {
             Some(mark_in_use(path)?)
         } else {
             None
@@ -493,7 +520,7 @@ impl Wallet {
         {
             return Err(Error::WalletInUse);
         }
-        if !path.is_file() || !Path::new(&keys_file).is_file() {
+        if !path.is_file() || !keys_file_name(path).is_file() {
             return Err(first);
         }
         // Try without the file that changes. If the wallet opens then, that
@@ -628,9 +655,7 @@ impl Wallet {
         // is enough to refuse. The library alone has been wrong: on Windows
         // it did not see a wallet in a folder whose name was not ASCII, and
         // creating a wallet there again would have replaced the first.
-        let mut keys_file = path.as_os_str().to_owned();
-        keys_file.push(".keys");
-        if path.exists() || Path::new(&keys_file).exists() {
+        if path.exists() || keys_file_name(path).exists() {
             return Err(Error::WalletExists(path.to_path_buf()));
         }
         // SAFETY: valid manager and NUL-terminated path.
@@ -770,21 +795,45 @@ impl Wallet {
     /// new file that then takes the old one's place, so a kill in the
     /// middle leaves a wallet that opens with one password or the other.
     /// The data file does not depend on the password.
+    ///
+    /// The library then saves the data file, and a failure there is
+    /// reported like a failure to write the keys, although the new
+    /// password is in force by then. So the keys file is read before and
+    /// after: when the library says it failed and the file is another
+    /// than it was, the new password is in force and this returns `Ok`
+    /// (the data file is saved again by the next save); when the file is
+    /// as it was, the old one is, and this fails; when either reading
+    /// fails, which of the two is in force is not known and this fails
+    /// with [`Error::PasswordUncertain`]. A rewritten keys file always
+    /// differs from the one before, because the library encrypts it with
+    /// a new random nonce each time.
     pub fn change_password(&mut self, new: &str) -> Result<(), Error> {
         let kept = Zeroizing::new(new.to_owned());
         let new = SecretCString::new(new, "password")?;
+        let keys_file = keys_file_name(&self.path);
+        let before = std::fs::read(&keys_file).ok();
         // SAFETY: live wallet object and a valid string.
         let changed = unsafe {
             self.lib
                 .api
                 .MONERO_Wallet_setPassword(self.wallet, new.as_ptr())
         };
-        if !changed {
-            self.check()?;
-            return Err(Error::Wallet("the password could not be changed".into()));
+        if changed {
+            self.password = kept;
+            return Ok(());
         }
-        self.password = kept;
-        Ok(())
+        let after = std::fs::read(&keys_file).ok();
+        match after_a_failed_change(before.as_deref(), after.as_deref()) {
+            KeysFile::Rewritten => {
+                self.password = kept;
+                Ok(())
+            }
+            KeysFile::AsItWas => {
+                self.check()?;
+                Err(Error::Wallet("the password could not be changed".into()))
+            }
+            KeysFile::NotKnown => Err(Error::PasswordUncertain),
+        }
     }
 
     /// A short text the wallet keeps under `key` in its data file,
@@ -1846,6 +1895,26 @@ pub fn is_onion_host(host: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// After a password change the library says failed, the keys file as
+    /// it was before and after tells which password opens the wallet, and
+    /// a file that could not be read either time tells nothing.
+    #[test]
+    fn a_failed_password_change_is_read_from_the_keys_file() {
+        let old: &[u8] = b"keys under the old password";
+        let new: &[u8] = b"keys under the new password";
+        assert_eq!(
+            after_a_failed_change(Some(old), Some(old)),
+            KeysFile::AsItWas
+        );
+        assert_eq!(
+            after_a_failed_change(Some(old), Some(new)),
+            KeysFile::Rewritten
+        );
+        assert_eq!(after_a_failed_change(None, Some(new)), KeysFile::NotKnown);
+        assert_eq!(after_a_failed_change(Some(old), None), KeysFile::NotKnown);
+        assert_eq!(after_a_failed_change(None, None), KeysFile::NotKnown);
+    }
 
     /// A mark that was let go can be taken again at once, also while the
     /// program is starting other programs. A lock of this kind goes with

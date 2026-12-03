@@ -379,6 +379,10 @@ class FakeBackend implements WalletBackend {
     return _state.value == null ? null : password == this.password;
   }
 
+  /// What the next password change fails with, after the old password
+  /// was taken, as the core can fail; nothing is changed then.
+  Problem? passwordChangeFails;
+
   @override
   Future<Problem?> changePassword(String old, String next) async {
     await _work();
@@ -386,6 +390,8 @@ class FakeBackend implements WalletBackend {
     if (old != password) {
       return const Problem(ProblemKind.wrongPassword, 'wrong password');
     }
+    final fails = passwordChangeFails;
+    if (fails != null) return fails;
     password = next;
     return null;
   }
