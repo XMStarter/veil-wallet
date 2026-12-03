@@ -2960,9 +2960,11 @@ code `fe46ce0eb67bd17f` and Flutter's `86b660128f3a3b62`. Still to come,
 in that order: the owner's run on `d335530` with the `tor` level, the
 workflow `release` started by the owner on `main` and its checksum held
 against that one, the signature on the owner's machine, the comparison,
-the phone over 0.1.0, the page, whose text says that 0.2.0 opens a
-wallet without the bridges 0.1.0 had set, and the entry in
-`docs/releases.md`.
+the phone over 0.1.0, the page, and the entry in `docs/releases.md`.
+The owner then said that nobody has installed 0.1.0 and that the
+bridges were taken out safely, so the page says nothing to users of
+0.1.0 about bridges, and the concept no longer asks it to. GitHub
+counts two downloads of the file of 0.1.0.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
