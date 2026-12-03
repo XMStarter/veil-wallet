@@ -2947,6 +2947,22 @@ says `0.2.0+2`, so that Android takes it as an update of 0.1.0, number
 the Dart side of the core keep their own 0.1.0, which nothing in a
 package shows. The release is made in the order of `docs/development.md`,
 "Making a release", from the commit the pull request makes on `main`.
+Hosted CI passed on that pull request, 36, and it was merged on the
+owner's word, given beforehand for the case that CI passed: `main` is
+`d335530`, the commit 0.2.0 is to be built from. A cloud session built
+its unsigned release package (`VEIL_NETWORK=mainnet ./check.sh
+--android release`): `io.github.xmstarter.veil`, version 0.2.0, number
+2, 80 files, checksum
+`5e9e261d813a453d53ee4db358c80f1e8d5aa32720ad648210ed09c6b287c865`;
+its native parts the core `1554cdd898a4668b`, the wallet library
+`3946cab6ed9d6f19`, the transport program `d86de391d03a7d16`, the app's
+code `fe46ce0eb67bd17f` and Flutter's `86b660128f3a3b62`. Still to come,
+in that order: the owner's run on `d335530` with the `tor` level, the
+workflow `release` started by the owner on `main` and its checksum held
+against that one, the signature on the owner's machine, the comparison,
+the phone over 0.1.0, the page, whose text says that 0.2.0 opens a
+wallet without the bridges 0.1.0 had set, and the entry in
+`docs/releases.md`.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
