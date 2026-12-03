@@ -2991,6 +2991,13 @@ blocks before the chain's end, its start took 4.0 seconds and 2.5 MB
 with 76 blocks fetched again, and the newest thousand blocks from
 `plowsofe6` with twelve helpers took 33.0 seconds and 46.9 MB. All
 three sources named a price, about 390 dollars.
+A cloud session then started the workflow `release` on `main`, by the
+owner's word, which it had asked for: run 47016101386, on `d335530`,
+passed in 17 minutes, all three builds with a test-only feature
+refused. Its unsigned package has the cloud session's checksum,
+`5e9e261d813a453d53ee4db358c80f1e8d5aa32720ad648210ed09c6b287c865`, and
+all 80 files are the same byte for byte; it is kept with the run as the
+artifact `veil-android-unsigned` until 17 December 2026.
 See the build plan in `docs/concept.md`.
 
 ## Environment notes
